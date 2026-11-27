@@ -2,7 +2,7 @@
 
 ## Git Worktrees
 
-- By default, create worktrees at `~/worktree/<repo>/<branch-name>`.
+- By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
 
 ## Python
 
