@@ -482,7 +482,7 @@ function Install-AgentSkills {
 
     $sourceRepo = (Resolve-Path (Join-Path $ScriptDir '..\..\..')).Path
     if ((Test-Path (Join-Path $sourceRepo '.git')) -and
-        (Test-Path (Join-Path $sourceRepo 'scripts\install-global-skills.sh'))) {
+        (Test-Path (Join-Path $sourceRepo 'scripts\install-skills.sh'))) {
         $repoDir = $sourceRepo
     } else {
         $repoDir = Get-Setting 'PERSONAL_SKILLS_DIR' (Join-Path $HOME 'skills')
@@ -496,13 +496,12 @@ function Install-AgentSkills {
         }
     }
 
-    $null = Invoke-Native 'npx' @('skills', 'add', $repoDir, '--skill', '*', '-g', '-y', '--full-depth')
-    $installer = Join-Path $repoDir 'scripts\install-global-skills.sh'
+    $installer = Join-Path $repoDir 'scripts\install-skills.sh'
     if ($SkipContext7) {
         $null = Invoke-GitBashScript $installer @('--skip-context7-setup')
     } elseif (-not (Invoke-GitBashScript $installer @() -AllowFailure)) {
         Write-Warning2 'External skill or Context7 setup did not complete'
-        Add-Manual 'Authenticate Context7 if required, then rerun scripts/install-global-skills.sh in Git Bash'
+        Add-Manual 'Authenticate Context7 if required, then rerun scripts/install-skills.sh in Git Bash'
     }
 }
 

@@ -12,7 +12,8 @@ npx skills add AtticusZeller/skills --list --full-depth
 - Every skill must contain a valid `SKILL.md` with `name` and `description` frontmatter.
 - Skill names use lowercase letters, digits, and hyphens only.
 - Do not copy third-party skill source into this repository.
-- Third-party global skills are listed in `manifests/global-skills.json` and installed by `scripts/install-global-skills.sh`.
+- Every personal and third-party skill is listed in `manifests/skills.json` with a scope: `global`, `skillset` or `bundle`. `scripts/install-skills.sh` installs global and skillset skills; `scripts/install-bundle.sh` installs bundles into a target repository.
+- Personal skills that should not trigger on their own are manual-only: `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. Third-party skills keep their upstream frontmatter.
 - Do not commit tokens, PATs, private subscriptions, SSH keys, node credentials, API keys, or machine-private config.
 - Do not add README files inside individual skill folders; put human-facing repo docs in the root `README.md`.
 - Validate before commit and push:
@@ -20,7 +21,7 @@ npx skills add AtticusZeller/skills --list --full-depth
 ```bash
 bash scripts/validate-skills.sh
 npx skills add . --list --full-depth
-bash scripts/install-global-skills.sh --dry-run
+bash scripts/install-skills.sh --dry-run
 ```
 
 ## Publishing
@@ -44,5 +45,5 @@ npx skills add AtticusZeller/skills --list --full-depth
 - Any skill with fixed templates or deployable assets must include an executable helper and a regression check that proves template fidelity and idempotency.
 - Keep generated or local-machine artifacts out of the repo, except deterministic
   upstream mirror outputs maintained by a checked-in sync script.
-- If adding an external skill dependency, update `manifests/global-skills.json`
+- If adding an external skill dependency, update `manifests/skills.json`
   instead of vendoring it unless the user explicitly approves a maintained mirror.

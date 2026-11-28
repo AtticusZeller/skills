@@ -1,6 +1,7 @@
 ---
 name: init-repo-agents
 description: Initialize or refresh repository-level AGENTS.md, CLAUDE.md, documentation contracts, and explicit Skill routing around a human-owned task model. Use when a user asks to initialize, create, audit, or update repository agent rules or portable project context.
+disable-model-invocation: true
 ---
 
 # Init Repo Agents

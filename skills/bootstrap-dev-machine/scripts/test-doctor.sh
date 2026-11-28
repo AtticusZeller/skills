@@ -4,7 +4,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill_src="$(cd "${script_dir}/.." && pwd)"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
-unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME PERSONAL_SKILLS_DIR
+unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME PERSONAL_SKILLS_DIR SKILLSETS_DIR
 
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
@@ -14,8 +14,14 @@ mkdir -p "$repo/skills" "$repo/manifests"
 cp -r "$skill_src" "$repo/skills/bootstrap-dev-machine"
 mkdir -p "$repo/skills/demo"
 printf -- '---\nname: demo\ndescription: d\n---\n' >"$repo/skills/demo/SKILL.md"
-cat >"$repo/manifests/global-skills.json" <<'EOF'
-{"packages": [{"repo": "acme/skills", "skills": ["third", "absent"]}]}
+cat >"$repo/manifests/skills.json" <<'EOF'
+{"skillsets": {"machine": {}}, "bundles": {"ml": {}}, "skills": [
+  {"name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine"},
+  {"name": "demo", "source": "personal", "scope": "global"},
+  {"name": "third", "source": "acme/skills", "scope": "global"},
+  {"name": "absent", "source": "acme/skills", "scope": "global"},
+  {"name": "bun", "source": "acme/ml", "scope": "bundle", "group": "ml"},
+  {"name": "orca", "source": "external-managed"}]}
 EOF
 git -C "$repo" init -q
 git -C "$repo" -c user.name=t -c user.email=t@t add -A
@@ -33,17 +39,21 @@ expect() {   # id status
 }
 
 # Skills: third installed with the right source, demo installed but stale,
-# bootstrap-dev-machine identical, extra unknown skill.
-install_skill() {   # name source-dir
-  mkdir -p "$home/.agents/skills" "$home/.claude/skills"
-  cp -r "$2" "$home/.agents/skills/$1"
-  ln -s "../../.agents/skills/$1" "$home/.claude/skills/$1"
+# bootstrap-dev-machine identical in its skillset, bundle bun left global,
+# external-managed orca and an extra unknown skill.
+install_skill() {   # name source-dir [base]
+  local base="${3:-$home}"
+  mkdir -p "$base/.agents/skills" "$base/.claude/skills"
+  cp -r "$2" "$base/.agents/skills/$1"
+  ln -s "../../.agents/skills/$1" "$base/.claude/skills/$1"
 }
 mkdir -p "$tmp_dir/third"; printf -- '---\nname: third\n---\n' >"$tmp_dir/third/SKILL.md"
 install_skill third "$tmp_dir/third"
 install_skill demo "$repo/skills/demo"
 printf 'local edit\n' >>"$home/.agents/skills/demo/SKILL.md"
-install_skill bootstrap-dev-machine "$repo/skills/bootstrap-dev-machine"
+install_skill bootstrap-dev-machine "$repo/skills/bootstrap-dev-machine" "$home/skillsets/machine"
+install_skill bun "$tmp_dir/third"
+install_skill orca "$tmp_dir/third"
 install_skill stray "$tmp_dir/third"
 printf '{"version":3,"skills":{"third":{"source":"acme/skills"}}}\n' >"$home/.agents/.skill-lock.json"
 
@@ -71,7 +81,17 @@ expect skill:third OK
 expect skill:absent MISSING
 expect skill:demo STALE
 expect skill:bootstrap-dev-machine OK
+expect skill:bun STALE
 grep -q '^EXTRA .*stray' "$tmp_dir/out" || fail "stray not reported as EXTRA"
+! grep -q '^EXTRA .*orca' "$tmp_dir/out" || fail "external-managed orca reported as EXTRA"
+run --diff skill:demo | grep -q 'installed/SKILL.md and repo/SKILL.md differ' || fail "skill diff"
+
+# The skillset copy finds the checkout through its relative skills-lock.json source.
+rel="$(node -e 'console.log(require("path").relative(process.argv[1], process.argv[2]))' "$home/skillsets/machine" "$repo")"
+printf '{"version":2,"skills":{"bootstrap-dev-machine":{"source":"%s","sourceType":"local"}}}\n' "$rel" \
+  >"$home/skillsets/machine/skills-lock.json"
+bash "$home/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/doctor.sh" --skip-packages >"$tmp_dir/out" || true
+grep -qx "repo: $repo" "$tmp_dir/out" || { cat "$tmp_dir/out" >&2; fail "skillset copy did not locate the checkout"; }
 expect statusline-script OK
 expect statusline-setting OK
 expect herdr OK

@@ -142,12 +142,17 @@ handoff_args=(--platform macos --proxy-url "${PROXY_URL:-disabled}" --python-ver
 bash "${script_dir}/install-machine-handoff.sh" "${handoff_args[@]}"
 
 if [[ "$configure_only" != true && "$skip_skills" != true ]]; then
-  run npx --yes skills add "$repo_root" --skill '*' -g -a codex -a claude-code -a pi -y --full-depth
   # Account-backed Context7 setup is a final manual step; install its CLI first.
   command -v ctx7 >/dev/null 2>&1 || run npm install -g ctx7
   skills_args=(--skip-context7-setup)
   [[ "$dry_run" != true ]] || skills_args+=(--dry-run)
-  run bash "$repo_root/scripts/install-global-skills.sh" "${skills_args[@]}"
+  # An installed copy (e.g. ~/skillsets/machine) is not a checkout; use or clone the repository.
+  skills_repo="$repo_root"
+  if [[ ! -x "$skills_repo/scripts/install-skills.sh" ]]; then
+    skills_repo="${PERSONAL_SKILLS_DIR:-$HOME/skills}"
+    [[ -d "$skills_repo/.git" ]] || run git clone https://github.com/AtticusZeller/skills.git "$skills_repo"
+  fi
+  run bash "$skills_repo/scripts/install-skills.sh" "${skills_args[@]}"
 fi
 if [[ "$dry_run" != true && "$configure_only" != true ]]; then
   bash "${script_dir}/check-dev-machine-macos.sh"

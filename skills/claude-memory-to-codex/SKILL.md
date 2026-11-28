@@ -1,6 +1,7 @@
 ---
 name: claude-memory-to-codex
 description: Mirror Claude Code auto-memory (~/.claude/projects/*/memory/*.md) into Codex memory as ad-hoc notes so Codex's own consolidation absorbs them. Use when the user wants Claude memories migrated, synced, or refreshed into Codex, asks which Claude memories Codex is missing, or wants stale migrated notes cleaned up.
+disable-model-invocation: true
 ---
 
 # Claude Memory to Codex

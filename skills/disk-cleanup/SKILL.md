@@ -1,6 +1,7 @@
 ---
 name: disk-cleanup
 description: Audit disk usage, rank findings by how long they have gone unused, and produce a risk-tiered deletion plan the human executes. Use when a user asks to clean up disk space, find large or long-unused files and directories, triage a full or nearly-full drive, reclaim space from caches, build artifacts, container images, system snapshots, or leftover data from uninstalled applications, or asks for a deletion checklist, deletion commands, or a repeatable cleanup strategy.
+disable-model-invocation: true
 ---
 
 # Disk Cleanup
