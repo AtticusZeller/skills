@@ -1,6 +1,7 @@
 ---
 name: develop-feature
 description: Plan-driven development of a new feature or capability in a repository. The plan is agreed with the human first and then governs every subsequent step, including an external code review. Use whenever the user wants to build something non-trivial rather than make a small local fix -- adding a serving path, a new script, a subsystem, or reworking an existing one -- and also when resuming such work, reacting to a code review of it, or closing it out into docs and a pull request.
+disable-model-invocation: true
 ---
 
 # Develop Feature

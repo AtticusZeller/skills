@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "description": "Every skill this repository installs or tracks. scope global installs to ~/.agents/skills and ~/.claude/skills; skillset installs to $SKILLSETS_DIR/<group> (default ~/skillsets); bundle installs only on request into a target repository with scripts/install-bundle.sh. source personal means skills/<name> in this repository; external-managed skills are installed by other tools and only tracked.",
+  "skillsets": {
+    "machine": {
+      "description": "Machine maintenance: bootstrap, disk cleanup, agent memory migration"
+    }
+  },
+  "bundles": {
+    "ml": {
+      "description": "Deep learning repositories: Hugging Face Hub and Weights & Biases"
+    },
+    "skills-repo": {
+      "description": "This repository; linked under .agents/skills and .claude/skills"
+    }
+  },
+  "skills": [
+    { "name": "remote-machines", "source": "personal", "scope": "global" },
+    { "name": "develop-feature", "source": "personal", "scope": "global" },
+    { "name": "init-repo-agents", "source": "personal", "scope": "global" },
+    { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
+    { "name": "disk-cleanup", "source": "personal", "scope": "skillset", "group": "machine" },
+    { "name": "claude-memory-to-codex", "source": "personal", "scope": "skillset", "group": "machine" },
+    { "name": "manage-personal-skills", "source": "personal", "scope": "bundle", "group": "skills-repo" },
+
+    { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },
+    { "name": "gh-cli", "source": "trailofbits/skills", "scope": "global" },
+    { "name": "git-commit", "source": "fvadicamo/dev-agent-skills", "scope": "global" },
+    { "name": "context7-cli", "source": "upstash/context7", "scope": "global" },
+    { "name": "karpathy-guidelines", "source": "multica-ai/andrej-karpathy-skills", "scope": "global" },
+    { "name": "neat-freak", "source": "KKKKhazix/khazix-skills", "scope": "global" },
+    { "name": "stop-that-shit", "source": "lennney/stop-that-shit", "scope": "global" },
+    { "name": "stss", "source": "lennney/stop-that-shit", "scope": "global" },
+    { "name": "clean-comments", "source": "AtticusZeller/no-comments", "scope": "global" },
+    { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
+    { "name": "wandb-primary", "source": "wandb/skills", "scope": "bundle", "group": "ml" },
+
+    { "name": "find-docs", "source": "external-managed" },
+    { "name": "orca-cli", "source": "external-managed" },
+    { "name": "orca-computer-use", "source": "external-managed" },
+    { "name": "orca-per-workspace-env", "source": "external-managed" },
+    { "name": "orchestration", "source": "external-managed" }
+  ]
+}

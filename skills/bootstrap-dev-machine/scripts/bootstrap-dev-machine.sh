@@ -472,7 +472,7 @@ install_agent_skills() {
 
   local source_repo repo_dir
   source_repo="$(cd "${script_dir}/../../.." && pwd)"
-  if [[ -d "${source_repo}/.git" && -x "${source_repo}/scripts/install-global-skills.sh" ]]; then
+  if [[ -d "${source_repo}/.git" && -x "${source_repo}/scripts/install-skills.sh" ]]; then
     repo_dir="${source_repo}"
   else
     repo_dir="${PERSONAL_SKILLS_DIR:-${HOME}/skills}"
@@ -486,18 +486,17 @@ install_agent_skills() {
     fi
   fi
 
-  run_node npx skills add "${repo_dir}" --skill '*' -g -y --full-depth
-  if [[ "${dry_run}" == true || -x "${repo_dir}/scripts/install-global-skills.sh" ]]; then
+  if [[ "${dry_run}" == true || -x "${repo_dir}/scripts/install-skills.sh" ]]; then
     if [[ "${skip_context7}" == true ]]; then
-      run bash "${repo_dir}/scripts/install-global-skills.sh" --skip-context7-setup
+      run bash "${repo_dir}/scripts/install-skills.sh" --skip-context7-setup
     else
-      if ! run bash "${repo_dir}/scripts/install-global-skills.sh"; then
-        warn "External skill or Context7 setup did not complete"
-        manual "Authenticate Context7 if required, then rerun scripts/install-global-skills.sh"
+      if ! run bash "${repo_dir}/scripts/install-skills.sh"; then
+        warn "Skill or Context7 setup did not complete"
+        manual "Authenticate Context7 if required, then rerun scripts/install-skills.sh"
       fi
     fi
   else
-    warn "Missing global skill installer in ${repo_dir}"
+    warn "Missing skill installer in ${repo_dir}"
   fi
 }
 

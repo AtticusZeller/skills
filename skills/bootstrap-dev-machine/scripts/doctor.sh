@@ -17,7 +17,7 @@ usage() {
   cat <<'EOF'
 Usage: doctor.sh [options]
 
-Report packages, third-party skills, personal skills and configs against the
+Report packages, skills (manifests/skills.json) and configs against the
 skills repository. Read-only unless --sync or --ignore is given.
 
 Options:
@@ -33,7 +33,8 @@ Options:
   -h, --help            Show this help
 
 Repository lookup: --repo, $PERSONAL_SKILLS_DIR, the checkout containing this
-script, the local source recorded in ~/.agents/.skill-lock.json, then ~/skills.
+script, the local source in the skills-lock.json of the skillset holding this
+script, then ~/skills. Skillsets live under $SKILLSETS_DIR (default ~/skillsets).
 Ignore list: ${XDG_CONFIG_HOME:-~/.config}/bootstrap-dev-machine/doctor-ignore
 Exit status: 0 when clean, 1 when any item is MISSING, DRIFT, STALE, SOURCE or WARN.
 EOF
@@ -85,9 +86,13 @@ fi
 # A git worktree has a .git file rather than a directory.
 is_checkout() { [[ -n "$1" && -e "$1/.git" && -d "$1/skills/bootstrap-dev-machine" ]]; }
 lock_file="${HOME}/.agents/.skill-lock.json"
+# An installed copy sits at <skillset>/.agents/skills/bootstrap-dev-machine; its
+# skills-lock.json records the checkout relative to <skillset>.
+install_root="$(cd "${script_dir}/../../../.." && pwd)"
 lock_source=""
-if command -v jq >/dev/null 2>&1 && [[ -f "${lock_file}" ]]; then
-  lock_source="$(jq -r '.skills["bootstrap-dev-machine"] | select(.sourceType == "local") | .source // empty' "${lock_file}" 2>/dev/null)"
+if command -v jq >/dev/null 2>&1 && [[ -f "${install_root}/skills-lock.json" ]]; then
+  lock_source="$(jq -r '.skills["bootstrap-dev-machine"] | select(.sourceType == "local") | .source // empty' "${install_root}/skills-lock.json" 2>/dev/null)"
+  [[ -z "${lock_source}" || "${lock_source}" == /* ]] || lock_source="${install_root}/${lock_source}"
 fi
 if [[ -z "${repo}" ]]; then
   for candidate in "${PERSONAL_SKILLS_DIR:-}" "$(cd "${script_dir}/../../.." && pwd)" "${lock_source}" "${HOME}/skills"; do
@@ -253,6 +258,25 @@ find_item() {   # id -> sets it_type it_tpl it_loc
   return 1
 }
 
+manifest="${repo:+${repo}/manifests/skills.json}"
+skillsets_dir="${SKILLSETS_DIR:-${HOME}/skillsets}"
+skill_present() {   # base name -> "agents claude" presence words
+  local where=""
+  [[ -f "$1/.agents/skills/$2/SKILL.md" ]] && where+="agents "
+  [[ -e "$1/.claude/skills/$2/SKILL.md" ]] && where+="claude"
+  printf '%s' "$where"
+}
+skill_base() {   # name -> directory that install-skills.sh installs it under
+  local scope group
+  IFS=$'\t' read -r scope group < <(jq -r --arg n "$1" \
+    '.skills[] | select(.name == $n) | [(.scope // "-"), (.group // "-")] | @tsv' "${manifest}" 2>/dev/null)
+  case "${scope:-}" in
+    global) printf '%s' "${HOME}" ;;
+    skillset) printf '%s' "${skillsets_dir}/${group}" ;;
+    *) return 1 ;;
+  esac
+}
+
 is_ignored() { [[ -f "${ignore_file}" ]] && grep -Fxq -- "$1" "${ignore_file}"; }
 
 # ── --diff ───────────────────────────────────────────────────────────────────
@@ -261,9 +285,12 @@ show_diff() {
   if [[ "$id" == skill:* ]]; then
     name="${id#skill:}"
     [[ -n "${repo}" && -d "${repo}/skills/${name}" ]] || { echo "Not a personal skill in the repo: ${name}" >&2; exit 2; }
-    echo "Files differing between ~/.agents/skills/${name} and ${repo}/skills/${name}:"
-    diff -rq "${HOME}/.agents/skills/${name}" "${repo}/skills/${name}" 2>&1 |
-      sed -e "s|${HOME}/.agents/skills/|installed/|g" -e "s|${repo}/skills/|repo/|g"
+    local base installed
+    base="$(skill_base "${name}")" || { echo "Not installed by scripts/install-skills.sh: ${name}" >&2; exit 2; }
+    installed="${base}/.agents/skills/${name}"
+    echo "Files differing between ${installed/#${HOME}/~} and ${repo}/skills/${name}:"
+    diff -rq "${installed}" "${repo}/skills/${name}" 2>&1 |
+      sed -e "s|${installed}|installed|g" -e "s|${repo}/skills/${name}|repo|g"
     return 0
   fi
   find_item "$id" || { echo "Unknown item: ${id}" >&2; exit 2; }
@@ -408,56 +435,50 @@ else
   fi
 fi
 
-manifest="${repo:+${repo}/manifests/global-skills.json}"
-agent_flags="-a codex -a claude-code -a pi"   # same agents as install-global-skills.sh
 declare -A known=()
-skill_present() {   # name -> "agents claude" presence words
-  local where=""
-  [[ -f "${HOME}/.agents/skills/$1/SKILL.md" ]] && where+="agents "
-  [[ -e "${HOME}/.claude/skills/$1/SKILL.md" ]] && where+="claude"
-  printf '%s' "$where"
-}
 
 echo
-echo "== third-party skills =="
+echo "== skills =="
 if [[ -z "${manifest}" || ! -f "${manifest}" ]] || ! command -v jq >/dev/null 2>&1; then
   echo "SKIP     no repository manifest or jq"
 else
-  while IFS=$'\t' read -r src name; do
+  install_hint="bash ${repo}/scripts/install-skills.sh"
+  while IFS=$'\t' read -r name src scope group; do
     known[$name]=1
-    where="$(skill_present "$name")"
-    locked="$(jq -r --arg n "$name" '.skills[$n].source // empty' "${lock_file}" 2>/dev/null)"
-    if [[ -z "$where" ]]; then
-      report MISSING skills "skill:${name}" "npx skills add ${src} --skill ${name} -g ${agent_flags} -y"
-    elif [[ "$where" != "agents claude" ]]; then
-      report MISSING skills "skill:${name}" "only in ~/.${where% }/skills; reinstall: npx skills add ${src} --skill ${name} -g ${agent_flags} -y"
-    elif [[ "$locked" != "$src" ]]; then
-      report SOURCE skills "skill:${name}" "lock source '${locked:-none}', manifest ${src}"
-    else
-      report OK skills "skill:${name}" "${src}"
+    [[ "$src" != external-managed ]] || continue
+    if [[ "$scope" != global && -n "$(skill_present "${HOME}" "$name")" ]]; then
+      report STALE skills "skill:${name}" "${scope} ${group} skill still installed globally; ${install_hint}"
+      continue
     fi
-  done < <(jq -r '.packages[] | .repo as $r | .skills[] | [$r, .] | @tsv' "${manifest}")
-fi
-
-echo
-echo "== personal skills =="
-if [[ -z "${repo}" ]]; then
-  echo "SKIP     no repository checkout; pass --repo"
-else
-  for dir in "${repo}"/skills/*/; do
-    name="$(basename "$dir")"
-    known[$name]=1
-    where="$(skill_present "$name")"
-    if [[ -z "$where" ]]; then
-      report MISSING personal "skill:${name}" "npx skills add ${repo} --skill ${name} -g ${agent_flags} -y --full-depth"
-    elif [[ "$where" != "agents claude" ]]; then
-      report MISSING personal "skill:${name}" "only in ~/.${where% }/skills"
-    elif ! diff -rq "${HOME}/.agents/skills/${name}" "${dir%/}" >/dev/null 2>&1; then
-      report STALE personal "skill:${name}" "installed copy differs from repo (--diff skill:${name})"
-    else
-      report OK personal "skill:${name}" ""
+    if [[ "$scope" == bundle ]]; then
+      report OK skills "skill:${name}" "bundle ${group}: scripts/install-bundle.sh ${group} --target <repo>"
+      continue
     fi
-  done
+    base="$(skill_base "$name")"
+    where="$(skill_present "$base" "$name")"
+    label="${scope}"
+    [[ "$scope" == global ]] || label+=" ${group}"
+    if [[ -z "$where" ]]; then
+      report MISSING skills "skill:${name}" "${label}; ${install_hint}"
+    elif [[ "$where" != "agents claude" ]]; then
+      report MISSING skills "skill:${name}" "only in ${base/#${HOME}/~}/.${where% }/skills; ${install_hint}"
+    elif [[ "$src" == personal ]]; then
+      if diff -rq "${base}/.agents/skills/${name}" "${repo}/skills/${name}" >/dev/null 2>&1; then
+        report OK skills "skill:${name}" "${label}"
+      else
+        report STALE skills "skill:${name}" "installed copy differs from repo (--diff skill:${name})"
+      fi
+    else
+      lock="${lock_file}"
+      [[ "$scope" == global ]] || lock="${base}/skills-lock.json"
+      locked="$(jq -r --arg n "$name" '.skills[$n].source // empty' "${lock}" 2>/dev/null)"
+      if [[ "$locked" != "$src" ]]; then
+        report SOURCE skills "skill:${name}" "lock source '${locked:-none}', manifest ${src}"
+      else
+        report OK skills "skill:${name}" "${label} ${src}"
+      fi
+    fi
+  done < <(jq -r '.skills[] | [.name, .source, (.scope // "-"), (.group // "-")] | @tsv' "${manifest}")
 fi
 extras=()
 for path in "${HOME}"/.agents/skills/*/SKILL.md "${HOME}"/.claude/skills/*/SKILL.md; do
@@ -468,7 +489,7 @@ for path in "${HOME}"/.agents/skills/*/SKILL.md "${HOME}"/.claude/skills/*/SKILL
   extras+=("$name")
 done
 if ((${#extras[@]})); then
-  report EXTRA skills "-" "not in manifest or repo: ${extras[*]}"
+  report EXTRA skills "-" "not in manifest: ${extras[*]}"
 fi
 
 echo

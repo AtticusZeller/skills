@@ -2,3 +2,5 @@ interface:
   display_name: "Bootstrap Dev Machine"
   short_description: "Set up Linux, MacBook, or Windows development tools"
   default_prompt: "Use $bootstrap-dev-machine to configure this development machine with the matching Linux, macOS, or Windows entry point."
+policy:
+  allow_implicit_invocation: false
