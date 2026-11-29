@@ -17,6 +17,12 @@ commit() {
   git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m "$1"
 }
 
+lines() {   # command... -> out array (no mapfile: macOS bash 3.2)
+  out=()
+  local line
+  while IFS= read -r line; do out+=("$line"); done < <("$@")
+}
+
 expect_fail() {   # pattern command...
   local pattern="$1"
   shift
@@ -45,7 +51,7 @@ sha="$(git -C "$repo" rev-parse HEAD)"
 
 # target: map file, exported source, snapshot line with the full commit
 echo 'mode = "dirty"' >"$repo/src/pkg/dispatch.py"
-mapfile -t out < <("$map" target --repo "$repo" --out-dir "$maps")
+lines "$map" target --repo "$repo" --out-dir "$maps"
 [[ "${out[0]}" == "$maps/demo-repo-${sha:0:12}.md" ]] || fail "unexpected map file: ${out[0]}"
 [[ "${out[1]}" == "$maps/demo-repo-${sha:0:12}/" ]] || fail "unexpected source dir: ${out[1]}"
 [[ "${out[2]}" == "> Snapshot: \`demo-repo\` ref \`main\`, commit \`$sha\` ("*")."*"Uncommitted changes in 1 tracked file(s)"* ]] ||
@@ -56,17 +62,18 @@ snapshot="$("$map" target --repo "$repo" --out-dir "$maps" | sed -n 3p)"
 [[ "$snapshot" != *Uncommitted* ]] || fail "clean tree reported as dirty"
 
 # target --rev: the export holds that branch's files, not the checkout's
-mapfile -t out < <("$map" target --repo "$repo" --rev topic --out-dir "$maps")
+lines "$map" target --repo "$repo" --rev topic --out-dir "$maps"
 [[ "$(cat "${out[1]}src/pkg/dispatch.py")" == 'mode = "old"' ]] || fail "--rev topic exported the checkout"
 [[ ! -e "${out[1]}Makefile" ]] || fail "--rev topic export contains a file from main"
 
 # annotated tag: peeled to its commit, snapshot stays one line
-mapfile -t out < <("$map" target --repo "$repo" --rev v1 --out-dir "$maps")
+lines "$map" target --repo "$repo" --rev v1 --out-dir "$maps"
 [[ "${#out[@]}" == 3 ]] || fail "annotated tag produced ${#out[@]} lines: ${out[*]}"
 [[ "${out[2]}" == *"ref \`v1\`, commit \`$root\`"* ]] || fail "tag not peeled: ${out[2]}"
 expect_fail 'rev-parse' "$map" target --repo "$repo" --rev no-such-ref --out-dir "$maps"
 
 doc="$maps/demo-repo-${sha:0:12}.md"
+space=" "
 cat >"$doc" <<EOF
 # demo-repo codebase map
 
@@ -82,7 +89,7 @@ pkg/
   install-*.sh            globs are skipped
 \`\`\`
 
-\`\`\`mermaid${IFS:0:1}
+\`\`\`mermaid${space}
 flowchart LR
   A["dispatch"] --> B["checkpoint"]
 \`\`\`
@@ -124,7 +131,12 @@ rm "$repo/map.md"
 
 {
   head -4 "$doc"
-  printf '```mermaid\nflowchart LR\n  A["~/.agents/skills"] --> B["x"]\n```\n'
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["~/.agents/skills"] --> B["x"]
+```
+EOF
 } >"$tmp/tilde.md"
 grep -q "contains '~'" <<<"$("$map" check "$tmp/tilde.md" --repo "$repo")" || fail "'~' in a label not warned"
 head -4 "$doc" >"$tmp/no-diagram.md"
