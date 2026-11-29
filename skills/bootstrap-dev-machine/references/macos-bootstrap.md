@@ -3,7 +3,7 @@
 Use `scripts/bootstrap-dev-machine-macos.sh` as the single installation entry
 point. Requires macOS, Xcode Command Line Tools, Homebrew, and a normal user
 account. Apple Silicon and Intel use their native Homebrew prefixes. Run from an
-installed copy, it uses the checkout at `PERSONAL_SKILLS_DIR` (default `~/skills`)
+installed copy, it uses the checkout at `PERSONAL_SKILLS_DIR` (default `~/dev/skills`)
 and clones it when missing. Preview with `--dry-run` before setup.
 
 ## Tools and Configuration
