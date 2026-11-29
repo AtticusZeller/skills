@@ -18,7 +18,7 @@ Preserve existing global instructions and Claude rules; add one Claude import.
 
 Options:
   --target-home <dir>     Home directory receiving the files (default: $HOME)
-  --platform <name>       Template set: linux, macos or windows (default: linux)
+  --platform <name>       Template set: linux or macos (default: linux)
   --dry-run               Report changes without writing files
   -h, --help              Show this help
 EOF
@@ -78,15 +78,11 @@ target_home="$(cd "$target_home" && pwd)"
 case "$platform" in
   linux)
     title="# System Execution Notes"
-    parts=("${agents_dir}/unix.md" "${agents_dir}/common.md")
+    parts=("${agents_dir}/common.md")
     ;;
   macos)
     title="# macOS Execution Notes"
-    parts=("${agents_dir}/macos.md" "${agents_dir}/unix.md" "${agents_dir}/common.md")
-    ;;
-  windows)
-    title="# System Execution Notes"
-    parts=("${agents_dir}/windows.md" "${agents_dir}/common.md")
+    parts=("${agents_dir}/macos.md" "${agents_dir}/common.md")
     ;;
   *)
     die "Unsupported platform: ${platform}"

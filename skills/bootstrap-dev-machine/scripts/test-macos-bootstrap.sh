@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert not (home / 'README.md').exists(), 'handoff must not create ~/README.md'
     agents_dir = assets / 'agents'
     expected = '# macOS Execution Notes\n\n' + '\n'.join(
-        (agents_dir / name).read_text() for name in ('macos.md', 'unix.md', 'common.md')
+        (agents_dir / name).read_text() for name in ('macos.md', 'common.md')
     )
     assert (home / '.codex/AGENTS.md').read_text() == expected
     shared = home / '.claude/CLAUDE.md'

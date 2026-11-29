@@ -44,7 +44,7 @@ run_installer "$fresh"
 [[ ! -e "${fresh}/AGENTS.md" ]] ||
   fail "Installer created duplicate home-level instructions"
 expected_agents "${tmp_dir}/AGENTS.linux.expected.md" "# System Execution Notes" \
-  "${agents_dir}/unix.md" "${agents_dir}/common.md"
+  "${agents_dir}/common.md"
 cmp -s "${fresh}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.linux.expected.md" ||
   fail "Rendered Linux AGENTS.md does not preserve template fidelity"
 pass "fresh Linux machine handoff is rendered deterministically"
@@ -95,27 +95,15 @@ macos="${tmp_dir}/macos"
 mkdir -p "$macos"
 run_installer "$macos" --platform macos
 expected_agents "${tmp_dir}/AGENTS.macos.expected.md" "# macOS Execution Notes" \
-  "${agents_dir}/macos.md" "${agents_dir}/unix.md" "${agents_dir}/common.md"
+  "${agents_dir}/macos.md" "${agents_dir}/common.md"
 cmp -s "${macos}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.macos.expected.md" ||
   fail "Rendered macOS AGENTS.md does not preserve template fidelity"
 pass "macOS handoff is rendered deterministically"
 
-windows="${tmp_dir}/windows"
-mkdir -p "$windows"
-run_installer "$windows" --platform windows
-expected_agents "${tmp_dir}/AGENTS.windows.expected.md" "# System Execution Notes" \
-  "${agents_dir}/windows.md" "${agents_dir}/common.md"
-cmp -s "${windows}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.windows.expected.md" ||
-  fail "Rendered Windows AGENTS.md does not preserve template fidelity"
-cmp -s "${windows}/.claude/CLAUDE.md" "${tmp_dir}/claude.expected" ||
-  fail "Windows handoff did not install the Claude global import"
-if grep -q $'\r' "${windows}/.codex/AGENTS.md"; then
-  fail "Rendered Windows handoff contains CRLF line endings"
-fi
-if run_installer "${tmp_dir}/fresh" --platform unsupported >/dev/null 2>&1; then
+if run_installer "${tmp_dir}/fresh" --platform windows >/dev/null 2>&1; then
   fail "Installer accepted an unsupported platform"
 fi
-pass "Windows handoff is rendered deterministically"
+pass "unsupported platforms are rejected"
 
 dry_run="${tmp_dir}/dry-run"
 mkdir -p "$dry_run"

@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*)
-    printf '[SKIP] Ghostty baseline regression suite requires a Linux host\n'
-    exit 0
-    ;;
-esac
-
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 installer="${script_dir}/install-ghostty-terminal.sh"
 asset="${script_dir}/../assets/ghostty-config.ghostty"
