@@ -111,6 +111,8 @@ while (($#)); do
       ;;
   esac
 done
+[[ $docs_dir != *[[:cntrl:]]* ]] || die 'DOCS_DIR must not contain control characters such as newlines'
+[[ $allowlist != *[[:cntrl:]]* ]] || die '--allowlist path must not contain control characters such as newlines'
 docs_dir=${docs_dir:-docs}
 docs_dir=${docs_dir%/}
 

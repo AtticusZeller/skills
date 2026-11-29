@@ -182,6 +182,24 @@ run_check --staged ../outside
 expect_status 2 'staged DOCS_DIR outside the repository is a setup error'
 cd "$tmp_dir"
 
+nl="$tmp_dir/newline"
+nl_dir=$'docs\n2026'
+mkdir -p "$nl/docs" "$nl/$nl_dir"
+git -C "$nl" -c init.defaultBranch=main init -q
+printf '%s\n' '*-spec.md' >"$nl/docs/.docs-allowlist"
+printf '%s\n' '*-spec.md' >"$nl/$nl_dir/.docs-allowlist"
+touch "$nl/docs/a-spec.md" "$nl/$nl_dir/foo.md"
+git -C "$nl" add docs "$nl_dir"
+cd "$nl"
+run_check --staged "$nl_dir"
+expect_status 2 'staged DOCS_DIR with a newline is rejected, not checked as another directory'
+expect_err 'control characters' 'newline DOCS_DIR message'
+run_check "$nl_dir"
+expect_status 2 'scan DOCS_DIR with a newline is rejected'
+run_check --allowlist $'rules\nx' docs
+expect_status 2 'allowlist path with a newline is rejected'
+cd "$tmp_dir"
+
 dash="$tmp_dir/dash"
 mkdir -p "$dash/docs"
 touch "$dash/docs/a-spec.md"
