@@ -46,7 +46,7 @@
 1. [ ] 在隔离目录运行 installer，生成配置与 assets 逐字节一致。
 2. [ ] 修改生成文件后重跑，验证用户自定义内容、符号链接及现有内容均未被覆盖。
 3. [ ] 验证新机器、仅缺一个配置、完整已有配置、自定义配置根目录、包含空格的路径和 dry-run。
-4. [ ] shell 语法检查、`git diff --check`、bootstrap dry-run 与仓库要求的 `validate-skills.sh`、本地 skills discovery、global skills installer dry-run 通过。
+4. [ ] shell 语法检查、`git diff --check`、bootstrap dry-run 与仓库要求的 `validate-skills.sh`、本地 skills discovery、`scripts/install-skills.sh --dry-run` 通过。
 5. [ ] 独立 agent 依据此计划审查最终 diff；确认有效问题后修复并补充相应验证。
 6. [ ] 发布后检查 GitHub `main` SHA 与远程 skill discovery；检查本机安装的技能与仓库内容一致。
 

@@ -1,6 +1,6 @@
 ---
 name: manage-personal-skills
-description: Maintain and publish AtticusZeller's personal agent skills repository. Use when adding, updating, validating, publishing, pulling, or reinstalling personal skills from AtticusZeller/skills; when updating the global external skills manifest; or when preparing a fresh machine to consume these skills with npx skills add.
+description: Maintain and publish AtticusZeller's personal agent skills repository. Use when adding, updating, validating, publishing, pulling, or reinstalling personal skills from AtticusZeller/skills; when updating the skills manifest or installing skill bundles; or when preparing a fresh machine to consume these skills with npx skills add.
 disable-model-invocation: true
 ---
 

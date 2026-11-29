@@ -24,13 +24,13 @@ On Windows, run `powershell -ExecutionPolicy Bypass -File scripts/bootstrap-dev-
 
 ## Doctor
 
-To check an already configured Linux or macOS machine against the repo, run `bash scripts/doctor.sh` from the git checkout of the skills repo. The installed copy also works: it finds the checkout through the skill lock file. Then:
+To check an already configured Linux or macOS machine against the repo, run `bash scripts/doctor.sh` from the git checkout of the skills repo. The installed copy in `~/skillsets/machine` also works: it finds the checkout through that skillset's `skills-lock.json`. Then:
 
 1. Show the user the report. Relay the printed install commands for missing tools or skills; do not install them unprompted. `EXTRA` is informational only.
 2. For each `DRIFT` or `STALE` item, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
 3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, `readme`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
-   - A `STALE` personal skill is updated by reinstalling it from the checkout.
+   - A `STALE` skill is fixed by rerunning `scripts/install-skills.sh` from the checkout: it reinstalls personal skills and removes skillset or bundle skills still installed globally.
 4. Repo changes go through `manage-personal-skills`: validate, then commit and push only after the user confirms.
 
 Consistency rules:
