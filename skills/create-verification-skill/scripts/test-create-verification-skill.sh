@@ -125,7 +125,7 @@ expect_problem() {   # description pattern mutate restore
   "$check" "$skill" >/dev/null || fail "restore after $what failed"
   pass "check reports $what"
 }
-expect_problem "a missing Pass: criterion" "has no Pass: line" \
+expect_problem "a missing Pass: criterion" "has no continuation line starting with Pass:" \
   'sed -i.bak "s/  Pass:/  Result:/" "$skill/features/train.md"' 'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
 expect_problem "a non-executable helper" "not executable" \
   'chmod -x "$skill/scripts/doctor.sh"' 'chmod +x "$skill/scripts/doctor.sh"'
@@ -137,7 +137,7 @@ expect_problem "a missing Claude Code symlink" "missing symlink" \
   'mv "$link" "$tmp/link.bak"' 'mv "$tmp/link.bak" "$link"'
 expect_problem "frontmatter without its closing ---" "no closing ---" \
   'sed -i.bak "4d" "$skill/SKILL.md"' 'mv "$skill/SKILL.md.bak" "$skill/SKILL.md"'
-expect_problem "Pass: only in the description paragraph" "has no Pass: line" \
+expect_problem "Pass: only in the description paragraph" "has no continuation line starting with Pass:" \
   'sed -i.bak -e "s/  Pass:/  Result:/" -e "s/^Training writes checkpoints\.$/Training writes checkpoints. Pass: see below./" "$skill/features/train.md"' \
   'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
 expect_problem "a second step without Pass:" 'step "- \*\*Resume.\*\*' \
@@ -152,6 +152,24 @@ expect_problem "a step without a command" "no backticked command" \
 expect_problem "a feature file without H2 sections" "nohead.md has no H2 sections" \
   'printf "# No headings\n\nJust text.\n" >"$skill/features/nohead.md"' 'rm "$skill/features/nohead.md"'
 
+expect_problem "Pass: only inside the command line" "has no continuation line starting with Pass:" \
+  'sed -i.bak -e "/^  Pass: exit code 0/d" -e "s/--tiny\`\$/--tiny\` See Pass: below./" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "Pass: only in an HTML comment" "has no continuation line starting with Pass:" \
+  'sed -i.bak "s/^  Pass: exit code 0.*/  <!-- Pass: exit code 0 -->/" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "an item that is not a step" "is not a step" \
+  'sed -i.bak "/^  Pass: exit code 0/a\\
+- \`echo evaluating\`" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+
+mkdir -p "$tmp/empty-uv-cache"
+if out="$(UV_OFFLINE=1 UV_CACHE_DIR="$tmp/empty-uv-cache" "$check" "$skill" 2>&1)"; then
+  fail "check passed although the YAML parser could not run"
+fi
+grep -q "frontmatter check could not run" <<<"$out" || fail "parser failure not reported: $out"
+grep -q '^\[OK\]' <<<"$out" && fail "parser failure printed [OK]"
+pass "a frontmatter parser that cannot run fails the check"
 long_name="verify-$(printf 'a%.0s' $(seq 1 58))"
 long="$tmp/long/$long_name"
 mkdir -p "$tmp/long"
@@ -187,3 +205,15 @@ if "$scaffold" --repo "$tmp/out-b" --name demo >/dev/null 2>&1; then fail "scaff
 [[ ! -e "$tmp/out-b/.agents" && ! -e "$outside/verify-demo" && ! -L "$outside/verify-demo" ]] ||
   fail "outside .claude/skills layout was written to"
 pass "scaffold refuses destinations that resolve outside the repository and writes nothing"
+
+nl="$tmp/nl"
+canonical="$nl/canonical"
+lookalike="$nl/canonical"$'\n'
+mkdir -p "$canonical/.agents/skills/verify-demo" "$lookalike/.agents/skills"
+ln -s "$canonical/.agents/skills/verify-demo" "$lookalike/.agents/skills/verify-demo"
+if "$scaffold" --repo "$lookalike" --name demo >/dev/null 2>&1; then fail "scaffold accepted a repository path ending in a newline"; fi
+ln -s "$lookalike" "$nl/alias"
+if "$scaffold" --repo "$nl/alias" --name demo >/dev/null 2>&1; then fail "scaffold accepted a repository resolving to a path with a newline"; fi
+[[ -z "$(ls -A "$canonical/.agents/skills/verify-demo")" && ! -e "$lookalike/.claude" ]] ||
+  fail "a control-character layout was written to"
+pass "scaffold refuses repository paths with control characters and writes nothing"

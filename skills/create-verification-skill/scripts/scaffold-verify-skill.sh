@@ -33,26 +33,40 @@ done
 [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "NAME must be lowercase letters, digits and single hyphens: $name" >&2; exit 2; }
 # Skill names are limited to 64 characters, and the verify- prefix counts.
 (( ${#name} <= 57 )) || { echo "verify-$name is ${#name}+7 characters; skill names allow at most 64" >&2; exit 2; }
+[[ "$repo" != *[[:cntrl:]]* ]] || { printf 'Repository path contains a control character: %q\n' "$repo" >&2; exit 2; }
 [[ -d "$repo" ]] || { echo "No such directory: $repo" >&2; exit 2; }
 
+# KEEP: $(pwd -P) drops trailing newlines, so a sibling "name<newline>" could pass for "name";
+# the x sentinel keeps the path exact, and any control character is refused.
+physical() {   # directory -> exact physical path
+  local out
+  out="$(cd "$1" && pwd -P && printf x)" || return 1
+  out="${out%x}"
+  out="${out%$'\n'}"
+  [[ "$out" != *[[:cntrl:]]* ]] || { printf 'Path contains a control character: %q\n' "$out" >&2; return 1; }
+  printf '%s' "$out"
+}
+
 assets="$(cd "$(dirname "${BASH_SOURCE[0]}")/../assets" && pwd)"
-repo_real="$(cd "$repo" && pwd -P)"
+repo_real="$(physical "$repo")" || exit 1
 skill="verify-$name"
 dest="$repo/.agents/skills/$skill"
 link="$repo/.claude/skills/$skill"
 link_target="../../.agents/skills/$skill"
 
 resolve() {   # path -> physical path; components that do not exist yet are appended as written
-  local path="$1" rest=""
+  local path="$1" rest="" base
   while [[ ! -e "$path" ]]; do
     if [[ -L "$path" ]]; then echo "Dangling symlink: $path" >&2; return 1; fi
     rest="/$(basename "$path")$rest"
     path="$(dirname "$path")"
   done
   if [[ -d "$path" ]]; then
-    printf '%s%s\n' "$(cd "$path" && pwd -P)" "$rest"
+    base="$(physical "$path")" || return 1
+    printf '%s%s\n' "$base" "$rest"
   else
-    printf '%s/%s%s\n' "$(cd "$(dirname "$path")" && pwd -P)" "$(basename "$path")" "$rest"
+    base="$(physical "$(dirname "$path")")" || return 1
+    printf '%s/%s%s\n' "$base" "$(basename "$path")" "$rest"
   fi
 }
 

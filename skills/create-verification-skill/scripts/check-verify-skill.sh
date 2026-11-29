@@ -55,32 +55,43 @@ if not isinstance(description, str) or not description.strip():
 
 # KEEP: an awk program in single quotes; its $ fields are awk's, not the shell's.
 # shellcheck disable=SC2016
-# Prints one problem per line for the steps under "## Driving it". A step is a bullet that
-# starts with "- **"; it needs a backticked command before its "Pass:" and a non-empty "Pass:".
+# Prints one problem per line for the items under "## Driving it". Every list item there must
+# be a step: a bullet starting "- **", with a backticked command before its Pass: line, and an
+# indented continuation line that starts with a non-empty "Pass:".
 driving_steps='
 function report() {
-  label = substr(step, 1, 60); sub(/\n.*/, "", label)
-  at = index(step, "Pass:")
-  if (at == 0) { print "step \"" label "\" has no Pass: line"; return }
-  if (substr(step, 1, at - 1) !~ /`[^`]+`/) print "step \"" label "\" has no backticked command before Pass:"
-  rest = substr(step, at + 5); sub(/\n.*/, "", rest)
-  if (rest !~ /[^ \t]/) print "step \"" label "\" has an empty Pass:"
+  open = 0
+  if (!pass_line) { print "step \"" label "\" has no continuation line starting with Pass:"; return }
+  if (!cmd) print "step \"" label "\" has no backticked command before Pass:"
+  if (empty) print "step \"" label "\" has an empty Pass:"
 }
-/^## / { if (step != "") report(); step = ""; driving = ($0 == "## Driving it"); next }
+/^## / { if (open) report(); driving = ($0 == "## Driving it"); next }
 !driving { next }
-/^- \*\*/ { if (step != "") report(); step = $0; steps++; next }
-/^- / || /^[ \t]*$/ { if (step != "") report(); step = ""; next }
-step != "" { step = step "\n" $0 }
-END { if (step != "") report(); if (!steps) print "no steps (\"- **Label.**\" bullets) under ## Driving it" }
+/^- \*\*/ { if (open) report(); label = substr($0, 1, 60); cmd = ($0 ~ /`[^`]+`/); pass_line = 0; empty = 0; open = 1; steps++; next }
+/^([-*+]|[0-9]+[.)])[ \t]/ { if (open) report(); print "item \"" substr($0, 1, 60) "\" is not a step; steps start with - **Label.**"; next }
+/^[ \t]*$/ { if (open) report(); next }
+open && /^[ \t]+Pass:/ {
+  if (!pass_line) { pass_line = 1; rest = $0; sub(/^[ \t]+Pass:/, "", rest); empty = (rest !~ /[^ \t]/) }
+  next
+}
+open && /^[ \t]/ { if (!pass_line && $0 ~ /`[^`]+`/) cmd = 1; next }
+open { report() }
+END { if (open) report(); if (!steps) print "no steps (\"- **Label.**\" bullets) under ## Driving it" }
 '
 
 skill_md="$dir/SKILL.md"
 if [[ ! -f "$skill_md" ]]; then
   problem "missing SKILL.md"
 else
-  while IFS= read -r hit; do
-    problem "$hit"
-  done < <(uv run --quiet --no-project --with pyyaml python -I -c "$frontmatter_check" "$skill_md" "$name")
+  parser_status=0
+  parser_out="$(uv run --quiet --no-project --with pyyaml python -I -c "$frontmatter_check" "$skill_md" "$name" 2>&1)" ||
+    parser_status=$?
+  if [[ "$parser_status" -ne 0 ]]; then
+    problem "frontmatter check could not run (exit $parser_status); SKILL.md frontmatter is unverified"
+    while IFS= read -r hit; do problem "  $hit"; done <<<"$parser_out"
+  elif [[ -n "$parser_out" ]]; then
+    while IFS= read -r hit; do problem "$hit"; done <<<"$parser_out"
+  fi
   for section in Launch Doctor Drive Evidence Cleanup Helpers "Human checks"; do
     grep -qx "## $section" "$skill_md" || problem "SKILL.md has no '## $section' section"
   done
