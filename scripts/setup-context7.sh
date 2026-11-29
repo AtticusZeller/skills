@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run Context7 setup, then drop the rule block it appends to Codex AGENTS.md: the
-# find-docs skill already carries those instructions and AGENTS.md points to it.
+# Run Context7 setup, then drop the rules it writes for Codex and Claude Code: the
+# find-docs skill already carries those instructions and AGENTS.md says when to use it.
 set -euo pipefail
 
 if [[ -s "$HOME/.nvm/nvm.sh" ]]; then
@@ -13,7 +13,8 @@ usage() {
 Usage: setup-context7.sh [--dry-run]
 
 Runs `npx ctx7 setup --cli --claude --codex -y`, then removes the
-<!-- context7 --> block from ${CODEX_HOME:-~/.codex}/AGENTS.md. Safe to rerun.
+<!-- context7 --> block from ${CODEX_HOME:-~/.codex}/AGENTS.md and the rule file
+${CLAUDE_CONFIG_DIR:-~/.claude}/rules/context7.md. Safe to rerun.
 EOF
 }
 
@@ -27,15 +28,22 @@ for arg in "$@"; do
 done
 
 agents="${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
+claude_rule="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/context7.md"
 marker='<!-- context7 -->'
 
 if [[ "$dry_run" == true ]]; then
   printf '+ npx ctx7 setup --cli --claude --codex -y\n'
   printf '+ remove the %s block from %s\n' "$marker" "$agents"
+  printf '+ rm -f %s\n' "$claude_rule"
   exit 0
 fi
 
 npx ctx7 setup --cli --claude --codex -y
+
+if [[ -e "$claude_rule" ]]; then
+  rm -f "$claude_rule"
+  echo "Removed $claude_rule"
+fi
 
 if [[ -f "$agents" ]] && grep -qxF "$marker" "$agents"; then
   tmp="$(mktemp)"

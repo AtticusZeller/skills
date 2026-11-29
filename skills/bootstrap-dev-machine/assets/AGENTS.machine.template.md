@@ -23,7 +23,8 @@ Execute short, one-off commands directly in the shell. For longer or complex scr
 
 ## Library Docs
 
-- For library, framework, SDK, API, CLI or cloud-service documentation, use the `find-docs` skill.
+- For a CLI, read its `--help` before looking anything up.
+- Use the `find-docs` skill only for errors you cannot explain, unfamiliar or version-specific APIs, or designs that depend on library details. Do not look up frameworks you already know for routine work; this overrides the skill's own advice to check docs on every library question.
 
 ## Personal Skills
 

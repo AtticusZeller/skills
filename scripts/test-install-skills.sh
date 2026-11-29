@@ -76,11 +76,13 @@ bash "$repo_root/scripts/install-bundle.sh" --list | grep -q '^ml  *b1 ' || fail
 if bash "$repo_root/scripts/install-bundle.sh" nope 2>/dev/null; then fail "unknown bundle accepted"; fi
 
 : >"$NPX_LOG"
-mkdir -p "$HOME/.codex"
+mkdir -p "$HOME/.codex" "$HOME/.claude/rules"
+: >"$HOME/.claude/rules/context7.md"
 printf '# Notes\n\n- keep\n\n<!-- context7 -->\nUse ctx7.\n\n## Steps\n<!-- context7 -->\n' >"$HOME/.codex/AGENTS.md"
 bash "$repo_root/scripts/setup-context7.sh" >/dev/null
 bash "$repo_root/scripts/setup-context7.sh" >/dev/null
 [[ "$(cat "$HOME/.codex/AGENTS.md")" == $'# Notes\n\n- keep' ]] || fail "setup-context7.sh should drop the Context7 block"
+[[ ! -e "$HOME/.claude/rules/context7.md" ]] || fail "setup-context7.sh should remove the Claude rule"
 [[ "$(grep -c '|ctx7 setup --cli --claude --codex -y$' "$NPX_LOG")" == 2 ]] || fail "setup-context7.sh should run ctx7 setup"
 
 printf '{"version":2,"skills":[{"name":"x","source":"personal","scope":"bundle","group":"none"}]}\n' >"$SKILLS_MANIFEST"

@@ -78,7 +78,7 @@ Test-PathEntry (Join-Path $HOME '.local\bin')
 Test-PathEntry (Join-Path $HOME '.codex\AGENTS.md')
 Test-PathEntry (Join-Path $HOME '.claude\CLAUDE.md')
 Test-PathEntry (Join-Path $HOME '.agents\skills')
-Test-PathEntry (Join-Path $HOME '.claude\rules\context7.md')
+Test-PathEntry (Join-Path $HOME '.agents\skills\find-docs')
 
 $claudeRules = Join-Path $HOME '.claude\CLAUDE.md'
 if (Test-Path $claudeRules) {
