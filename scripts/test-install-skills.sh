@@ -75,7 +75,15 @@ diff -u "$expected" "$NPX_LOG" || fail "install-bundle.sh commands"
 bash "$repo_root/scripts/install-bundle.sh" --list | grep -q '^ml  *b1 ' || fail "bundle list"
 if bash "$repo_root/scripts/install-bundle.sh" nope 2>/dev/null; then fail "unknown bundle accepted"; fi
 
+: >"$NPX_LOG"
+mkdir -p "$HOME/.codex"
+printf '# Notes\n\n- keep\n\n<!-- context7 -->\nUse ctx7.\n\n## Steps\n<!-- context7 -->\n' >"$HOME/.codex/AGENTS.md"
+bash "$repo_root/scripts/setup-context7.sh" >/dev/null
+bash "$repo_root/scripts/setup-context7.sh" >/dev/null
+[[ "$(cat "$HOME/.codex/AGENTS.md")" == $'# Notes\n\n- keep' ]] || fail "setup-context7.sh should drop the Context7 block"
+[[ "$(grep -c '|ctx7 setup --cli --claude --codex -y$' "$NPX_LOG")" == 2 ]] || fail "setup-context7.sh should run ctx7 setup"
+
 printf '{"version":2,"skills":[{"name":"x","source":"personal","scope":"bundle","group":"none"}]}\n' >"$SKILLS_MANIFEST"
 if node "$repo_root/scripts/skills-manifest.mjs" check "$repo_root" 2>/dev/null; then fail "undefined group accepted"; fi
 
-printf '[PASS] install-skills.sh and install-bundle.sh commands, prune and dry run\n'
+printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'
