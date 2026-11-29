@@ -31,7 +31,7 @@ import yaml
 
 REGISTRY_ENV = "REMOTE_MACHINES_DIR"
 DEFAULT_REGISTRY = "~/.config/remote-machines/machines"
-DEFAULT_WORK_ROOT = "~/worktrees"
+DEFAULT_WORK_ROOT = "~/worktrees/{owner}"
 SSH_OPTS = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 HISTORY_OFF = "unset HISTFILE; set +o history"
 GIT_SSH = "ssh " + " ".join(SSH_OPTS)
@@ -151,7 +151,8 @@ def repo_entry(machine: dict[str, Any], repo: str) -> dict[str, Any]:
 
 
 def work_copy(machine: dict[str, Any], repo: str, task: str) -> str:
-    root = str(machine.get("work_root") or DEFAULT_WORK_ROOT).rstrip("/")
+    root = machine.get("work_root") or DEFAULT_WORK_ROOT.format(owner=check_name(owner(machine), "owner"))
+    root = str(root).rstrip("/")
     return f"{root}/{repo}/{check_name(task, 'task')}"
 
 
