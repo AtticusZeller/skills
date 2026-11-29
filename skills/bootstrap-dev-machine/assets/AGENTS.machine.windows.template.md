@@ -27,6 +27,10 @@
 
 Execute short, one-off commands directly in the shell. For longer or complex scripts, save them to a temporary file before execution.
 
+## Personal Skills
+
+- When a reusable workflow is worth keeping as a personal skill, add it in the skills repository checkout (`~/dev/skills`) and follow its `AGENTS.md`.
+
 ## Remote Machines (SSH)
 
 - When managing servers from a local workstation, run Codex locally and execute remote commands through SSH; do not install or run Codex on those servers unless requested.

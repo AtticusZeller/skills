@@ -31,7 +31,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, `readme`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
    - A `STALE` skill is fixed by rerunning `scripts/install-skills.sh` from the checkout: it reinstalls personal skills and removes skillset or bundle skills still installed globally.
-4. Repo changes go through `manage-personal-skills`: validate, then commit and push only after the user confirms.
+4. Repo changes follow the repository's `AGENTS.md`: validate, then commit and push only after the user confirms.
 
 Consistency rules:
 
