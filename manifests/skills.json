@@ -32,6 +32,8 @@
     { "name": "stop-that-shit", "source": "lennney/stop-that-shit", "scope": "global" },
     { "name": "stss", "source": "lennney/stop-that-shit", "scope": "global" },
     { "name": "clean-comments", "source": "AtticusZeller/no-comments", "scope": "global" },
+    { "name": "how", "source": "cursor/plugins", "scope": "global" },
+    { "name": "why", "source": "cursor/plugins", "scope": "global" },
     { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
     { "name": "wandb-primary", "source": "wandb/skills", "scope": "bundle", "group": "ml" },
 
