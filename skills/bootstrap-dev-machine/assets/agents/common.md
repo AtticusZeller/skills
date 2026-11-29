@@ -32,6 +32,10 @@ Execute short, one-off commands directly in the shell. For longer or complex scr
 
 - Use the `remote-machines` skill for any SSH or remote-machine task. Its registry `~/.config/remote-machines/machines/<alias>.yaml` holds each machine's static facts and rules; read it before connecting.
 
+## Repository Docs
+
+- Use the `repo-docs` skill before creating or editing documentation in a repository: docs keep only what code and git cannot tell (specs, experiment results); plans, discussion and change summaries go to GitHub issues and pull requests.
+
 ## Language and Writing Style
 
 ### Language
