@@ -1,0 +1,6 @@
+interface:
+  display_name: "Correct"
+  short_description: "Turn repeated agent mistakes into checks through a confirmed issue"
+  default_prompt: "Use $correct to find the mistake classes agents repeat in this repository, choose the strongest layer that can stop each, and file them as an issue for the develop flow."
+policy:
+  allow_implicit_invocation: false
