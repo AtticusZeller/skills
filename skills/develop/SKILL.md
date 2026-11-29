@@ -67,10 +67,15 @@ quoting the human.
    cannot tell which one). It takes the base from the remote whose URL matches that repository,
    creates (or reuses) the branch and worktree from the issue's workspace block — base branch,
    start commit, branch, worktree path, default `~/worktrees/<repo>/<branch>`, `--dir` for another
-   path — and writes the resolved values back into the issue. Rerunning it is safe. It stops
-   instead of guessing when no remote matches, when the local branch is behind or diverged from
-   `origin`, or when the issue body changed while it ran; resolve the reported state yourself —
-   never reset someone's work to make it pass. Work only inside that worktree.
+   path — and writes the resolved values back into the issue. Work branches are pushed to that
+   same remote. Rerunning it is safe. It stops instead of guessing when no remote matches or when
+   the local branch is behind or diverged from the pushed one; resolve the reported state yourself
+   — never reset someone's work to make it pass. Work only inside that worktree.
+   - One checkout serves issues from one repository, because issues live in the repository whose
+     code changes; default branch names (`issue-<N>`) are unique only within it.
+   - While `start-task.sh` runs, it is the only writer of the issue body; other roles only
+     comment. It rereads the body before writing back, which catches edits made before that
+     reread, not ones that land between the reread and the write.
 2. Implement the issue's `Change` items. After the first push, open a draft pull request whose body
    follows `references/pr.md` and starts with `Closes #<issue>`.
 3. Run the gates in order, and stop at the first failure:
@@ -111,7 +116,7 @@ is pending, and when the work is accepted.
 - Give the merge instruction.
 
 **Artifact**: the confirmation comment on the issue, the acceptance result on the pull request
-naming the head SHA that was accepted, and the merge.
+naming the head SHA that was accepted (the accepted code SHA), and the merge.
 
 ## Picking up from GitHub
 
@@ -123,18 +128,24 @@ gh issue view <n> --json title,body,comments
 gh pr view <branch> --json number,body,comments,reviews,headRefOid,isDraft
 ```
 
-Evidence, reviews and acceptance each apply to the head SHA they name; compare it with
-`headRefOid`. Then take the first role whose entry condition holds:
+Evidence, reviews and acceptance each apply to the SHA they name; compare it with `headRefOid`.
+Two SHAs matter at the end: the *accepted code SHA*, which the human accepted, and the *closeout
+SHA*, the head after documentation-only closeout commits on top of it. Take the first role whose
+entry condition holds:
 
 | State on GitHub | Next role |
 |---|---|
 | no issue, or no confirmation comment | coordinator |
 | a correction comment awaiting the human | human |
 | confirmed, no pull request | implementer |
-| gate evidence missing for the head SHA, or review findings unanswered | implementer |
-| gate evidence for the head SHA, no review of it | reviewer |
-| review of the head SHA clean, no acceptance result for it | human |
-| accepted at the head SHA | implementer closes out, human merges |
+| no accepted code SHA; gate evidence missing for the head, or review findings unanswered | implementer |
+| no accepted code SHA; gate evidence for the head, no review of it | reviewer |
+| no accepted code SHA; review of the head clean, no acceptance for it | human |
+| head is the accepted code SHA | implementer closes out |
+| head is past the accepted code SHA and that diff touches more than documentation | implementer: the acceptance no longer covers the head; rerun gates, review, acceptance |
+| head is past the accepted code SHA with a documentation-only diff; doc checks missing for the head | implementer |
+| documentation-only diff, doc checks for the head, no review of `<accepted>..<head>` | reviewer |
+| documentation-only diff, doc checks and that review clean for the head | implementer marks ready, human merges |
 
 ## When the issue turns out to be wrong
 
@@ -148,19 +159,22 @@ audit.
 
 ## Closing out
 
-After acceptance at the head SHA:
+After the human accepts the head (the accepted code SHA):
 
 1. Sync repository documentation only where the `repo-docs` skill allows it: knowledge the code and
    git history cannot reproduce. Discussion, plans and corrections stay on the issue and pull
    request; do not write plan or log files into the repository.
-2. Commit with `git-commit` and push. If nothing changed, skip to step 4.
-3. A closeout commit that touches only documentation does not reopen the code gates or
-   acceptance. Rerun the checks that apply to the changed documents (the repository's doc checks,
-   link or format checks), paste them under the new head SHA, and have a reviewer look at only
-   that documentation diff (`git diff <accepted-sha>..HEAD`). A closeout commit that touches
-   anything else is not a closeout: return to the gates, review and acceptance for the new head.
-4. Update the pull request body with the final evidence, mark it ready (`gh pr ready`), and wait
-   for the human's merge instruction.
+2. Commit with `git-commit` and push. If nothing changed, the accepted code SHA is the final head;
+   skip to step 4.
+3. Check that `git diff --stat <accepted-sha>..HEAD` lists only documentation. If it lists anything
+   else, this is not a closeout: the acceptance no longer covers the head, so return to the gates,
+   review and acceptance. Otherwise run the checks that apply to the changed documents (the
+   repository's doc checks, link or format checks), paste them under the closeout SHA, and have a
+   reviewer review only `<accepted-sha>..<closeout-sha>`. The code gates and acceptance are not
+   rerun.
+4. When the accepted code SHA's evidence and acceptance plus the closeout SHA's doc checks and
+   review cover the final head, update the pull request body, mark it ready (`gh pr ready`), and
+   wait for the human's merge instruction.
 
 ## Boundaries worth holding
 

@@ -23,8 +23,8 @@ Options:
   --dir <path>         Worktree path (default: issue block, then ~/worktrees/<repo>/<branch>)
   -h, --help           Show this help
 
-Work branches are pushed to origin; a branch already on origin is checked out instead
-of created, and a local branch that is behind or diverged from it stops the script.
+Work branches are pushed to that same remote; a branch already there is checked out
+instead of created, and a local branch that is behind or diverged from it stops the script.
 
 Workspace block in the issue body (keys may be empty or missing):
   <!-- workspace -->
@@ -136,8 +136,8 @@ block_value() {
 # Values are written back as `value`; reject what would not read back identically.
 check_value() {
   local name="$1" value="$2"
-  [[ "$value" != *'`'* && "$value" != *$'\n'* && "$value" == "${value#[[:space:]]}" && "$value" == "${value%[[:space:]]}" ]] ||
-    die "$name '$value' cannot be recorded in the issue (backtick, newline, or surrounding space)"
+  [[ "$value" != *'`'* && ! "$value" =~ [[:cntrl:]] && "$value" == "${value#[[:space:]]}" && "$value" == "${value%[[:space:]]}" ]] ||
+    die "$name '$value' cannot be recorded in the issue (backtick, control character, or surrounding space)"
 }
 
 # owner/name from a remote URL: https, ssh, scp-like, or a local path ending in owner/name(.git).
@@ -166,18 +166,14 @@ $(cat "$tmp_dir/remotes")"
 fi
 
 git fetch --quiet "$remote" || die "git fetch $remote failed"
-push_remote=""
-if git remote get-url origin >/dev/null 2>&1; then
-  push_remote=origin
-  if [[ "$remote" != origin ]]; then
-    git fetch --quiet origin || die "git fetch origin failed"
-  fi
-fi
+# Remote-tracking refs are always spelled out in full: a local branch named "<remote>/<x>"
+# would otherwise shadow the short name.
+tracking="refs/remotes/$remote"
 
 base="${opt_base:-$(block_value base)}"
 if [[ -z "$base" ]]; then
-  base="$(git symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null || true)"
-  base="${base#"$remote"/}"
+  base="$(git symbolic-ref --quiet "$tracking/HEAD" 2>/dev/null || true)"
+  base="${base#"$tracking"/}"
 fi
 if [[ -z "$base" ]]; then
   base="$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)" ||
@@ -185,7 +181,7 @@ if [[ -z "$base" ]]; then
 fi
 
 start_ref="${opt_start:-$(block_value start)}"
-start_ref="${start_ref:-$remote/$base}"
+start_ref="${start_ref:-$tracking/$base}"
 start="$(git rev-parse --quiet --verify "${start_ref}^{commit}")" ||
   die "start commit '$start_ref' does not exist locally after fetch; fix the issue's workspace block or pass --start"
 
@@ -214,8 +210,8 @@ for field in "base:$base" "branch:$branch" "worktree:$worktree_display"; do
 done
 
 remote_branch=""
-if [[ -n "$push_remote" ]] && git show-ref --verify --quiet "refs/remotes/$push_remote/$branch"; then
-  remote_branch="refs/remotes/$push_remote/$branch"
+if git show-ref --verify --quiet "$tracking/$branch"; then
+  remote_branch="$tracking/$branch"
 fi
 if git show-ref --verify --quiet "refs/heads/$branch"; then
   branch_ref="refs/heads/$branch"
@@ -266,7 +262,7 @@ else
     git worktree add --quiet "$worktree" "$branch"
     info "checked out existing branch $branch at $worktree"
   elif [[ -n "$branch_ref" ]]; then
-    git worktree add --quiet --track -b "$branch" "$worktree" "${branch_ref#refs/remotes/}"
+    git worktree add --quiet --track -b "$branch" "$worktree" "$branch_ref"
     info "checked out ${branch_ref#refs/remotes/} at $worktree"
   else
     git worktree add --quiet --no-track -b "$branch" "$worktree" "$start"

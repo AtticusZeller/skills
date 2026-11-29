@@ -31,7 +31,7 @@ to the issue sections instead of restating them.>
 
 ## Verification
 
-Head: `<sha the commands ran on>`
+Code SHA: `<sha the gates ran on>`
 
 <For each gate in order — tests, lint and type checks on changed files, smoke or verify-<repo> —
 the exact command and the observed result. Trim long output to the lines that show pass or fail,
@@ -50,6 +50,17 @@ Worktree: `<path from the issue's workspace block>`
 
 1. `<command>` — passes when <observable criterion>.
 
+Accepted code SHA: `<sha>` (<link to the human's acceptance comment>)
+
+## Closeout
+
+Closeout SHA: `<head after documentation-only commits>`. Delete the section when the
+accepted code SHA is the final head.
+
+- `git diff --stat <accepted>..<closeout>`: documentation files only, listed.
+- Doc checks run on the closeout SHA: command and observed result.
+- Review of `<accepted>..<closeout>`: link.
+
 ## Open items
 
 - <Anything left for a follow-up issue, with its link. Delete the section when empty.>
@@ -63,5 +74,7 @@ Worktree: `<path from the issue's workspace block>`
   working.
 - Acceptance commands are what the human will run; they are not evidence until the human posts the
   result, naming the head SHA that was accepted.
-- Evidence, review and acceptance belong to the head SHA they name. After a new push, update the
-  `Head:` line only once the gates have rerun on it.
+- Evidence, review and acceptance belong to the SHA they name. After a push that touches more
+  than documentation, update `Code SHA:` only once the gates have rerun on it; the earlier
+  acceptance does not carry over. A documentation-only push after acceptance goes under
+  `Closeout` instead.

@@ -131,6 +131,8 @@ expect_fail "unpaired marker" 'at most one' 12
 expect_fail "reversed markers" 'before <!-- workspace -->' 13
 expect_fail "backtick path" 'cannot be recorded' 14 --dir "$tmp_dir/a\`b"
 expect_fail "space path" 'cannot be recorded' 14 --dir "$tmp_dir/trailing "
+expect_fail "carriage return path" 'cannot be recorded' 14 --dir "$tmp_dir/a"$'\r'"b"
+expect_fail "tab path" 'cannot be recorded' 14 --dir "$tmp_dir/a"$'\t'"b"
 expect_fail "no matching remote" 'no remote of this checkout points to other/thing' 15 --repo other/thing
 [[ "$bodies_before" == "$(cat "$FAKE_GH"/*.md)" ]] || fail "rejections: an issue body changed"
 [[ "$trees_before" == "$(git -C "$repo" worktree list --porcelain)" ]] || fail "rejections: worktrees changed"
@@ -195,6 +197,16 @@ grep -qxF 'remote=origin' "$tmp_dir/out" || fail "fork, fork issue: wrong remote
 expect_line 21 "- start: \`$fork_main\`" me_demo
 [[ ! -e "$(issue_file 21)" ]] || fail "fork, fork issue: written to the upstream repository"
 
+# A local branch named like the remote-tracking ref must not shadow it, with or without --base.
+git -C "$fork" branch upstream/main "$c1"
+printf 'Shadowed.\n' >"$(issue_file 23)"
+printf 'Shadowed, explicit base.\n' >"$(issue_file 24)"
+run 23 --repo acme/demo || fail "shadowed ref: $(cat "$tmp_dir/err")"
+expect_line 23 '- base: `main`'
+expect_line 23 "- start: \`$c3\`"
+run 24 --repo acme/demo --base main || fail "shadowed ref, --base: $(cat "$tmp_dir/err")"
+expect_line 24 "- start: \`$c3\`"
+
 # The remote matching the repository wins over an upstream that points elsewhere.
 repo="$HOME/dev/demo"
 git init --quiet --bare -b main "$remotes/other/demo.git"
@@ -204,5 +216,20 @@ printf 'Own repo.\n' >"$(issue_file 22)"
 run 22 || fail "matching remote: $(cat "$tmp_dir/err")"
 grep -qxF 'remote=origin' "$tmp_dir/out" || fail "matching remote: wrong remote"
 expect_line 22 "- start: \`$c3\`"
+
+# No remote named origin: a work branch already pushed to the matched remote is checked out.
+git -C "$other" fetch --quiet origin
+git -C "$other" switch --quiet -c issue-25 origin/main
+git -C "$other" commit --quiet --allow-empty -m pushed-elsewhere
+pushed="$(git -C "$other" rev-parse HEAD)"
+git -C "$other" push --quiet origin issue-25
+repo="$HOME/dev/no-origin"
+git clone --quiet --origin up "$remotes/acme/demo.git" "$repo" 2>/dev/null
+printf 'Pushed already.\n' >"$(issue_file 25)"
+run 25 || fail "no origin: $(cat "$tmp_dir/err")"
+grep -qxF 'remote=up' "$tmp_dir/out" || fail "no origin: wrong remote"
+wt25="$HOME/worktrees/demo/issue-25"
+[[ "$(git -C "$wt25" rev-parse HEAD)" == "$pushed" ]] || fail "no origin: pushed work ignored"
+[[ "$(git -C "$wt25" rev-parse --abbrev-ref '@{upstream}')" == up/issue-25 ]] || fail "no origin: no upstream"
 
 echo "[OK] start-task.sh"
