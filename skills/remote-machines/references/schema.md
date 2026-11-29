@@ -1,27 +1,24 @@
 # Registry Schema
 
-One file per machine: `~/.config/remote-machines/machines/<alias>.yaml`, where `<alias>` is the
-`Host` name in `~/.ssh/config`. Aliases follow `<org>-<role>-<id>` (e.g. `acme-train-01`,
-`lab-4090`, `me-vps`).
+One file per machine: `~/.config/remote-machines/machines/<alias>.yaml`, where `<alias>` matches
+the `Host` alias in `~/.ssh/config` (see [ssh-config.md](ssh-config.md) for alias naming).
 
-The registry holds only **static** facts: things that stay true for weeks. Scripts reject unknown
-top-level keys, so dynamic state cannot slip in under a new name.
+The registry holds only **static** facts: things that stay true for weeks. `scripts/remote`
+rejects unknown top-level keys, so dynamic state cannot slip in under a new name.
 
 ## Fields
 
 | Field | Kind | Meaning |
 | --- | --- | --- |
 | `extends` | static | Shared file name(s) without `.yaml`, e.g. `_acme-train`. |
-| `org` | static | Owner of the machine: company code, `lab`, `me`. |
-| `role` | static | `train` / `infer` / `robot` / `other`. |
 | `network` | static | How it is reachable: `public`, `company-wifi`, `campus`, `tailscale`, `jump`. |
 | `reach` | static | One line on prerequisites, e.g. "laptop on Wi-Fi X" or "via <alias>". |
 | `hardware` | static | `gpu: {model, count, mem}`, `cpu`, `mem_gb`. |
-| `tools` | static | `{tmux: true, rg: false, uv: true, docker: false, git: true, ...}`. `rjob` uses `tmux`. |
-| `repos` | static | `name: path` or `name: {path, shared: true}`. Shared repos are never written by `rgit`. |
+| `tools` | static | `{tmux: true, rg: false, uv: true, docker: false, git: true, ...}`. `remote job` requires `tmux`. |
+| `repos` | static | `name: path` or `name: {path, shared: true}`. Shared repos are never written by `remote git`. |
 | `work_root` | static | Parent of your own work copies: `<work_root>/<task>/<repo>`. |
 | `envs` | static | `name: activation command`, e.g. conda, venv, `uv`, or a proxy `source` line. |
-| `dirs` | static | `data`, `checkpoints`, `logs`, ... ; `dirs.logs` is where `rjob` writes `<name>.log`. |
+| `dirs` | static | `data`, `checkpoints`, `logs`, ... ; `dirs.logs` is where `remote job` writes `<name>.log`. |
 | `history_off` | static | Prefix remote commands with `unset HISTFILE; set +o history`. |
 | `shared` | static | `true` when other people use the machine. |
 | `shared_rules` | static | List of rules specific to this machine, e.g. "never edit /data/repo". |
@@ -33,7 +30,7 @@ top-level keys, so dynamic state cannot slip in under a new name.
 
 Never write: GPU memory or utilisation, disk free space, running jobs or sessions, git branch or
 dirty state, uptime, IPs/ports/users/keys (they belong to `~/.ssh/config`), and any password,
-token, or key. Use `probe` for live state.
+token, or key. Use `scripts/remote probe` for live state.
 
 ## Reuse across machines
 
@@ -49,8 +46,6 @@ Files starting with `_` are never machines.
 
 ```yaml
 # _acme-train.yaml
-org: acme
-role: train
 network: public
 shared: true
 history_off: true
@@ -61,7 +56,7 @@ envs:
 repos:
   model: {path: /root/data/model, shared: true}
 shared_rules:
-  - Never edit /root/data/model; clone it with rgit clone.
+  - Never edit /root/data/model; clone it with `scripts/remote git clone`.
 ```
 
 ```yaml
