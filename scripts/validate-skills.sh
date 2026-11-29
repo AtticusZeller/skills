@@ -31,8 +31,7 @@ for skill_dir in "$repo_root"/skills/*; do
     sed -i.bak '/^disable-model-invocation: true$/d' "$check_dir/SKILL.md"
     rm -f "$check_dir/SKILL.md.bak"
   fi
-  # PYTHONUTF8 keeps Windows from decoding SKILL.md with the ANSI code page.
-  env -u UV_DEFAULT_INDEX -u PIP_INDEX_URL PYTHONUTF8=1 \
+  env -u UV_DEFAULT_INDEX -u PIP_INDEX_URL \
     uv run --with pyyaml --default-index https://pypi.org/simple \
     python "$validator" "$check_dir"
 

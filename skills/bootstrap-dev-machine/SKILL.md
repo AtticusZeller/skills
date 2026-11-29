@@ -1,6 +1,6 @@
 ---
 name: bootstrap-dev-machine
-description: Configure a Linux GPU/DSW development machine, a macOS/MacBook workstation with Homebrew, or Windows through PowerShell. Includes ripgrep, Codex, uv/Python 3.12, Miniforge/conda/mamba, Claude Code, Pi, nvm/Node 24, Context7, shared skills, zsh/tmux, Ghostty, Git/GitHub/Hugging Face tooling, and shared agent instructions. Use when bootstrapping, reproducing, migrating, auditing, or repairing this development environment on a new machine.
+description: Configure a Linux GPU/DSW development machine, or a macOS/MacBook workstation with Homebrew. Includes ripgrep, Codex, uv/Python 3.12, Miniforge/conda/mamba, Claude Code, Pi, nvm/Node 24, Context7, shared skills, zsh/tmux, Ghostty, Git/GitHub/Hugging Face tooling, and shared agent instructions. Use when bootstrapping, reproducing, migrating, auditing, or repairing this development environment on a new machine.
 disable-model-invocation: true
 ---
 
@@ -8,18 +8,16 @@ disable-model-invocation: true
 
 ## Overview
 
-Use this skill to rebuild the development-machine baseline on Linux GPU/DSW, macOS/MacBook, or Windows. The normal path is one idempotent installer run followed by one review of its validation and manual-follow-up summary.
+Use this skill to rebuild the development-machine baseline on Linux GPU/DSW or macOS/MacBook. The normal path is one idempotent installer run followed by one review of its validation and manual-follow-up summary.
 
 On macOS, read `references/macos-bootstrap.md` and run `bash scripts/bootstrap-dev-machine-macos.sh` (preview with `--dry-run`). This uses Homebrew, `/bin/zsh`, Mac-specific Ghostty/zsh assets, and proxy opt-in. Never run the Linux bootstrap on a Mac. Add `--set-default-terminal` only when the user requested Ghostty's default-terminal associations.
-
-On Windows, run `powershell -ExecutionPolicy Bypass -File scripts/bootstrap-dev-machine.ps1` (add `-DryRun` to preview) from a non-elevated PowerShell and read `references/windows-bootstrap.md` instead of the Linux workflow below.
 
 ## Workflow
 
 1. Confirm the host shape: user, shell, PID 1, package manager, writable home, and whether `127.0.0.1:7890` is reachable.
 2. Preview once with `bash scripts/bootstrap-dev-machine.sh --dry-run` when the host is unfamiliar or already configured.
 3. Run `bash scripts/bootstrap-dev-machine.sh` once. On Alibaba Cloud DSW, add `--enable-dsw-persistent-prompt` to append the persistent-storage rule to `~/.codex/AGENTS.md`. Prefer environment variables or its skip flags over manually replaying phase commands.
-4. Inspect the final validation and consolidated manual-follow-up list. Bootstrap installs the Pi coding agent by default on Linux, macOS, and Windows. The read-only checks report Pi's version or print an install hint.
+4. Inspect the final validation and consolidated manual-follow-up list. Bootstrap installs the Pi coding agent by default on Linux and macOS. The read-only checks report Pi's version or print an install hint.
 5. Read `references/bootstrap-phases.md` only for inputs, phase boundaries, or a failed phase. Read the focused zsh or sing-box reference only when that subsystem needs diagnosis or customization.
 
 ## Doctor
@@ -50,7 +48,7 @@ Consistency rules:
 - Keep Git proxy, shell proxy variables, and install commands aligned to the user's active proxy endpoint.
 - Prefer official installers or official release artifacts. If a mirror fails with 403 or stale packages, override it explicitly rather than debugging the wrong layer.
 - Keep `~/.codex/AGENTS.md` focused on execution defaults, configuration paths, host-specific operational notes, and the shared `Language and Writing Style` section in the machine template. Keep installation walkthroughs and validation commands in scripts; do not add generic collaboration rules or duplicate unrelated Skill instructions.
-- The Linux machine template's `Remote Machines (SSH)` section points to the `remote-machines` skill. Host facts belong in its local registry `~/.config/remote-machines/machines/`; keep machine-private connection details out of the public templates. The Windows template keeps plain SSH rules because the remote-machines scripts are verified on Linux only.
+- The Linux and macOS machine templates' `Remote Machines (SSH)` sections point to the `remote-machines` skill. Host facts belong in its local registry `~/.config/remote-machines/machines/`; keep machine-private connection details out of the public templates.
 - Let `scripts/install-machine-handoff.sh` create `~/.codex/AGENTS.md` from the bundled templates. Never recreate or summarize those templates manually; preserve an existing file unchanged. When a template section changes, the installer does not touch an existing file: replace that section by hand after a backup, keep tool-managed blocks such as `<!-- herdr-chat:subagents begin -->` … `end` intact, and confirm with `scripts/doctor.sh`. No `~/README.md` is generated.
 - The installer creates `~/.codex/AGENTS.md` only when absent and adds one import to `~/.claude/CLAUDE.md`, preserving existing Claude rules. Both tools share the Codex global file. Do not hardcode a workstation username. Restart Claude Code after setup and inspect `/memory` to confirm loading.
 - Keep executable setup logic in `scripts/` or `assets/`; Markdown should explain inputs, boundaries, and recovery rather than duplicate command sequences.
@@ -71,14 +69,11 @@ Consistency rules:
 - `scripts/doctor.sh` and `scripts/test-doctor.sh`: machine-vs-repo drift report with `--diff`, `--sync` and `--ignore` (Linux and macOS, detected via `uname`; on macOS it re-runs itself under Homebrew bash 4+), plus its regression checks.
 - `scripts/install-claude-statusline.sh` and `scripts/test-claude-statusline.sh`: install `assets/claude-statusline.sh` as `~/.claude/statusline-command.sh` when absent and add a missing `statusLine` key to `settings.json` after a backup; honours `CLAUDE_CONFIG_DIR` and needs `jq`. Both bootstraps call it. The statusline prefers Homebrew bash when started by macOS bash 3.2 and falls back to `en_US.UTF-8` where `C.UTF-8` is missing.
 - `scripts/install-pi-config.sh` and `scripts/test-pi-config.sh`: opt-in Pi profile from `assets/pi/`. Use `--dry-run` to preview. Honours `PI_CODING_AGENT_DIR`, needs `jq`, preserves existing files, and adds missing settings after a backup.
-- `scripts/bootstrap-dev-machine.ps1` and `scripts/check-dev-machine.ps1`: Windows installer (Scoop CLIs, winget GUI apps, no Conda/zsh/tmux) and its read-only validation.
-- `scripts/test-windows-bootstrap.sh`: Windows installer regression checks; PowerShell parse checks run when PowerShell is available.
 - `scripts/install-tmux-baseline.sh`: idempotent Oh my tmux installer; run it directly for a tmux-only repair. Keeps local customizations and never stops sessions.
 - `scripts/install-ghostty-terminal.sh`: idempotent Ghostty installer and config deployer; supports `--target-home`, `--skip-install`, and `--dry-run`, and preserves locally edited configs.
 - `scripts/install-machine-handoff.sh`: deterministic installer for the shared Codex/Claude global instructions; supports `--target-home` and `--dry-run` for focused configuration.
 - `scripts/install-dsw-persistent-prompt.sh`: optional, idempotent installer for the Alibaba Cloud DSW rule in `~/.codex/AGENTS.md`.
 - `references/bootstrap-phases.md`: installer inputs, automated phases, manual boundaries, and failure handling.
-- `references/windows-bootstrap.md`: Windows inputs, phases, boundaries, and recovery.
 - `references/macos-bootstrap.md`: MacBook inputs, tools, shell configuration, default terminal, and recovery.
 - `references/zsh-baseline.md`: resulting shell state and focused startup diagnosis.
 - `references/tmux-baseline.md`: Oh my tmux paths, customization, and session-preserving reload.
@@ -88,8 +83,7 @@ Consistency rules:
 - `assets/p10k.zsh`: exported Ubuntu Powerlevel10k preset (lean, two lines, left frame, transient prompt, Nerd Font v3), reused on Mac as `~/.p10k.zsh` without the wizard.
 - `assets/tmux-defaults.conf`: mouse support and right-click menus enabled on fresh tmux installations.
 - `assets/ghostty-config.ghostty`: Ghostty 1.3+ configuration template deployed to `$XDG_CONFIG_HOME/ghostty/config.ghostty`.
-- `assets/AGENTS.machine[.macos|.windows].template.md`: shared global instruction templates rendered by the installer (`--platform macos` or `--platform windows` selects the corresponding set).
-- `assets/winget-apps.txt`: winget GUI application IDs; command-line tools belong in Scoop.
+- `assets/AGENTS.machine[.macos].template.md`: shared global instruction templates rendered by the installer (`--platform macos` selects the macOS set).
 
 ## Completion Criteria
 

@@ -81,12 +81,6 @@ bash "$HOME/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/boots
 bash "$HOME/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh"
 ```
 
-On Windows, run the PowerShell variant from a non-elevated PowerShell. It installs command-line tools with Scoop, GUI applications from `assets/winget-apps.txt` with winget, and skips Conda, zsh, and tmux:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "$HOME\.agents\skills\bootstrap-dev-machine\scripts\bootstrap-dev-machine.ps1" -DryRun
-```
-
 On a configured Linux or macOS machine, `doctor.sh` reports which packages, configs, and skills (each checked at the location its manifest scope gives) differ from this repository. It is read-only unless you pass `--sync` or `--ignore`:
 
 ```bash
@@ -177,11 +171,7 @@ that places the binary and the `officecli` skill together, so the Skills CLI pat
 would only duplicate it. Install it directly from upstream:
 
 ```bash
-# macOS / Linux
 curl -fsSL https://d.officecli.ai/install.sh | bash
-
-# Windows (PowerShell)
-irm https://d.officecli.ai/install.ps1 | iex
 ```
 
 Then run the upstream one-step setup, which copies the binary onto `PATH` and
