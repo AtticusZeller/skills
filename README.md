@@ -121,20 +121,6 @@ This skill agrees a plan with the human first, then lets that plan govern
 implementation, an external code review, static checks, documentation sync, and
 closeout into `docs/<area>/log.md`.
 
-The disk cleanup skill is in the `machine` skillset and is manual-only: start the agent in `~/skillsets/machine` and call `/disk-cleanup`.
-
-This skill audits disk usage across the **whole filesystem** — not just `$HOME` —
-ranks every finding by how long it has gone unused, and returns a risk-tiered
-deletion plan that the human executes. The agent owns measure, rank, classify,
-and report; the human owns the decision. It never deletes anything itself.
-
-Ranking is by `mtime`, never `atime`: under ext4 `relatime` the access time is
-unreliable and any scan refreshes it, which inverts the ordering. The included
-`scripts/disk-triage.sh` is a read-only scanner — a regression test enforces
-that it contains no destructive command — and `references/classification.md`
-records the tier definitions, the never-delete list, and the owner's confirmed
-decision profile.
-
 Install the remote machines skill globally:
 
 ```bash
@@ -149,15 +135,6 @@ state comes from a read-only `probe`. `rx` runs a command with the registered wo
 to your own work copy on a shared server without pushing to GitHub first. `bootstrap` drafts the
 registry from `~/.ssh/config` plus one read-only probe per host. Scripts need only `uv` locally;
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
-
-The Claude-to-Codex memory sync skill is in the `machine` skillset and is manual-only: start the agent in `~/skillsets/machine` and call `/claude-memory-to-codex`.
-
-This skill mirrors Claude Code auto-memory files into Codex's `ad_hoc` memory extension
-(`~/.codex/memories/extensions/ad_hoc/notes/`), one note per memory, so Codex's own consolidation
-folds them into its memory. `scripts/sync-claude-memory` is idempotent, skips projects whose
-directory is gone, reads exclusions from `~/.config/claude-memory-to-codex/exclude.txt`, and only
-deletes its own notes with `--prune`. `scripts/test-sync-claude-memory.sh` checks note format,
-idempotency, updates, and pruning in a temporary home.
 
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 

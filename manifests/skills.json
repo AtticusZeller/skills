@@ -16,8 +16,6 @@
     { "name": "develop-feature", "source": "personal", "scope": "global" },
     { "name": "init-repo-agents", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
-    { "name": "disk-cleanup", "source": "personal", "scope": "skillset", "group": "machine" },
-    { "name": "claude-memory-to-codex", "source": "personal", "scope": "skillset", "group": "machine" },
 
     { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },
     { "name": "gh-cli", "source": "trailofbits/skills", "scope": "global" },
