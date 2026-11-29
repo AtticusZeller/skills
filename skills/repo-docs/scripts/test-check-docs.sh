@@ -149,8 +149,49 @@ run_check --staged --allowlist "$tmp_dir/external-allowlist"
 expect_status 2 'staged mode rejects --allowlist'
 cd - >/dev/null
 
-run_check --staged "$plain/docs"
+cd "$plain"
+run_check --staged docs
 expect_status 2 'staged mode outside git is a setup error'
 expect_err 'needs a git work tree' 'staged outside git message'
+cd - >/dev/null
+
+swap="$tmp_dir/swap"
+mkdir -p "$swap/docs" "$swap/alt"
+git -C "$swap" -c init.defaultBranch=main init -q
+printf '%s\n' '*-spec.md' >"$swap/docs/.docs-allowlist"
+printf '%s\n' '*-spec.md' >"$swap/alt/.docs-allowlist"
+touch "$swap/docs/foo.md" "$swap/alt/ok-spec.md"
+git -C "$swap" add docs alt
+mv "$swap/docs" "$swap/docs-moved"
+ln -s alt "$swap/docs"
+cd "$swap"
+run_check --staged docs
+expect_status 1 'staged mode ignores a working-tree symlink swap'
+expect_err 'docs/foo.md' 'symlink swap still reports the staged violation'
+expect_err ':docs/.docs-allowlist' 'symlink swap reads the staged docs allowlist'
+cd alt
+run_check --staged ../docs
+expect_status 1 'staged mode resolves DOCS_DIR relative to the current directory'
+cd "$swap"
+rm docs
+rm -rf alt
+run_check --staged alt
+expect_status 0 'staged mode needs no working-tree directory'
+[[ $out == *'1 file(s)'* ]] || fail 'missing working-tree directory still checks the staged files'
+run_check --staged ../outside
+expect_status 2 'staged DOCS_DIR outside the repository is a setup error'
+cd "$tmp_dir"
+
+dash="$tmp_dir/dash"
+mkdir -p "$dash/docs"
+touch "$dash/docs/a-spec.md"
+printf '%s\n' '*-spec.md' >"$dash/-rules"
+cd "$dash"
+run_check --allowlist -rules docs
+expect_status 0 'allowlist path starting with - is read as a file'
+TMPDIR="$tmp_dir/no-such-dir" run_check --allowlist -rules docs
+expect_status 2 'temporary directory failure is a setup error'
+expect_err 'cannot create a temporary directory' 'temporary directory failure message'
+cd - >/dev/null
 
 printf '[PASS] check-docs scan and staged modes, allowlist parsing, git ignores and setup errors\n'

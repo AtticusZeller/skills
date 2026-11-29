@@ -70,8 +70,11 @@ List what this run cannot establish: each open question with the measurement tha
 recomputed"). State gaps as facts about the evidence, not as tasks.
 
 Candidate changes, their acceptance criteria and risks, the next run's plan, and topics left alone
-this round go to a GitHub issue (`gh issue create`, or a comment on the method's open issue). End
-the section with a link to that issue:
+this round go to a GitHub issue in the repository whose code the follow-up changes, following the
+issue rule in `SKILL.md`: one issue per repository when the follow-up spans several, linked to each
+other. The record may live in a different repository from that code, so name the target
+explicitly (`gh issue create -R <owner>/<repo>`, or `gh issue comment <n> -R <owner>/<repo>` on an
+open issue). End the section with a link to each issue:
 
 ```markdown
 后续方案与暂不处理项：<owner>/<repo>#<n>

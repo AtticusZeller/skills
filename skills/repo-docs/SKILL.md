@@ -26,7 +26,11 @@ Every judgment in a spec or experiment record that is not a direct measurement c
 ## Where everything else goes
 
 - Plans, task lists, proposals, open questions, discussion, and corrections: a GitHub issue and its
-  comments (`gh issue create`, `gh issue comment`).
+  comments (`gh issue create -R <owner>/<repo>`, `gh issue comment <n> -R <owner>/<repo>`).
+  Open the issue in the repository whose code the work changes, which may differ from the one
+  holding the docs (for example a method submodule). Work that changes several repositories gets
+  one issue per repository, each linking the others. Always pass `-R` so `gh` does not pick the
+  repository of the current directory.
 - What changed and how it was verified: the pull request description and commit messages.
 - Code maps, directory trees, module or function inventories: read the code; generate a map outside
   the repository (for example under `/tmp`) when one is needed, and do not commit it.

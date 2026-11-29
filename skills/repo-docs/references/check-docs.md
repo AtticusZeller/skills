@@ -13,11 +13,14 @@ bash scripts/check-docs.sh --staged [DOCS_DIR]             # index mode
   tracked and present, or untracked and not ignored. Outside git it checks every file and symlink.
   `--allowlist` reads an allowlist from elsewhere, which audits a repository without writing to
   it. Use scan mode for audits and CI.
-- Index mode (`--staged`) reads both the file list and the allowlist from the git index, so it
-  checks exactly the snapshot about to be committed, whatever the working tree holds. Use it in
-  pre-commit hooks. It does not accept `--allowlist`.
+- Index mode (`--staged`) resolves `DOCS_DIR` (relative to the current directory) to a path in
+  the repository and reads both the file list and the allowlist from the git index at that path,
+  so it checks exactly the snapshot about to be committed. It never reads the working-tree
+  directory, which may be missing or replaced. Use it in pre-commit hooks. It does not accept
+  `--allowlist`.
 - Exit status: `0` all files allowed, `1` disallowed files found, `2` usage or setup error
-  (missing docs directory, missing or unstaged allowlist, or a failed file listing).
+  (missing docs directory, missing or unstaged allowlist, unreadable allowlist, a failed file
+  listing, or no usable temporary directory).
 
 Run it from the repository root. To check several documentation directories, run it once per
 directory.

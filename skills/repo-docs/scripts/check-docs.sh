@@ -15,8 +15,10 @@ files git would track (tracked, or untracked and not ignored); outside git it
 checks every file. --allowlist reads an allowlist from elsewhere, which audits
 a repository without writing to it.
 
---staged (index mode, for pre-commit hooks) reads both the file list and the
-allowlist from the git index, so it checks exactly the snapshot being committed.
+--staged (index mode, for pre-commit hooks) resolves DOCS_DIR to a path in the
+repository and reads both the file list and the allowlist from the git index,
+so it checks exactly the snapshot being committed; the working-tree directory
+is never read and need not exist.
 
 Allowlist format: one pattern per line, relative to DOCS_DIR, optionally
 followed by "# description". Lines starting with "#" are comments.
@@ -38,6 +40,22 @@ trim() {
   s="${s#"${s%%[![:space:]]*}"}"
   s="${s%"${s##*[![:space:]]}"}"
   printf '%s' "$s"
+}
+
+repo_relative() {
+  local segs=() kept=() seg IFS=/
+  read -ra segs <<<"$1"
+  for seg in ${segs[@]+"${segs[@]}"}; do
+    case $seg in
+      '' | .) ;;
+      ..)
+        ((${#kept[@]})) || return 1
+        unset "kept[$((${#kept[@]} - 1))]"
+        ;;
+      *) kept+=("$seg") ;;
+    esac
+  done
+  printf '%s' "${kept[*]+"${kept[*]}"}"
 }
 
 glob_to_ere() {
@@ -96,9 +114,7 @@ done
 docs_dir=${docs_dir:-docs}
 docs_dir=${docs_dir%/}
 
-[[ -d $docs_dir ]] || die "docs directory not found: $docs_dir"
-
-tmp_dir="$(mktemp -d)"
+tmp_dir="$(mktemp -d 2>/dev/null)" || die 'cannot create a temporary directory (check TMPDIR)'
 trap 'rm -rf "$tmp_dir"' EXIT
 allowlist_text="$tmp_dir/allowlist"
 file_list="$tmp_dir/files"
@@ -108,23 +124,34 @@ missing_allowlist_hint="Create it with one glob per line, relative to $docs_dir,
   experiments.md     # experiment records
 See the repo-docs skill, references/check-docs.md."
 
+index_prefix=''
 if [[ $staged == true ]]; then
   [[ -z $allowlist ]] || die '--staged reads the allowlist from the index; do not combine it with --allowlist'
-  git -C "$docs_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
-    die "--staged needs a git work tree: $docs_dir"
-  prefix="$(git -C "$docs_dir" rev-parse --show-prefix)" || die "cannot resolve $docs_dir in the repository"
-  git -C "$docs_dir" ls-files -z --cached -- . >"$file_list" ||
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" ||
+    die '--staged needs a git work tree; run it inside the repository'
+  if [[ $docs_dir == /* ]]; then
+    [[ $docs_dir == "$top" || $docs_dir == "$top"/* ]] ||
+      die "docs directory is outside the repository: $docs_dir"
+    raw_path=${docs_dir#"$top"}
+  else
+    cwd_prefix="$(git rev-parse --show-prefix)" || die 'cannot resolve the current directory in the repository'
+    raw_path="$cwd_prefix/$docs_dir"
+  fi
+  repo_rel="$(repo_relative "$raw_path")" || die "docs directory leaves the repository: $docs_dir"
+  index_prefix=${repo_rel:+$repo_rel/}
+  git --literal-pathspecs -C "$top" ls-files -z --cached -- "${repo_rel:-.}" >"$file_list" ||
     die "cannot list staged files under $docs_dir"
-  allowlist=":${prefix}.docs-allowlist"
-  git -C "$docs_dir" cat-file -e "$allowlist" 2>/dev/null || die "allowlist not staged: ${prefix}.docs-allowlist
+  allowlist=":${index_prefix}.docs-allowlist"
+  git -C "$top" cat-file -e "$allowlist" 2>/dev/null || die "allowlist not staged: ${index_prefix}.docs-allowlist
 Stage it with git add. $missing_allowlist_hint"
-  git -C "$docs_dir" cat-file blob "$allowlist" >"$allowlist_text" ||
-    die "cannot read staged allowlist ${prefix}.docs-allowlist"
+  git -C "$top" cat-file blob "$allowlist" >"$allowlist_text" ||
+    die "cannot read staged allowlist ${index_prefix}.docs-allowlist"
 else
+  [[ -d $docs_dir ]] || die "docs directory not found: $docs_dir"
   allowlist=${allowlist:-$docs_dir/.docs-allowlist}
   [[ -f $allowlist ]] || die "allowlist not found: $allowlist
 $missing_allowlist_hint"
-  cp "$allowlist" "$allowlist_text"
+  cat <"$allowlist" >"$allowlist_text" 2>/dev/null || die "cannot read allowlist: $allowlist"
   if git -C "$docs_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git -C "$docs_dir" ls-files -z --cached --others --exclude-standard -- . >"$file_list" ||
       die "cannot list files under $docs_dir with git"
@@ -152,6 +179,7 @@ checked=0
 violations=()
 while IFS= read -r -d '' rel; do
   rel=${rel#./}
+  rel=${rel#"$index_prefix"}
   if [[ $staged != true ]]; then
     [[ -e $docs_dir/$rel || -L $docs_dir/$rel ]] || continue
   fi
