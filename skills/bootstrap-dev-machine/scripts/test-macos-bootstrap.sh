@@ -42,11 +42,13 @@ with tempfile.TemporaryDirectory() as temp:
     ghostty.symlink_to(shell)
     assert subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0
     assert ghostty.is_symlink() and shell.read_bytes() == edited
-    subprocess.run(['bash', str(scripts / 'install-machine-handoff.sh'), '--target-home', str(home), '--platform', 'macos', '--proxy-url', 'disabled'], check=True)
+    subprocess.run(['bash', str(scripts / 'install-machine-handoff.sh'), '--target-home', str(home), '--platform', 'macos'], check=True)
     assert not (home / 'README.md').exists(), 'handoff must not create ~/README.md'
-    for name, path in [('AGENTS', home / '.codex/AGENTS.md')]:
-        expected = (assets / f'{name}.machine.macos.template.md').read_text().replace('{{PYTHON_VERSION}}', '3.12').replace('{{NODE_VERSION}}', '24').replace('{{PROXY_URL}}', 'disabled')
-        assert path.read_text() == expected
+    agents_dir = assets / 'agents'
+    expected = '# macOS Execution Notes\n\n' + '\n'.join(
+        (agents_dir / name).read_text() for name in ('macos.md', 'unix.md', 'common.md')
+    )
+    assert (home / '.codex/AGENTS.md').read_text() == expected
     shared = home / '.claude/CLAUDE.md'
     previous = shared.read_bytes()
     subprocess.run(['bash', str(scripts / 'install-machine-handoff.sh'), '--target-home', str(home), '--platform', 'macos'], check=True)

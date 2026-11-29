@@ -39,7 +39,10 @@ pass "winget application list contains ${app_count} valid ID(s)"
 if grep -Eqi 'miniforge|mamba' "${scripts[0]}"; then
   fail "Windows installer must not install Conda"
 fi
-pass "Windows installer does not install Conda"
+if grep -Eqi 'sing-box|cc-switch|-NoProxy|PROXY_URL' "${scripts[@]}"; then
+  fail "Windows scripts must not manage sing-box, cc-switch, or proxy settings"
+fi
+pass "Windows installer excludes Conda, sing-box, cc-switch, and proxy management"
 
 grep -Fq "Invoke-Native 'npm.cmd' @('install', '-g', '--ignore-scripts', '@earendil-works/pi-coding-agent')" "${scripts[0]}" || fail "Windows bootstrap must install Pi"
 grep -Fq "Show-Version 'pi' 'pi' @('--version')" "${scripts[1]}" || fail "Windows validation must check the Pi version"

@@ -1,4 +1,4 @@
-# MacBook zsh baseline. Keep credentials and private proxy endpoints elsewhere.
+# MacBook zsh baseline. Secrets and machine-private settings go in ~/.zshrc.local.
 typeset -g POWERLEVEL9K_INSTANT_PROMPT=quiet
 if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
@@ -58,11 +58,4 @@ bootstrap_activate_venv() {
 add-zsh-hook chpwd bootstrap_activate_venv
 bootstrap_activate_venv
 
-# Proxying is opt-in on macOS; preserve existing network configuration.
-if [[ -n "${PROXY_URL:-}" ]]; then
-  export http_proxy="$PROXY_URL" https_proxy="$PROXY_URL"
-  export HTTP_PROXY="$PROXY_URL" HTTPS_PROXY="$PROXY_URL"
-  export no_proxy="${no_proxy:-localhost,127.0.0.1}"
-  export NO_PROXY="${NO_PROXY:-$no_proxy}"
-fi
 [[ ! -f "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"

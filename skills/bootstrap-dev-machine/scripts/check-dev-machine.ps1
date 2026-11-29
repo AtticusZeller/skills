@@ -4,7 +4,7 @@ Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Continue'
 
 $script:WarnCount = 0
-# Python CLIs such as sbc print emoji; keep them from crashing in cp1252 consoles.
+# Keep Python CLIs that print Unicode from crashing in legacy cp1252 consoles.
 $env:PYTHONUTF8 = '1'
 $RunnableExtensions = @('.exe', '.com', '.cmd', '.bat', '.ps1')
 
@@ -51,8 +51,8 @@ function Show-Version([string]$Label, [string]$File, [string[]]$Arguments) {
 }
 
 Write-Host '== Commands =='
-foreach ($name in @('scoop', 'winget', 'git', 'rg', 'uv', 'sbc', 'node', 'npm', 'npx',
-        'codex', 'claude', 'gh', 'hf', 'cc-switch', 'nvitop', 'wandb')) {
+foreach ($name in @('scoop', 'winget', 'git', 'rg', 'uv', 'node', 'npm', 'npx',
+        'codex', 'claude', 'gh', 'hf', 'nvitop', 'wandb')) {
     Test-Cmd $name
 }
 Test-Cmd 'pi' 'missing; install: npm install -g --ignore-scripts @earendil-works/pi-coding-agent'
@@ -62,7 +62,6 @@ Write-Host '== Versions =='
 Show-Version 'git' 'git' @('--version')
 Show-Version 'uv' 'uv' @('--version')
 Show-Version 'rg' 'rg' @('--version')
-Show-Version 'sbc' 'sbc' @('version')
 Show-Version 'node' 'node' @('-v')
 Show-Version 'npm' 'npm' @('-v')
 Show-Version 'codex' 'codex' @('--version')
@@ -88,27 +87,6 @@ if (Test-Path $claudeRules) {
     } else {
         Write-Check 'WARN' 'import' 'claude' "$claudeRules does not import ~/.codex/AGENTS.md"
     }
-}
-
-Write-Host ''
-Write-Host '== Proxy =='
-$gitHttp = ''
-$gitHttps = ''
-if (Find-Cmd 'git') {
-    $gitHttp = (& git config --global --get http.proxy 2>$null)
-    $gitHttps = (& git config --global --get https.proxy 2>$null)
-}
-$scoopProxy = ''
-$scoopConfig = Join-Path $HOME '.config\scoop\config.json'
-if (Test-Path $scoopConfig) {
-    $config = Get-Content $scoopConfig -Raw | ConvertFrom-Json
-    if ($config.PSObject.Properties['proxy']) { $scoopProxy = $config.proxy }
-}
-foreach ($item in @(
-        @('git http.proxy', $gitHttp), @('git https.proxy', $gitHttps),
-        @('scoop proxy', $scoopProxy), @('HTTPS_PROXY', $env:HTTPS_PROXY))) {
-    $value = if ($item[1]) { $item[1] } else { '<unset>' }
-    Write-Host ('INFO {0,-16} {1}' -f $item[0], $value)
 }
 
 Write-Host ''

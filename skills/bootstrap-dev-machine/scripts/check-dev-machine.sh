@@ -37,7 +37,7 @@ check_version() {
 }
 
 echo "== Commands =="
-for cmd in git curl rg uv python3 conda mamba sbc claude gh hf cc-switch nvitop wandb zsh tmux ghostty; do
+for cmd in git curl rg uv python3 conda mamba claude gh hf nvitop wandb zsh tmux ghostty; do
   check_cmd "$cmd"
 done
 
@@ -64,12 +64,10 @@ check_version "rg" rg --version
 check_version "python3" python3 --version
 check_version "conda" conda --version
 check_version "mamba" mamba --version
-check_version "sbc" sbc version
 check_version "codex" codex --version
 check_version "claude" claude --version
 check_version "gh" gh --version
 check_version "hf" hf --version
-check_version "cc-switch" cc-switch --version
 check_version "ghostty" ghostty --version
 if command -v node >/dev/null 2>&1; then
   check_version "node" node -v
@@ -92,7 +90,6 @@ elif command -v mamba >/dev/null 2>&1; then
 else
   check_path "$HOME/miniforge3/bin/mamba"
 fi
-check_path "$HOME/.config/sing-box/config.json"
 check_path "$HOME/.zshrc"
 check_path "$HOME/.p10k.zsh"
 check_path "$HOME/.oh-my-zsh"
@@ -139,15 +136,6 @@ if command -v tmux >/dev/null 2>&1 && tmux show-environment -g >/dev/null 2>&1; 
     printf 'INFO colour  tmux COLORTERM does not advertise truecolour; check client capabilities\n'
   fi
 fi
-
-echo
-echo "== Proxy =="
-git_http="$(git config --global --get http.proxy || true)"
-git_https="$(git config --global --get https.proxy || true)"
-printf 'INFO git http.proxy  %s\n' "${git_http:-<unset>}"
-printf 'INFO git https.proxy %s\n' "${git_https:-<unset>}"
-printf 'INFO http_proxy      %s\n' "${http_proxy:-<unset>}"
-printf 'INFO https_proxy     %s\n' "${https_proxy:-<unset>}"
 
 echo
 if [[ "$warn" -eq 0 ]]; then

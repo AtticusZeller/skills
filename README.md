@@ -52,7 +52,7 @@ mkdir -p ~/skillsets/machine && cd ~/skillsets/machine &&
   npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill provides an idempotent one-shot installer for the full machine baseline, including shared agent instructions, a Linux workstation `.zshrc`, ripgrep (`rg`) for agent-friendly code and document search, Oh My Zsh, Powerlevel10k, shell plugins, Oh my tmux, a Ghostty terminal baseline, a [Herdr TUI preset](skills/bootstrap-dev-machine/assets/herdr-config.toml), a Claude Code statusline, CUDA, uv, Miniforge/conda/mamba, NVM, proxy variables, and non-systemd sing-box helpers.
+This skill provides an idempotent one-shot installer for the full machine baseline, including shared agent instructions, a Linux workstation `.zshrc`, ripgrep (`rg`) for agent-friendly code and document search, Oh My Zsh, Powerlevel10k, shell plugins, Oh my tmux, a Ghostty terminal baseline, a [Herdr TUI preset](skills/bootstrap-dev-machine/assets/herdr-config.toml), a Claude Code statusline, CUDA, uv, Miniforge/conda/mamba, and NVM.
 
 Global agent instructions live in `~/.codex/AGENTS.md`; `~/.claude/CLAUDE.md` imports that file with `@../.codex/AGENTS.md`. The installer creates the global file only when absent and preserves existing rules.
 
@@ -65,15 +65,9 @@ bash skills/bootstrap-dev-machine/scripts/install-pi-config.sh
 
 This preserves existing files and settings (including package lists), backs up `settings.json` before filling missing defaults, and links Pi to shared Codex instructions if available. Restart Pi or run `/reload` to load the profile. Pi resolves configured packages on startup; log in separately. The footer's quota display needs a locally authenticated Codex CLI. Credentials, sessions, caches, Orca-managed extensions, and separately managed Trail of Bits hooks are excluded.
 
-On Alibaba Cloud DSW, run its installer with `--enable-dsw-persistent-prompt` to back up and append the OSS persistence rule to `~/.codex/AGENTS.md`:
-
-```bash
-bash "$HOME/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine.sh" --enable-dsw-persistent-prompt
-```
-
 On macOS / MacBook, use the Homebrew variant, including Mac-specific zsh and
-Ghostty settings, nvm/Node, uv/Python, Miniforge, and Oh my tmux. Proxying is opt-in;
-Linux CUDA/DSW setup is skipped. Add `--set-default-terminal` only when requesting
+Ghostty settings, nvm/Node, uv/Python, Miniforge, and Oh my tmux. Linux CUDA
+setup is skipped. Add `--set-default-terminal` only when requesting
 Ghostty's executable and `.command` associations:
 
 ```bash

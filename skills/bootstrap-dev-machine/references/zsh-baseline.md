@@ -10,13 +10,12 @@ It also loads uv/uvx completions, fzf, nvm/Node, and Miniforge Conda/Mamba hooks
 The base Conda environment is not auto-activated. The nearest project `.venv`
 is activated on startup and directory changes.
 
-CUDA, DSW rules, Linux package-manager hooks, and forced proxy settings are not
-included. Proxying is enabled only with an explicitly supplied `PROXY_URL`.
-The exported Ubuntu `assets/p10k.zsh` preset is deployed to `~/.p10k.zsh`; no wizard
-is required. It preserves the lean two-line style, left frame, compact spacing,
-Nerd Font v3 icons, 24-hour time, and transient prompt. Use
-`~/.zshrc.local` for private additions and `p10k configure` for optional changes.
-Managed updates back up replaced files and preserve local edits using stored
+CUDA, Linux package-manager hooks, and proxy settings are not included.
+The exported Ubuntu `assets/p10k.zsh` preset is deployed to `~/.p10k.zsh` through
+`install-prompt-config.sh`; no wizard is required. It preserves the lean two-line
+style, left frame, compact spacing, Nerd Font v3 icons, 24-hour time, and transient
+prompt. Use `~/.zshrc.local` for private additions and `p10k configure` for optional
+changes. Managed updates back up replaced files and preserve local edits using stored
 hashes. Open a new Ghostty window to load a changed shell configuration.
 
 ## Linux Workstation
@@ -39,11 +38,7 @@ Existing clones are reused. The installer records the deployed template hash; la
 
 ## Local Choices
 
-When `~/.p10k.zsh` is absent, the Linux installer deploys `assets/p10k.zsh` (lean,
-2 lines, nerdfont-v3, transient prompt). Existing Linux prompt files are never
-overwritten. The Mac entry point reuses that exact asset through
-`install-prompt-config.sh`: it preserves custom prompts and updates an unchanged
-managed template with a backup. The wizard is optional on both platforms.
+Both Linux and macOS deploy `assets/p10k.zsh` (lean, 2 lines, nerdfont-v3, transient prompt) through `install-prompt-config.sh`: it preserves custom prompts and updates an unchanged managed template with a backup. The wizard is optional on both platforms.
 
 Do not place GitHub, Hugging Face, Weights & Biases, or other tokens in `.zshrc`. Prefer each tool's credential store; tokens that must be environment variables go in `~/.zshrc.local` (mode 600, never committed).
 

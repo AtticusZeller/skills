@@ -6,7 +6,7 @@ for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
 done
 export PATH="$HOME/.local/bin:$PATH"
 missing=0
-for tool in brew git rg uv jq bat fd fzf tmux gh codex claude hf wandb sbc sing-box; do
+for tool in brew git rg uv jq bat fd fzf tmux gh codex claude hf wandb; do
   if command -v "$tool" >/dev/null 2>&1; then
     printf '[OK] %s: %s\n' "$tool" "$(command -v "$tool")"
   else
@@ -42,6 +42,5 @@ for resource in .oh-my-zsh/oh-my-zsh.sh .config/tmux/tmux.conf .codex/AGENTS.md 
   if [[ -f "$HOME/$resource" ]]; then echo "[OK] $resource"; else echo "[MISSING] $resource"; missing=1; fi
 done
 /Applications/Ghostty.app/Contents/MacOS/ghostty +validate-config
-sbc version
 if ! gh auth status >/dev/null 2>&1; then echo '[MANUAL] GitHub CLI login: gh auth login'; fi
 exit "$missing"

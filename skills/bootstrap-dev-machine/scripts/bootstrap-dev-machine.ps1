@@ -5,12 +5,11 @@ Idempotent one-shot installer for the Windows development-machine baseline.
 
 .DESCRIPTION
 Command-line tools come from Scoop, GUI applications from winget
-(assets/winget-apps.txt). Installs uv/Python, sing-box-cli, Node through fnm
-when no matching Node exists, Claude Code, the Hugging Face CLI, agent skills,
+(assets/winget-apps.txt). Installs uv/Python, Node through fnm
+when no matching Node exists, Claude Code, Pi, the Hugging Face CLI, agent skills,
 and the shared machine handoff. Conda, zsh, and tmux are not installed on Windows.
 
 Environment:
-  PROXY_URL                  Proxy URL (default: http://127.0.0.1:7890)
   BOOTSTRAP_PYTHON_VERSION   uv-managed Python version (default: 3.12)
   BOOTSTRAP_NODE_VERSION     Default Node major version (default: 24)
   PERSONAL_SKILLS_DIR        Skills repository checkout (default: ~/dev/skills)
@@ -18,7 +17,6 @@ Environment:
 [CmdletBinding()]
 param(
     [switch]$DryRun,
-    [switch]$NoProxy,
     [switch]$SkipPackages,
     [switch]$SkipApps,
     [switch]$SkipSkills,
@@ -36,7 +34,6 @@ Usage: bootstrap-dev-machine.ps1 [options]
 
 Options:
   -DryRun          Print commands without changing the machine
-  -NoProxy         Do not configure proxy settings
   -SkipPackages    Skip Scoop command-line packages
   -SkipApps        Skip winget GUI applications (assets/winget-apps.txt)
   -SkipSkills      Skip personal and external agent skill installation
@@ -44,7 +41,7 @@ Options:
   -Help            Show this help
 
 Environment:
-  PROXY_URL, BOOTSTRAP_PYTHON_VERSION, BOOTSTRAP_NODE_VERSION, PERSONAL_SKILLS_DIR
+  BOOTSTRAP_PYTHON_VERSION, BOOTSTRAP_NODE_VERSION, PERSONAL_SKILLS_DIR
 '@ | Write-Host
     exit 0
 }
@@ -62,14 +59,12 @@ function Get-Setting([string]$Name, [string]$Default) {
 
 $ScriptDir = $PSScriptRoot
 $AssetDir = Join-Path (Split-Path $ScriptDir -Parent) 'assets'
-$UseProxy = -not $NoProxy
-$ProxyUrl = Get-Setting 'PROXY_URL' 'http://127.0.0.1:7890'
 $PythonVersion = Get-Setting 'BOOTSTRAP_PYTHON_VERSION' '3.12'
 $NodeVersion = Get-Setting 'BOOTSTRAP_NODE_VERSION' '24'
 $LocalBin = Join-Path $HOME '.local\bin'
 $PowerShellExe = (Get-Process -Id $PID).Path
 $RunnableExtensions = @('.exe', '.com', '.cmd', '.bat', '.ps1')
-# Python CLIs such as sbc print emoji; keep them from crashing in cp1252 consoles.
+# Keep Python CLIs that print Unicode from crashing in legacy cp1252 consoles.
 $env:PYTHONUTF8 = '1'
 
 if ($PythonVersion -notmatch '^\d+(\.\d+)?$') {
@@ -77,9 +72,6 @@ if ($PythonVersion -notmatch '^\d+(\.\d+)?$') {
 }
 if ($NodeVersion -notmatch '^\d+$') {
     Write-Host "[ERROR] Invalid BOOTSTRAP_NODE_VERSION: $NodeVersion"; exit 2
-}
-if ($UseProxy -and -not [Uri]::IsWellFormedUriString($ProxyUrl, [UriKind]::Absolute)) {
-    Write-Host "[ERROR] Invalid PROXY_URL: $ProxyUrl"; exit 2
 }
 
 $script:Warnings = 0
@@ -151,9 +143,6 @@ function Invoke-Native {
 # installer side effects such as `exit` cannot end this script.
 function Invoke-RemoteInstaller([string]$Url) {
     $command = '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; '
-    if ($UseProxy) {
-        $command += "[Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy('$ProxyUrl'); "
-    }
     $command += "Invoke-RestMethod '$Url' | Invoke-Expression"
     $null = Invoke-Native $PowerShellExe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command)
 }
@@ -244,36 +233,6 @@ function Invoke-GitBashScript([string]$Script, [string[]]$Arguments, [switch]$Al
     return (Invoke-Native $script:GitBash $allArgs -AllowFailure:$AllowFailure)
 }
 
-function Set-ProxyConfig {
-    if (-not $UseProxy) { return }
-    $authority = ([Uri]$ProxyUrl).Authority
-    if (Test-Command 'git') {
-        $null = Invoke-Native 'git' @('config', '--global', 'http.proxy', $ProxyUrl)
-        $null = Invoke-Native 'git' @('config', '--global', 'https.proxy', $ProxyUrl)
-    }
-    if (Test-Command 'scoop') {
-        $null = Invoke-Native 'scoop' @('config', 'proxy', $authority)
-    }
-}
-
-function Initialize-Proxy {
-    Start-Phase 'Proxy'
-    if (-not $UseProxy) {
-        Write-Info 'Proxy configuration skipped'
-        return
-    }
-    # Process-only variables; persistent proxy settings stay Git and Scoop config.
-    $env:HTTP_PROXY = $ProxyUrl
-    $env:HTTPS_PROXY = $ProxyUrl
-    $env:http_proxy = $ProxyUrl
-    $env:https_proxy = $ProxyUrl
-    if (-not $env:NO_PROXY) { $env:NO_PROXY = 'localhost,127.0.0.1' }
-    $env:no_proxy = $env:NO_PROXY
-    [Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy($ProxyUrl)
-    Set-ProxyConfig
-    Write-Info 'Process, Git, and Scoop proxy settings configured'
-}
-
 function Install-ScoopPackages {
     Start-Phase 'Scoop command-line packages'
     if ($SkipPackages) {
@@ -289,9 +248,6 @@ function Install-ScoopPackages {
         Update-SessionPath
         if (-not $DryRun -and -not (Test-Command 'scoop')) {
             throw 'Scoop installation completed but scoop is not on PATH'
-        }
-        if ($UseProxy) {
-            $null = Invoke-Native 'scoop' @('config', 'proxy', ([Uri]$ProxyUrl).Authority)
         }
     } else {
         Write-Info 'scoop already installed'
@@ -318,7 +274,6 @@ function Install-ScoopPackages {
         }
     }
     Update-SessionPath
-    Set-ProxyConfig
 }
 
 function Install-WingetApps {
@@ -382,10 +337,8 @@ function Install-PythonTools {
         Write-Info 'uv already installed'
     }
     $null = Invoke-Native 'uv' @('python', 'install', $PythonVersion)
-    Install-UvTool 'sbc' 'sing-box-cli'
     Install-UvTool 'nvitop' 'nvitop'
     Install-UvTool 'wandb' 'wandb'
-    Add-Manual 'Configure sing-box with sbc config, then run sbc service from an elevated PowerShell (or sbc run)'
 }
 
 function Get-NodeMajor {
@@ -467,10 +420,6 @@ function Install-DeveloperClis {
         Write-Warning2 'codex is not installed automatically'
         Add-Manual 'Install Codex with the supported entry point for Windows'
     }
-    if (-not (Test-Command 'cc-switch')) {
-        Write-Warning2 'cc-switch is not installed automatically'
-        Add-Manual 'Install cc-switch from its official release if needed'
-    }
 }
 
 function Install-AgentSkills {
@@ -512,10 +461,7 @@ function Install-MachineHandoff {
     $null = Invoke-GitBashScript (Join-Path $ScriptDir 'install-herdr-config.sh') $herdrArguments -SelfDryRun
     $arguments = @(
         '--platform', 'windows',
-        '--target-home', (ConvertTo-PosixPath $HOME),
-        '--proxy-url', $ProxyUrl,
-        '--python-version', $PythonVersion,
-        '--node-version', $NodeVersion
+        '--target-home', (ConvertTo-PosixPath $HOME)
     )
     if ($DryRun) { $arguments += '--dry-run' }
     $null = Invoke-GitBashScript (Join-Path $ScriptDir 'install-machine-handoff.sh') $arguments -SelfDryRun
@@ -558,7 +504,6 @@ function Write-Summary {
 }
 
 try {
-    Initialize-Proxy
     Install-ScoopPackages
     Install-WingetApps
     Install-PythonTools
