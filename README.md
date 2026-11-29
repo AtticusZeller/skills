@@ -129,6 +129,18 @@ When `run` or `job` uses one, it puts the repo's registered source dirs first on
 editable install of the shared checkout cannot load in place of your code.
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
 
+Install the codebase map skill globally (manual-only: `/codebase-map`):
+
+```bash
+npx skills add AtticusZeller/skills --skill codebase-map -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill writes a one-off map of a repository (overview diagram, entry-point table, annotated file
+trees, module interaction diagrams) to `/tmp/codebase-map/<repo>-<commit>.md`, headed by the branch
+and commit it describes. The map is never committed; generate a new one when the code changes. Use
+`/how` for a single "how does X work" question. `scripts/codebase-map check` rejects a map inside the
+repository or without its commit, and lists paths that match no tracked file.
+
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 
 ## Update Installed Skills

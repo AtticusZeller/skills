@@ -1,0 +1,155 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# ///
+"""Name and check a temporary codebase map of a git repository.
+
+``target`` pins the snapshot: it prints the output file under the map directory and the snapshot
+line the map must start with. ``check`` verifies a written map: it must live outside the
+repository, start with the commit it describes, and its backtick paths and ``text``-block file-tree
+entries are compared with the tracked files at the given revisions. A relative path passes when some
+tracked path ends with it, because file trees and tables name paths relative to the area they
+describe. ``check`` can also write the map's mermaid blocks to a JSON array for a render check.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DEFAULT_OUT_DIR = Path("/tmp/codebase-map")
+HEADER_LINES = 5
+
+_FENCE = re.compile(r"```(\w*)\n(.*?)```", re.S)
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+_PATH_CHARS = re.compile(r"[\w.\-/]+")
+_FILE_SUFFIXES = (
+    ".py", ".yaml", ".yml", ".md", ".toml", ".json", ".sh", ".txt", ".ipynb", ".html",
+    ".js", ".mjs", ".ts", ".tsx", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".cfg",
+)
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def repo_name(repo: Path) -> str:
+    """The origin remote's repository name, else the checkout directory's name."""
+    try:
+        url = git(repo, "remote", "get-url", "origin")
+    except subprocess.CalledProcessError:
+        return Path(git(repo, "rev-parse", "--show-toplevel")).name
+    return url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+
+
+def target(args: argparse.Namespace) -> None:
+    repo = args.repo
+    sha = git(repo, "rev-parse", "--short=12", args.rev)
+    branch = git(repo, "rev-parse", "--abbrev-ref", args.rev)
+    branch = "detached" if branch in ("HEAD", "") else branch
+    date = git(repo, "show", "-s", "--format=%cs", args.rev)
+    name = repo_name(repo)
+    snapshot = f"> Snapshot: `{name}` branch `{branch}`, commit `{sha}` ({date})."
+    if args.rev == "HEAD":
+        dirty = git(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
+        if dirty:
+            snapshot += f" Uncommitted changes in {len(dirty)} tracked file(s) are not described."
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    print(args.out_dir / f"{name}-{sha}.md")
+    print(snapshot)
+
+
+def fenced_blocks(text: str, language: str) -> list[str]:
+    return [body for tag, body in _FENCE.findall(text) if tag == language]
+
+
+def looks_like_path(token: str) -> bool:
+    if len(token) < 2 or not _PATH_CHARS.fullmatch(token):
+        return False
+    return "/" in token or token.endswith(_FILE_SUFFIXES)
+
+
+def inline_paths(text: str) -> set[str]:
+    prose = _FENCE.sub("", text)
+    return {span.rstrip("/") for span in _INLINE_CODE.findall(prose) if looks_like_path(span)}
+
+
+def tree_paths(text: str) -> set[str]:
+    tokens = set()
+    for body in fenced_blocks(text, "text"):
+        for line in body.splitlines():
+            tokens.update(token.rstrip("/") for token in line.split() if looks_like_path(token))
+    return tokens
+
+
+def tracked_paths(repo: Path, revision: str) -> set[str]:
+    listing = git(repo, "ls-tree", "-r", "--name-only", revision).splitlines()
+    directories = {
+        "/".join(path.split("/")[:depth]) for path in listing for depth in range(1, path.count("/") + 1)
+    }
+    return set(listing) | directories
+
+
+def unmatched(paths: set[str], tracked: set[str]) -> list[str]:
+    return sorted(
+        path
+        for path in paths
+        if path not in tracked and not any(candidate.endswith("/" + path) for candidate in tracked)
+    )
+
+
+def check(args: argparse.Namespace) -> None:
+    repo = args.repo
+    revisions = args.rev or ["HEAD"]
+    toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    doc = args.doc.resolve()
+    if doc.is_relative_to(toplevel):
+        sys.exit(f"error: {doc} is inside the repository {toplevel}; write the map under {DEFAULT_OUT_DIR}")
+
+    text = doc.read_text(encoding="utf-8")
+    head = "\n".join(text.splitlines()[:HEADER_LINES])
+    sha = git(repo, "rev-parse", revisions[0])
+    if not any(sha.startswith(token) for token in re.findall(r"\b[0-9a-f]{7,40}\b", head)):
+        sys.exit(f"error: the first {HEADER_LINES} lines of {doc} do not name commit {sha[:12]}")
+
+    tracked = set().union(*(tracked_paths(repo, revision) for revision in revisions))
+    missing = unmatched(inline_paths(text) | tree_paths(text), tracked)
+    print(f"{len(missing)} path(s) match nothing at {', '.join(revisions)}:")
+    for path in missing:
+        print(f"  {path}")
+
+    if args.mermaid_json is not None:
+        blocks = fenced_blocks(text, "mermaid")
+        args.mermaid_json.write_text(json.dumps(blocks, ensure_ascii=False), encoding="utf-8")
+        print(f"{len(blocks)} mermaid block(s) written to {args.mermaid_json}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    target_parser = commands.add_parser("target", help="print the output file and the snapshot line")
+    target_parser.add_argument("--repo", type=Path, default=Path("."), help="repository to map")
+    target_parser.add_argument("--rev", default="HEAD", help="revision the map describes")
+    target_parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="map directory")
+    target_parser.set_defaults(func=target)
+
+    check_parser = commands.add_parser("check", help="check a written map against the repository")
+    check_parser.add_argument("doc", type=Path, help="the map to check")
+    check_parser.add_argument("--repo", type=Path, default=Path("."), help="repository it describes")
+    check_parser.add_argument(
+        "--rev", action="append", help="revision the map describes (default HEAD); repeat for compared branches"
+    )
+    check_parser.add_argument("--mermaid-json", type=Path, help="write the mermaid blocks here as a JSON array")
+    check_parser.set_defaults(func=check)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
