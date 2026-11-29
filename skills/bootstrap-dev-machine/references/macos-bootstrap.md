@@ -2,8 +2,9 @@
 
 Use `scripts/bootstrap-dev-machine-macos.sh` as the single installation entry
 point. Requires macOS, Xcode Command Line Tools, Homebrew, and a normal user
-account. Apple Silicon and Intel use their native Homebrew prefixes. Keep the
-personal skills checkout at `~/dev/skills`. Preview with `--dry-run` before setup.
+account. Apple Silicon and Intel use their native Homebrew prefixes. Run from an
+installed copy, it uses the checkout at `PERSONAL_SKILLS_DIR` (default `~/skills`)
+and clones it when missing. Preview with `--dry-run` before setup.
 
 ## Tools and Configuration
 
@@ -26,7 +27,8 @@ personal skills checkout at `~/dev/skills`. Preview with `--dry-run` before setu
   is run. Proxy variables are set only when `PROXY_URL` is explicitly supplied.
 - `install-claude-statusline.sh` deploys the Claude Code statusline when absent and adds a
   missing `statusLine` key to `~/.claude/settings.json` after a backup.
-- Personal and manifest-listed global agent skills are installed. The Context7
+- `scripts/install-skills.sh` installs the `global` and `skillset` skills from
+  `manifests/skills.json`. The Context7
   CLI is installed, while account-backed setup is reported as a manual step.
 - The Mac-specific template creates the global instructions only when absent;
   Claude imports the existing shared instructions once.
