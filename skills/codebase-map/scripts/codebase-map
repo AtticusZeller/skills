@@ -2,12 +2,13 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""Name and check a temporary codebase map of a git repository.
+"""Pin, export, and check a temporary codebase map of a git repository.
 
-``target`` pins the snapshot: it prints the output file under the map directory and the snapshot
-line the map must start with. ``check`` verifies a written map: it must live outside the
-repository, start with the commit it describes, and its backtick paths and ``text``-block file-tree
-entries are compared with the tracked files at the given revisions. A relative path passes when some
+``target`` resolves a revision to its commit, exports that commit's tracked files to a
+source directory under the map directory, and prints the map file, the source directory, and the
+snapshot line the map must carry. ``check`` verifies a written map: it must live outside the
+repository, its snapshot line must name the checked commit, and its file-tree entries and backtick
+paths are compared with the files tracked at the given revisions. A relative path passes when some
 tracked path ends with it, because file trees and tables name paths relative to the area they
 describe. ``check`` can also write the map's mermaid blocks to a JSON array for a render check.
 """
@@ -15,16 +16,22 @@ describe. ``check`` can also write the map's mermaid blocks to a JSON array for 
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 DEFAULT_OUT_DIR = Path("/tmp/codebase-map")
 HEADER_LINES = 5
 
-_FENCE = re.compile(r"```(\w*)\n(.*?)```", re.S)
+_SNAPSHOT = re.compile(r"^> Snapshot: ")
+_SNAPSHOT_COMMIT = re.compile(r"\bcommit `([0-9a-f]{40})`")
+_OPEN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)")
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _PATH_CHARS = re.compile(r"[\w.\-/]+")
+_TREE_PREFIX = re.compile(r"^[\s│├└─|`+\\-]*")
+_TREE_SPLIT = re.compile(r"\s+[·,]\s+|\s*;\s*")
 _FILE_SUFFIXES = (
     ".py", ".yaml", ".yml", ".md", ".toml", ".json", ".sh", ".txt", ".ipynb", ".html",
     ".js", ".mjs", ".ts", ".tsx", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".cfg",
@@ -32,39 +39,84 @@ _FILE_SUFFIXES = (
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
-    ).stdout.strip()
+    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"error: git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def resolve_commit(repo: Path, revision: str) -> str:
+    """The full SHA of the commit ``revision`` points to, peeling annotated tags."""
+    return git(repo, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}")
 
 
 def repo_name(repo: Path) -> str:
     """The origin remote's repository name, else the checkout directory's name."""
-    try:
-        url = git(repo, "remote", "get-url", "origin")
-    except subprocess.CalledProcessError:
+    result = subprocess.run(["git", "-C", str(repo), "remote", "get-url", "origin"], capture_output=True, text=True)
+    if result.returncode != 0:
         return Path(git(repo, "rev-parse", "--show-toplevel")).name
-    return url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+    return result.stdout.strip().rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+
+
+def export_commit(repo: Path, sha: str, destination: Path) -> None:
+    """Extract the commit's tracked files into ``destination`` unless an export already exists."""
+    if destination.is_dir():
+        return
+    staging = Path(tempfile.mkdtemp(prefix=destination.name + ".", dir=destination.parent))
+    archive = subprocess.Popen(["git", "-C", str(repo), "archive", "--format=tar", sha], stdout=subprocess.PIPE)
+    extract = subprocess.run(["tar", "-x", "-C", str(staging)], stdin=archive.stdout)
+    archive.stdout.close()
+    if archive.wait() != 0 or extract.returncode != 0:
+        shutil.rmtree(staging, ignore_errors=True)
+        sys.exit(f"error: could not export {sha} to {destination}")
+    staging.rename(destination)
 
 
 def target(args: argparse.Namespace) -> None:
     repo = args.repo
-    sha = git(repo, "rev-parse", "--short=12", args.rev)
-    branch = git(repo, "rev-parse", "--abbrev-ref", args.rev)
-    branch = "detached" if branch in ("HEAD", "") else branch
-    date = git(repo, "show", "-s", "--format=%cs", args.rev)
-    name = repo_name(repo)
-    snapshot = f"> Snapshot: `{name}` branch `{branch}`, commit `{sha}` ({date})."
+    sha = resolve_commit(repo, args.rev)
+    head = resolve_commit(repo, "HEAD")
     if args.rev == "HEAD":
+        label = git(repo, "branch", "--show-current") or "detached HEAD"
+    else:
+        label = args.rev
+    date = git(repo, "show", "-s", "--format=%cs", sha)
+    name = repo_name(repo)
+    snapshot = f"> Snapshot: `{name}` ref `{label}`, commit `{sha}` ({date})."
+    if sha == head:
         dirty = git(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
         if dirty:
             snapshot += f" Uncommitted changes in {len(dirty)} tracked file(s) are not described."
+
+    stem = f"{name}-{sha[:12]}"
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    print(args.out_dir / f"{name}-{sha}.md")
+    source = args.out_dir / stem
+    export_commit(repo, sha, source)
+    print(args.out_dir / f"{stem}.md")
+    print(f"{source}/")
     print(snapshot)
 
 
-def fenced_blocks(text: str, language: str) -> list[str]:
-    return [body for tag, body in _FENCE.findall(text) if tag == language]
+def split_fences(text: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Lines outside fenced blocks, and (info word, body) for each fenced block."""
+    prose: list[str] = []
+    blocks: list[tuple[str, str]] = []
+    fence = None
+    for line in text.splitlines():
+        if fence is None:
+            opened = _OPEN_FENCE.match(line)
+            if opened:
+                fence, info, body = opened.group(1), opened.group(2), []
+            else:
+                prose.append(line)
+        elif line.strip().startswith(fence[0] * len(fence)) and not line.strip().lstrip(fence[0]):
+            blocks.append((info, "\n".join(body) + "\n"))
+            fence = None
+        else:
+            body.append(line)
+    if fence is not None:
+        blocks.append((info, "\n".join(body) + "\n"))
+    return prose, blocks
 
 
 def looks_like_path(token: str) -> bool:
@@ -73,25 +125,28 @@ def looks_like_path(token: str) -> bool:
     return "/" in token or token.endswith(_FILE_SUFFIXES)
 
 
-def inline_paths(text: str) -> set[str]:
-    prose = _FENCE.sub("", text)
-    return {span.rstrip("/") for span in _INLINE_CODE.findall(prose) if looks_like_path(span)}
+def inline_paths(prose: list[str]) -> set[str]:
+    spans = _INLINE_CODE.findall("\n".join(prose))
+    return {span.rstrip("/") for span in spans if looks_like_path(span)}
 
 
-def tree_paths(text: str) -> set[str]:
-    tokens = set()
-    for body in fenced_blocks(text, "text"):
-        for line in body.splitlines():
-            tokens.update(token.rstrip("/") for token in line.split() if looks_like_path(token))
-    return tokens
+def tree_entries(body: str) -> set[str]:
+    """Names at the start of each file-tree line, before the two-space gap that starts the note."""
+    entries = set()
+    for line in body.splitlines():
+        names = re.split(r"\s{2,}", _TREE_PREFIX.sub("", line), maxsplit=1)[0]
+        for name in _TREE_SPLIT.split(names):
+            name = name.strip().rstrip("/")
+            if name and not re.search(r"[*<>{}\s]|\.\.\.", name):
+                entries.add(name)
+    return entries
 
 
-def tracked_paths(repo: Path, revision: str) -> set[str]:
-    listing = git(repo, "ls-tree", "-r", "--name-only", revision).splitlines()
-    directories = {
-        "/".join(path.split("/")[:depth]) for path in listing for depth in range(1, path.count("/") + 1)
-    }
-    return set(listing) | directories
+def tracked_paths(repo: Path, sha: str) -> set[str]:
+    listing = git(repo, "ls-tree", "-r", "-z", "--name-only", sha).split("\0")
+    files = [path for path in listing if path]
+    directories = {"/".join(path.split("/")[:depth]) for path in files for depth in range(1, path.count("/") + 1)}
+    return set(files) | directories
 
 
 def unmatched(paths: set[str], tracked: set[str]) -> list[str]:
@@ -102,37 +157,58 @@ def unmatched(paths: set[str], tracked: set[str]) -> list[str]:
     )
 
 
+def snapshot_commit(text: str, doc: Path) -> str:
+    lines = [line for line in text.splitlines()[:HEADER_LINES] if _SNAPSHOT.match(line)]
+    if len(lines) != 1:
+        sys.exit(f"error: the first {HEADER_LINES} lines of {doc} need exactly one '> Snapshot:' line from target")
+    commit = _SNAPSHOT_COMMIT.search(lines[0])
+    if commit is None:
+        sys.exit(f"error: the snapshot line of {doc} has no full commit SHA: {lines[0]}")
+    return commit.group(1)
+
+
 def check(args: argparse.Namespace) -> None:
     repo = args.repo
     revisions = args.rev or ["HEAD"]
+    shas = [resolve_commit(repo, revision) for revision in revisions]
     toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
     doc = args.doc.resolve()
     if doc.is_relative_to(toplevel):
         sys.exit(f"error: {doc} is inside the repository {toplevel}; write the map under {DEFAULT_OUT_DIR}")
 
     text = doc.read_text(encoding="utf-8")
-    head = "\n".join(text.splitlines()[:HEADER_LINES])
-    sha = git(repo, "rev-parse", revisions[0])
-    if not any(sha.startswith(token) for token in re.findall(r"\b[0-9a-f]{7,40}\b", head)):
-        sys.exit(f"error: the first {HEADER_LINES} lines of {doc} do not name commit {sha[:12]}")
+    named = snapshot_commit(text, doc)
+    if named != shas[0]:
+        sys.exit(f"error: the snapshot line names commit {named}, but {revisions[0]} is {shas[0]}")
 
-    tracked = set().union(*(tracked_paths(repo, revision) for revision in revisions))
-    missing = unmatched(inline_paths(text) | tree_paths(text), tracked)
-    print(f"{len(missing)} path(s) match nothing at {', '.join(revisions)}:")
+    prose, blocks = split_fences(text)
+    paths = inline_paths(prose)
+    for info, body in blocks:
+        if info == "text":
+            paths |= tree_entries(body)
+    tracked = set().union(*(tracked_paths(repo, sha) for sha in shas))
+    missing = unmatched(paths, tracked)
+    pinned = ", ".join(f"{revision} ({sha[:12]})" for revision, sha in zip(revisions, shas))
+    print(f"{len(missing)} path(s) match nothing at {pinned}:")
     for path in missing:
         print(f"  {path}")
 
+    mermaid = [body for info, body in blocks if info == "mermaid"]
+    for index, body in enumerate(mermaid):
+        if "~" in body:
+            print(f"warning: mermaid block #{index} contains '~', which Mermaid may render as strikethrough")
     if args.mermaid_json is not None:
-        blocks = fenced_blocks(text, "mermaid")
-        args.mermaid_json.write_text(json.dumps(blocks, ensure_ascii=False), encoding="utf-8")
-        print(f"{len(blocks)} mermaid block(s) written to {args.mermaid_json}")
+        args.mermaid_json.write_text(json.dumps(mermaid, ensure_ascii=False), encoding="utf-8")
+        print(f"{len(mermaid)} mermaid block(s) written to {args.mermaid_json}")
+        if not mermaid:
+            print("warning: no mermaid block was found; a map needs at least the overview diagram")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    target_parser = commands.add_parser("target", help="print the output file and the snapshot line")
+    target_parser = commands.add_parser("target", help="export the commit and print the map file, source dir, and snapshot line")
     target_parser.add_argument("--repo", type=Path, default=Path("."), help="repository to map")
     target_parser.add_argument("--rev", default="HEAD", help="revision the map describes")
     target_parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="map directory")

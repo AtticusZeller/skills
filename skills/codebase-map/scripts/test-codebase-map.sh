@@ -12,65 +12,124 @@ fail() {
   exit 1
 }
 
+commit() {
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m "$1"
+}
+
+expect_fail() {   # pattern command...
+  local pattern="$1"
+  shift
+  if "$@" >"$tmp/out" 2>"$tmp/err"; then
+    fail "expected failure ($pattern): $*"
+  fi
+  grep -q "$pattern" "$tmp/err" || fail "unexpected error for $*: $(cat "$tmp/err")"
+}
+
 repo="$tmp/work/demo"
+maps="$tmp/maps"
 mkdir -p "$repo/src/pkg" "$repo/configs"
 git -C "$repo" init -q -b main
-echo 'print("train")' >"$repo/src/pkg/train.py"
+echo 'mode = "old"' >"$repo/src/pkg/dispatch.py"
 echo 'lr: 1' >"$repo/configs/base.yaml"
-git -C "$repo" add .
-git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q -m init
+echo 'x' >"$repo/配置.py"
+commit root
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid tag -a v1 -m 'root release'
+root="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" branch topic
+echo 'mode = "new"' >"$repo/src/pkg/dispatch.py"
+echo 'all:' >"$repo/Makefile"
+commit second
 git -C "$repo" remote add origin git@github.com:someone/demo-repo.git
-sha="$(git -C "$repo" rev-parse --short=12 HEAD)"
+sha="$(git -C "$repo" rev-parse HEAD)"
 
-out="$("$map" target --repo "$repo" --out-dir "$tmp/maps")"
-doc="$(sed -n 1p <<<"$out")"
-snapshot="$(sed -n 2p <<<"$out")"
-[[ "$doc" == "$tmp/maps/demo-repo-$sha.md" ]] || fail "unexpected target path: $doc"
-[[ -d "$tmp/maps" ]] || fail "target did not create the map directory"
-[[ "$snapshot" == *"branch \`main\`, commit \`$sha\`"* ]] || fail "unexpected snapshot: $snapshot"
+# target: map file, exported source, snapshot line with the full commit
+echo 'mode = "dirty"' >"$repo/src/pkg/dispatch.py"
+mapfile -t out < <("$map" target --repo "$repo" --out-dir "$maps")
+[[ "${out[0]}" == "$maps/demo-repo-${sha:0:12}.md" ]] || fail "unexpected map file: ${out[0]}"
+[[ "${out[1]}" == "$maps/demo-repo-${sha:0:12}/" ]] || fail "unexpected source dir: ${out[1]}"
+[[ "${out[2]}" == "> Snapshot: \`demo-repo\` ref \`main\`, commit \`$sha\` ("*")."*"Uncommitted changes in 1 tracked file(s)"* ]] ||
+  fail "unexpected snapshot: ${out[2]}"
+[[ "$(cat "${out[1]}src/pkg/dispatch.py")" == 'mode = "new"' ]] || fail "export read the dirty working tree"
+git -C "$repo" checkout -q -- src/pkg/dispatch.py
+snapshot="$("$map" target --repo "$repo" --out-dir "$maps" | sed -n 3p)"
 [[ "$snapshot" != *Uncommitted* ]] || fail "clean tree reported as dirty"
 
-echo 'lr: 2' >"$repo/configs/base.yaml"
-dirty="$("$map" target --repo "$repo" --out-dir "$tmp/maps" | sed -n 2p)"
-[[ "$dirty" == *"Uncommitted changes in 1 tracked file(s)"* ]] || fail "dirty tree not reported: $dirty"
-git -C "$repo" checkout -q -- configs/base.yaml
+# target --rev: the export holds that branch's files, not the checkout's
+mapfile -t out < <("$map" target --repo "$repo" --rev topic --out-dir "$maps")
+[[ "$(cat "${out[1]}src/pkg/dispatch.py")" == 'mode = "old"' ]] || fail "--rev topic exported the checkout"
+[[ ! -e "${out[1]}Makefile" ]] || fail "--rev topic export contains a file from main"
 
+# annotated tag: peeled to its commit, snapshot stays one line
+mapfile -t out < <("$map" target --repo "$repo" --rev v1 --out-dir "$maps")
+[[ "${#out[@]}" == 3 ]] || fail "annotated tag produced ${#out[@]} lines: ${out[*]}"
+[[ "${out[2]}" == *"ref \`v1\`, commit \`$root\`"* ]] || fail "tag not peeled: ${out[2]}"
+expect_fail 'rev-parse' "$map" target --repo "$repo" --rev no-such-ref --out-dir "$maps"
+
+doc="$maps/demo-repo-${sha:0:12}.md"
 cat >"$doc" <<EOF
 # demo-repo codebase map
 
 $snapshot
 
-Entry: \`src/pkg/train.py\` reads \`configs/base.yaml\` and \`configs/missing.yaml\`.
+Entry: \`src/pkg/dispatch.py\` reads \`configs/base.yaml\` and \`configs/missing.yaml\`; see \`配置.py\`.
 
 \`\`\`text
+Makefile          build entry
+README            missing, no suffix
 pkg/
-  train.py        training entry
-  gone.py         removed file
+  dispatch.py · gone.py   dispatch and a removed file
+  install-*.sh            globs are skipped
 \`\`\`
 
-\`\`\`mermaid
+\`\`\`mermaid${IFS:0:1}
 flowchart LR
-  A["train"] --> B["checkpoint"]
+  A["dispatch"] --> B["checkpoint"]
 \`\`\`
 EOF
 
 report="$("$map" check "$doc" --repo "$repo" --mermaid-json "$tmp/mermaid.json")"
-grep -q '^2 path(s) match nothing at HEAD:' <<<"$report" || fail "unexpected report: $report"
-grep -qx '  configs/missing.yaml' <<<"$report" || fail "missing.yaml not reported"
-grep -qx '  gone.py' <<<"$report" || fail "gone.py not reported"
-[[ "$(cat "$tmp/mermaid.json")" == '["flowchart LR\n  A[\"train\"] --> B[\"checkpoint\"]\n"]' ]] ||
-  fail "unexpected mermaid json: $(cat "$tmp/mermaid.json")"
+grep -q "^3 path(s) match nothing at HEAD (${sha:0:12}):" <<<"$report" || fail "unexpected report: $report"
+for missing in configs/missing.yaml README gone.py; do
+  grep -qx "  $missing" <<<"$report" || fail "$missing not reported: $report"
+done
+[[ "$(cat "$tmp/mermaid.json")" == '["flowchart LR\n  A[\"dispatch\"] --> B[\"checkpoint\"]\n"]' ]] ||
+  fail "mermaid block with a trailing space after the info string was missed: $(cat "$tmp/mermaid.json")"
+! grep -q warning <<<"$report" || fail "unexpected warning: $report"
+
+# --rev topic: the snapshot must name topic's commit, and paths are checked at topic
+expect_fail 'snapshot line names commit' "$map" check "$doc" --repo "$repo" --rev topic
+sed "s/commit \`$sha\`/commit \`$root\`/" "$doc" >"$tmp/topic.md"
+report="$("$map" check "$tmp/topic.md" --repo "$repo" --rev topic)"
+grep -qx '  Makefile' <<<"$report" || fail "Makefile not reported at topic: $report"
+
+# reviewer counterexample: stale snapshot commit, current SHA elsewhere in the header
+{
+  echo '# demo-repo codebase map'
+  echo
+  echo "> Snapshot: \`demo-repo\` ref \`main\`, commit \`$root\` (2026-01-01)."
+  echo
+  echo "Compared with $sha"
+} >"$tmp/stale.md"
+expect_fail 'snapshot line names commit' "$map" check "$tmp/stale.md" --repo "$repo"
 
 sed '3d' "$doc" >"$tmp/no-header.md"
-if "$map" check "$tmp/no-header.md" --repo "$repo" 2>"$tmp/err"; then
-  fail "map without the commit header passed"
-fi
-grep -q 'do not name commit' "$tmp/err" || fail "unexpected header error: $(cat "$tmp/err")"
+expect_fail "need exactly one '> Snapshot:' line" "$map" check "$tmp/no-header.md" --repo "$repo"
+sed "3s/commit \`$sha\`/commit \`${sha:0:12}\`/" "$doc" >"$tmp/short.md"
+expect_fail 'no full commit SHA' "$map" check "$tmp/short.md" --repo "$repo"
 
 cp "$doc" "$repo/map.md"
-if "$map" check "$repo/map.md" --repo "$repo" 2>"$tmp/err"; then
-  fail "map inside the repository passed"
-fi
-grep -q 'is inside the repository' "$tmp/err" || fail "unexpected location error: $(cat "$tmp/err")"
+expect_fail 'is inside the repository' "$map" check "$repo/map.md" --repo "$repo"
+rm "$repo/map.md"
 
+{
+  head -4 "$doc"
+  printf '```mermaid\nflowchart LR\n  A["~/.agents/skills"] --> B["x"]\n```\n'
+} >"$tmp/tilde.md"
+grep -q "contains '~'" <<<"$("$map" check "$tmp/tilde.md" --repo "$repo")" || fail "'~' in a label not warned"
+head -4 "$doc" >"$tmp/no-diagram.md"
+grep -q 'no mermaid block was found' <<<"$("$map" check "$tmp/no-diagram.md" --repo "$repo" --mermaid-json "$tmp/m.json")" ||
+  fail "missing diagrams not warned"
+
+[[ -z "$(git -C "$repo" status --porcelain)" ]] || fail "the repository changed: $(git -C "$repo" status --porcelain)"
 echo "test-codebase-map: ok"

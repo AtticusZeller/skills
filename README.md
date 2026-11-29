@@ -136,10 +136,11 @@ npx skills add AtticusZeller/skills --skill codebase-map -g -a codex -a claude-c
 ```
 
 This skill writes a one-off map of a repository (overview diagram, entry-point table, annotated file
-trees, module interaction diagrams) to `/tmp/codebase-map/<repo>-<commit>.md`, headed by the branch
-and commit it describes. The map is never committed; generate a new one when the code changes. Use
-`/how` for a single "how does X work" question. `scripts/codebase-map check` rejects a map inside the
-repository or without its commit, and lists paths that match no tracked file.
+trees, module interaction diagrams) to `/tmp/codebase-map/<repo>-<commit>.md`, headed by the commit
+it describes. `scripts/codebase-map target` exports that commit with `git archive` so the map is read
+from it rather than the working tree; `check` rejects a map inside the repository or whose snapshot
+line names another commit, and lists paths that match no tracked file. The map is never committed;
+generate a new one when the code changes. Use `/how` for a single "how does X work" question.
 
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 

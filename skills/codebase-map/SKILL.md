@@ -11,10 +11,10 @@ what runs where, which file does what, and how the pieces talk. Diagrams, annota
 tables carry the content; prose explains only what a picture cannot, such as why a connection runs one
 way or a constraint that is not visible in code.
 
-The map is a snapshot. It is written to `/tmp/codebase-map/<repo>-<commit>.md`, names the branch and
-commit it describes on its first lines, and is never committed or kept in sync with the code. When the
-code moves on, generate a new map. If the user wants it in the repository, say that it will go stale
-and let them decide.
+The map is a snapshot of one commit. It is written to `/tmp/codebase-map/<repo>-<commit>.md`, names
+that commit on its first lines, and is never written into the repository or kept in sync with the code.
+When the code moves on, generate a new map. If the user wants to keep a copy, write it to a path outside
+the repository that they choose.
 
 Choose by the question:
 
@@ -25,19 +25,26 @@ Choose by the question:
 ## Pin the Snapshot
 
 Run from the repository; `<skill-dir>` is the directory that holds this file. The default revision is
-`HEAD`; pass `--rev <branch>` to map another branch.
+`HEAD`; pass `--rev <ref>` to map a branch, tag, or commit.
 
 ```bash
-<skill-dir>/scripts/codebase-map target --repo .
+<skill-dir>/scripts/codebase-map target --repo . [--rev <ref>]
 ```
 
-It prints two lines: the output file and the snapshot line. Write the map to that file and put the
-snapshot line directly under the title. The script needs only `uv`. When two branches matter, map one
-and compare the other in the branch comparison section.
+It resolves the revision to its commit and exports that commit's tracked files with `git archive`. It
+prints three lines: the map file, the exported source directory, and the snapshot line. Write the map to
+the map file and put the snapshot line directly under the title, unchanged. The script needs only `uv`.
+
+Read code only from the exported source directory, never from the working tree: the checkout may be on
+another branch or carry uncommitted changes, and the map must describe the commit its snapshot line
+names. Submodules are not exported; map them as parts outside the repository. When two branches matter,
+run `target --rev` for each, map the first, read the other from its own export, and compare them in the
+branch comparison section.
 
 ## Read Before Writing
 
-1. Read the README, `AGENTS.md` or `CLAUDE.md`, and the repository's own docs, then the code:
+1. In the exported source directory, read the README, `AGENTS.md` or `CLAUDE.md`, and the
+   repository's own docs, then the code:
    - each entry point's arguments, what it reads, what it writes, and where its artifacts go;
    - the config system: which config files exist, what resolves them, which entries share them;
    - processes that run elsewhere, such as workers, servers, devices, or other machines, and the
@@ -63,10 +70,11 @@ has public modules where a service has processes.
 2. **Entry points**: one table, Purpose | Runs on | Command | Inputs | Outputs. Commands use
    placeholders such as `<config>`; define path placeholders once below the table. Note missing
    capabilities briefly, for example that no offline evaluation entry exists.
-3. **File map**: annotated `text` trees, one per area, such as entries and configs, the core package,
-   and each side that runs elsewhere. Give each file one line with its responsibility in a few words,
-   and put minor siblings on one shared line. Leave out tests, `__init__.py`, caches, generated files,
-   and function lists.
+3. **File map**: annotated trees in `text` blocks, one per area, such as entries and configs, the core
+   package, and each side that runs elsewhere. Give each file one line: its name, at least two spaces,
+   then its responsibility in a few words. Put minor siblings on one shared line as `a.py · b.py`. Leave
+   out tests, caches, generated files, function lists, and `__init__.py` files that define no public
+   interface. `check` reads the names before the two-space gap as paths.
 4. **Module interactions**: one diagram per flow, then input/output tables.
    - Build, training, or data pipeline: a `flowchart` from inputs and config to the produced artifact.
    - Each runtime loop, such as a request path, a job loop, or a device loop: a `sequenceDiagram` with
@@ -75,8 +83,8 @@ has public modules where a service has processes.
      real imports.
    - Input/output tables, Module | Inputs | Outputs, for the modules that appear in the diagrams.
    - A protocol table, Request | Sender provides | Reply, wherever processes talk over a wire protocol.
-   Short shared conventions, such as a data layout or a transform chain, may sit in a small `text`
-   block beside the diagram that uses them.
+   Short shared conventions, such as a data layout or a transform chain, may sit in a small fenced
+   block without a language tag beside the diagram that uses them; `text` blocks are for file trees.
 5. **Branch comparison**: only when two branches matter, as Content | branch A | branch B.
 6. **Known couplings**: optional, as Interface | Current assumption | Location, for interfaces that
    still carry one implementation's or one deployment's assumptions. State facts; leave decisions to
@@ -90,6 +98,8 @@ These keep diagrams rendering the same in GitHub, Obsidian, and IDE previews.
 
 - Quote every label: `A["text"]` for nodes, `-- "text" -->` for edges. Use `<br/>` for line breaks.
 - Do not put `<` or `>` inside labels. Write `YAML under configs` rather than a placeholder path.
+- Keep raw paths and characters Mermaid may read as Markdown (`~`, `*`, `_`, backticks) out of labels.
+  Name the node in words, such as `global skills`, and give the path in the table under the diagram.
 - Keep edge labels to a few words; long ones are clipped. Move detail to the table under the diagram.
 - Draw artifacts as edge labels rather than nodes, and merge small modules into one node (`a · b`).
   Keep a graph under roughly 25 edges, and name what was omitted in one line below it.
@@ -110,15 +120,18 @@ These keep diagrams rendering the same in GitHub, Obsidian, and IDE previews.
        --mermaid-json /tmp/codebase-map/mermaid.json
    ```
 
-   It fails when the map lies inside the repository or its first lines do not name the commit of the
-   first `--rev` (default `HEAD`). It then lists backtick paths and file-tree entries that match no
-   tracked file or directory at any given revision; a relative path passes when some tracked path ends
-   with it. Fix real misses. Expected noise: placeholders, branch, repository, and protocol names,
-   untracked environments, external checkouts, and output directories.
+   Pass the same `--rev` values given to `target`, the mapped one first. It fails when the map lies
+   inside the repository or when its snapshot line does not name the commit of the first `--rev`
+   (default `HEAD`). It then lists file-tree entries and backtick paths that match no file or directory
+   tracked at any given revision; a relative path passes when some tracked path ends with it. Fix real
+   misses. Expected noise: placeholders, branch, repository, and protocol names, untracked
+   environments, external checkouts, and output directories. Treat its warnings as defects: a `~` in a
+   diagram, or no diagram found.
 2. Render every diagram and look at it, following
-   [references/render-check.md](references/render-check.md). A diagram with tangled crossing edges or
-   clipped edge labels is not finished: simplify it and render again. If no browser is available, tell
-   the user the diagrams were not render-checked.
+   [references/render-check.md](references/render-check.md). A diagram is not finished while it has
+   tangled crossing edges, clipped edge labels, or a node or edge label whose rendered text differs from
+   the source: simplify it and render again. If no browser is available, tell the user the diagrams
+   were not render-checked.
 3. Read the map as its reader would. Each of these should be answerable from a diagram or table
    without reading paragraphs: which modules exist, which file does what, what each is responsible
    for, how to start each part, and how the parts interact.

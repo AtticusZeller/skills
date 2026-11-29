@@ -45,6 +45,8 @@ so the page needs no local files.
    Keep the default viewport; an emulated wide viewport can be larger than the pane, and the
    screenshot then shows only part of the diagram. Judge the layout: crossing edges, nodes placed far
    from their group, edge labels cut short, and text too small because the diagram is much wider than
-   it is tall. Node text slightly clipped at the box edge on this bare page comes from missing fonts
-   and renders fine in real viewers.
+   it is tall. Read every node and edge label against the source as well: a valid diagram can still
+   render wrong text, such as `Unsupported markdown: del` where a label held `~`. Rewrite such a label in
+   words and move the raw text to the table under the diagram. Node text slightly clipped at the box
+   edge on this bare page comes from missing fonts and renders fine in real viewers.
 5. To try a revised diagram, call `mermaid.render` again in the same page; the module stays loaded.
