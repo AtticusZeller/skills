@@ -158,7 +158,7 @@ if [[ "$dry_run" != true && "$configure_only" != true ]]; then
   bash "${script_dir}/check-dev-machine-macos.sh"
 fi
 printf '\n[MANUAL] Account logins: gh auth login; hf auth login; wandb login; codex; claude.\n'
-printf '[MANUAL] Context7 account setup: ctx7 setup --cli --claude --codex\n'
+printf '[MANUAL] Context7 account setup: bash %s/scripts/setup-context7.sh\n' "${skills_repo:-${PERSONAL_SKILLS_DIR:-$HOME/dev/skills}}"
 printf '[INFO] Shared Powerlevel10k prompt deployed; p10k configure is optional customization.\n'
 printf '[MANUAL] Provide a private sing-box config before running sing-box.\n'
 printf '[INFO] Open a new Ghostty window to load the MacBook shell configuration.\n'

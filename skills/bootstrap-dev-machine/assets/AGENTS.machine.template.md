@@ -21,6 +21,10 @@
 
 Execute short, one-off commands directly in the shell. For longer or complex scripts, save them to a temporary file before execution.
 
+## Library Docs
+
+- For library, framework, SDK, API, CLI or cloud-service documentation, use the `find-docs` skill.
+
 ## Personal Skills
 
 - When a reusable workflow is worth keeping as a personal skill, add it in the skills repository checkout (`~/dev/skills`) and follow its `AGENTS.md`.

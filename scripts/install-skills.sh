@@ -105,5 +105,5 @@ while read -r group; do
 done < <("${manifest_cli[@]}" skillsets)
 
 if [[ "$run_context7" == true ]]; then
-  run_cmd npx ctx7 setup --cli --claude --codex -y
+  run_cmd bash "$repo_root/scripts/setup-context7.sh"
 fi
