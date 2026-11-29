@@ -181,7 +181,7 @@ The [no-comments](https://github.com/AtticusZeller/no-comments) repository provi
 
 The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
 
-For Context7, it also runs `scripts/setup-context7.sh`. The script runs `npx ctx7 setup --cli --claude --codex -y`, then removes the rule block that setup appends to `~/.codex/AGENTS.md`: the `find-docs` skill carries the same instructions, and the shared `AGENTS.md` points to it. Run the script instead of `ctx7 setup` directly:
+For Context7, it also runs `scripts/setup-context7.sh`. The script runs `npx ctx7 setup --cli --claude --codex -y`, then removes the rules that setup writes: the block it appends to `~/.codex/AGENTS.md` and `~/.claude/rules/context7.md`. The `find-docs` skill carries the same instructions, and the shared `AGENTS.md` says when to use it. Run the script instead of `ctx7 setup` directly:
 
 ```bash
 bash ~/dev/skills/scripts/setup-context7.sh
