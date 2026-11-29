@@ -19,7 +19,7 @@ envs:
   py: source /opt/py/bin/activate
   proxy: source /etc/proxy
 repos:
-  proj: {path: /shared/proj, shared: true}
+  proj: {path: /shared/proj, shared: true, pythonpath: [src, packages/client/src]}
 dirs:
   logs: /work/logs
 tools: {tmux: true}
@@ -54,7 +54,8 @@ expect() {
 out="$("$remote" --dry-run run m-train-01 --repo proj --task t1 --env py --env proxy -- echo hi)"
 expect "task workdir" "$out" "cd /work/proj/t1"
 expect "machine env overrides group" "$out" "source /opt/py2/bin/activate"
-expect "env order" "$out" "activate && source /etc/proxy && echo hi"
+expect "env order" "$out" "activate && source /etc/proxy && export PYTHONPATH="
+expect "copy first on PYTHONPATH" "$out" "PYTHONPATH=\"\$PWD\"/src:\"\$PWD\"/packages/client/src\"\${PYTHONPATH:+:\$PYTHONPATH}\" && echo hi"
 expect "history off from group" "$out" "unset HISTFILE; set +o history"
 expect "ssh options" "$out" "ssh -T -o BatchMode=yes -o ConnectTimeout=15 m-train-01"
 
@@ -62,6 +63,7 @@ out="$("$remote" run --dry-run m-train-01 --repo mine -- ls)"
 expect "tilde stays expandable" "$out" "cd ~/src/mine"
 
 out="$("$remote" job --dry-run start m-train-01 job1 --repo proj -- sleep 1)"
+[[ "$out" != *PYTHONPATH* ]] || fail "shared checkout run must not touch PYTHONPATH"
 expect "tmux session" "$out" "tmux new-session -d -s job1"
 expect "remain-on-exit" "$out" "remain-on-exit on"
 expect "owner tag" "$out" "@owner tester"

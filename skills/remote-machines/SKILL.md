@@ -73,9 +73,11 @@ the branch, with `/` replaced by `-` (`feat/x` becomes `feat-x`).
 4. Push to GitHub only after the change has been verified on the machine.
 
 Shared envs often install the shared checkout as an editable package, and then its code loads
-silently instead of yours. Put your copy first on `PYTHONPATH` (for example `$PWD/src`) and check
-that `<package>.__file__` points into your copy before trusting a result. Commit on a shared host
-with `git -c user.name=... -c user.email=...`; never change its git config.
+silently instead of yours. List the repo's source dirs in `repos.<name>.pythonpath` (for example
+`[src]`); `run` and `job start` with `--task` then put them, inside your copy, first on
+`PYTHONPATH`. When a repo has no `pythonpath` yet, find its source dirs, add them to the registry,
+and tell the user. Before trusting a result, check that `<package>.__file__` points into your copy.
+Commit on a shared host with `git -c user.name=... -c user.email=...`; never change its git config.
 
 If `--checkout` refuses because you rewrote local history, the old commits are still on the
 remote branch; ask the user before resetting that branch to `laptop/B`. Edit non-git files

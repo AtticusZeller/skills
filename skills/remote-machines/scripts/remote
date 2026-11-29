@@ -176,6 +176,20 @@ def history_prefix(machine: dict[str, Any]) -> str:
     return f"{HISTORY_OFF}; " if machine.get("history_off") else ""
 
 
+def pythonpath_commands(machine: dict[str, Any], repo: str) -> list[str]:
+    """Put the task copy's source dirs first, so an editable install of the shared checkout cannot win."""
+    dirs = repo_entry(machine, repo).get("pythonpath") or []
+    if isinstance(dirs, str):
+        dirs = [dirs]
+    for d in dirs:
+        if not isinstance(d, str) or d.startswith(("/", "~")) or ".." in d.split("/"):
+            raise RegistryError(f"{machine['alias']}: repos.{repo}.pythonpath entries must be relative to the checkout: {d!r}")
+    if not dirs:
+        return []
+    joined = ":".join('"$PWD"' if d in (".", "") else f'"$PWD"/{shlex.quote(d)}' for d in dirs)
+    return [f'export PYTHONPATH={joined}"${{PYTHONPATH:+:$PYTHONPATH}}"']
+
+
 def compose(
     machine: dict[str, Any],
     cmd: str,
@@ -188,6 +202,8 @@ def compose(
     if directory:
         steps.append(f"cd {qpath(directory)}")
     steps.extend(env_commands(machine, envs or []))
+    if repo is not None and task:
+        steps.extend(pythonpath_commands(machine, repo))
     steps.append(cmd)
     return " && ".join(steps)
 
