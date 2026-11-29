@@ -27,6 +27,10 @@ Execute short, one-off commands directly in the shell. For longer or complex scr
 - Never run apt, systemctl, or CUDA/DSW setup on this host. Proxying is opt-in through `PROXY_URL`; do not assume a local proxy is running.
 - Use the MacBook bootstrap entry point in `~/dev/skills/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh`.
 
+## Personal Skills
+
+- When a reusable workflow is worth keeping as a personal skill, add it in the skills repository checkout (`~/dev/skills`) and follow its `AGENTS.md`.
+
 ## Remote Machines (SSH)
 
 - Use the `remote-machines` skill for any SSH or remote-machine task. Its registry `~/.config/remote-machines/machines/<alias>.yaml` holds each machine's static facts and rules; read it before connecting.

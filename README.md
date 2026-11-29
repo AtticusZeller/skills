@@ -35,7 +35,7 @@ bash ~/dev/skills/scripts/install-bundle.sh --list
 bash ~/dev/skills/scripts/install-bundle.sh ml --target ~/dev/my-model
 ```
 
-The repository then holds `.agents/skills`, `.claude/skills` and `skills-lock.json`; commit them, and `npx skills install` restores them elsewhere. Personal skills in a bundle come from `AtticusZeller/skills`, so the lock file works on any machine. This repository consumes its own `skills-repo` bundle through links under `.agents/skills` and `.claude/skills`.
+The repository then holds `.agents/skills`, `.claude/skills` and `skills-lock.json`; commit them, and `npx skills install` restores them elsewhere. Personal skills in a bundle come from `AtticusZeller/skills`, so the lock file works on any machine.
 
 ## Install
 
@@ -92,8 +92,6 @@ On a configured Linux or macOS machine, `doctor.sh` reports which packages, conf
 ```bash
 bash ~/dev/skills/skills/bootstrap-dev-machine/scripts/doctor.sh
 ```
-
-The personal skills maintenance skill is this repository's `skills-repo` bundle. It is linked under `.agents/skills` and `.claude/skills`, so it loads when an agent works in this repository; it is manual-only (`/manage-personal-skills`).
 
 Install the repository initialization skill globally (manual-only: `/init-repo-agents`):
 

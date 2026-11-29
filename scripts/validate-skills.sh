@@ -67,14 +67,6 @@ for skill_dir in "$repo_root"/skills/*; do
   fi
 done
 
-# This repository consumes its own skills-repo bundle through links, not copies.
-while read -r name; do
-  for agent_dir in .agents .claude; do
-    link="$repo_root/$agent_dir/skills/$name"
-    [[ -L "$link" && -f "$link/SKILL.md" ]] || { echo "Missing skills-repo bundle link: $link" >&2; exit 1; }
-  done
-done < <(node "$repo_root/scripts/skills-manifest.mjs" members skills-repo)
-
 bash "$repo_root/scripts/test-install-skills.sh"
 npx skills add "$repo_root" --list --full-depth
 bash "$repo_root/scripts/install-skills.sh" --dry-run
