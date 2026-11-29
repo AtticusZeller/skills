@@ -53,10 +53,10 @@ expected="$tmp_dir/expected"
 cat >"$expected" <<EOF
 $PWD|skills remove t1 -g -y
 $PWD|skills remove b1 -g -y
-$PWD|skills add $repo_root --full-depth --skill g1 -g -a codex -a claude-code -a pi -y
-$PWD|skills add acme/skills --skill g2 --skill g3 -g -a codex -a claude-code -a pi -y
+$PWD|skills add $repo_root --full-depth --skill g1 -g -a codex -a claude-code -a pi -a antigravity -y
+$PWD|skills add acme/skills --skill g2 --skill g3 -g -a codex -a claude-code -a pi -a antigravity -y
 $SKILLSETS_DIR/tools|skills remove gone -y
-$SKILLSETS_DIR/tools|skills add $repo_root --full-depth --skill t1 -a codex -a claude-code -a pi -y
+$SKILLSETS_DIR/tools|skills add $repo_root --full-depth --skill t1 -a codex -a claude-code -a pi -a antigravity -y
 EOF
 bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
 diff -u "$expected" "$NPX_LOG" || fail "install-skills.sh commands"
@@ -65,8 +65,8 @@ diff -u "$expected" "$NPX_LOG" || fail "install-skills.sh commands"
 : >"$NPX_LOG"
 bash "$repo_root/scripts/install-bundle.sh" --target "$tmp_dir/proj" ml own >/dev/null
 cat >"$expected" <<EOF
-$tmp_dir/proj|skills add acme/ml --skill b1 -a codex -a claude-code -a pi -y
-$tmp_dir/proj|skills add AtticusZeller/skills --full-depth --skill b2 -a codex -a claude-code -a pi -y
+$tmp_dir/proj|skills add acme/ml --skill b1 -a codex -a claude-code -a pi -a antigravity -y
+$tmp_dir/proj|skills add AtticusZeller/skills --full-depth --skill b2 -a codex -a claude-code -a pi -a antigravity -y
 EOF
 diff -u "$expected" "$NPX_LOG" || fail "install-bundle.sh commands"
 

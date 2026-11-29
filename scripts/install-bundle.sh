@@ -22,7 +22,7 @@ EOF
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest_cli=(node "$repo_root/scripts/skills-manifest.mjs")
-agent_args=(-a codex -a claude-code -a pi)
+agent_args=(-a codex -a claude-code -a pi -a antigravity)
 
 dry_run=false
 target="$PWD"

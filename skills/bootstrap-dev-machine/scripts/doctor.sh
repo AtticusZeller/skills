@@ -34,7 +34,7 @@ Options:
 
 Repository lookup: --repo, $PERSONAL_SKILLS_DIR, the checkout containing this
 script, the local source in the skills-lock.json of the skillset holding this
-script, then ~/skills. Skillsets live under $SKILLSETS_DIR (default ~/skillsets).
+script, then ~/dev/skills. Skillsets live under $SKILLSETS_DIR (default ~/skillsets).
 Ignore list: ${XDG_CONFIG_HOME:-~/.config}/bootstrap-dev-machine/doctor-ignore
 Exit status: 0 when clean, 1 when any item is MISSING, DRIFT, STALE, SOURCE or WARN.
 EOF
@@ -95,7 +95,7 @@ if command -v jq >/dev/null 2>&1 && [[ -f "${install_root}/skills-lock.json" ]];
   [[ -z "${lock_source}" || "${lock_source}" == /* ]] || lock_source="${install_root}/${lock_source}"
 fi
 if [[ -z "${repo}" ]]; then
-  for candidate in "${PERSONAL_SKILLS_DIR:-}" "$(cd "${script_dir}/../../.." && pwd)" "${lock_source}" "${HOME}/skills"; do
+  for candidate in "${PERSONAL_SKILLS_DIR:-}" "$(cd "${script_dir}/../../.." && pwd)" "${lock_source}" "${HOME}/dev/skills"; do
     if is_checkout "${candidate}"; then repo="${candidate}"; break; fi
   done
 elif ! is_checkout "${repo}"; then

@@ -13,7 +13,7 @@ Environment:
   PROXY_URL                  Proxy URL (default: http://127.0.0.1:7890)
   BOOTSTRAP_PYTHON_VERSION   uv-managed Python version (default: 3.12)
   BOOTSTRAP_NODE_VERSION     Default Node major version (default: 24)
-  PERSONAL_SKILLS_DIR        Skills repository checkout (default: ~/skills)
+  PERSONAL_SKILLS_DIR        Skills repository checkout (default: ~/dev/skills)
 #>
 [CmdletBinding()]
 param(
@@ -485,7 +485,7 @@ function Install-AgentSkills {
         (Test-Path (Join-Path $sourceRepo 'scripts\install-skills.sh'))) {
         $repoDir = $sourceRepo
     } else {
-        $repoDir = Get-Setting 'PERSONAL_SKILLS_DIR' (Join-Path $HOME 'skills')
+        $repoDir = Get-Setting 'PERSONAL_SKILLS_DIR' (Join-Path $HOME 'dev\skills')
         if (-not (Test-Path (Join-Path $repoDir '.git'))) {
             if (Test-Path $repoDir) {
                 Write-Warning2 "Cannot clone personal skills over existing path: $repoDir"
