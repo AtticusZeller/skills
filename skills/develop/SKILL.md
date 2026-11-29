@@ -69,7 +69,9 @@ quoting the human.
 
 ### Implementer
 
-**Enter** when the issue has a confirmation comment and no open correction.
+**Enter** when the issue has a confirmation comment, no open correction, a filled prevention
+section (`references/issue.md`, What prevents this class of mistake), and a layer tag on every
+`Verification` item. A confirmed issue without these goes back to the coordinator.
 
 1. Run `scripts/start-task.sh <issue>` from a checkout of the issue's repository (`--repo` when gh
    cannot tell which one). It takes the base from the remote whose URL matches that repository,
@@ -145,6 +147,7 @@ entry condition holds:
 |---|---|
 | no issue, or no confirmation comment | coordinator |
 | a correction comment awaiting the human | human |
+| confirmed, but the prevention section is missing or empty, or a `Verification` item has no layer | coordinator: complete it, then ask the human to reconfirm |
 | confirmed, no pull request | implementer |
 | no accepted code SHA; gate evidence missing for the head, or review findings unanswered | implementer |
 | no accepted code SHA; gate evidence for the head, no review of it | reviewer |
@@ -153,6 +156,7 @@ entry condition holds:
 | head is past the accepted code SHA and that diff touches more than documentation | implementer: the acceptance no longer covers the head; rerun gates, review, acceptance |
 | head is past the accepted code SHA with a documentation-only diff; doc checks missing for the head | implementer |
 | documentation-only diff, doc checks for the head, no review of `<accepted>..<head>` | reviewer |
+| documentation-only diff, the review of `<accepted>..<head>` has unresolved findings | implementer: fix, push, rerun the doc checks and the incremental review on the new SHA |
 | documentation-only diff, doc checks and that review clean for the head | implementer marks ready, human merges |
 
 ## When the issue turns out to be wrong

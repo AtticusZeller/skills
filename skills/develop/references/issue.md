@@ -128,7 +128,7 @@ comes first; each row reappears as a `Change` item and a `Verification` item wit
 | 服务路径沿用训练期的缓存 transform | 复现：未预先缓存的 prompt 在 transform 阶段抛 `FileNotFoundError`，episode 中途中断 | L1：serving 数据配置由派生得到，链中没有 `LoadCachedTextEmbedding`，服务路径不再查缓存 | — |
 | 带 dropout 噪声的编码被记忆化并一直复用 | 复现：构造后不调 `eval()`，同一 prompt 两次编码结果不同 | L2：测试断言构建返回时模型处于 eval 模式 | L1：训练需要 dropout，`encode_prompt` 又在模型自己的 `eval()` 之外调用，结构上排除不了 train 模式 |
 | 每次 chunk 推理都重跑文本编码 | 复现：直接传 `prompt` 时每个 chunk 调用一次 T5 | L2：测试统计 `encode_prompt` 的调用次数 | L1：policy 必须接受任意 prompt；类型表达不了"同一输入只算一次" |
-| 真机上换 prompt 时控制中断 | 机体侧在 episode 中实时传入 prompt | L5：人在真机上验收 | L3：agent 接触不到真机，假 model 测不出时序 |
+| 换 prompt 后的首次编码阻塞控制回路 | 失败场景：episode 中途换 prompt，首次 `encode_prompt` 在控制回路内同步执行；耗时超过一个控制周期时机械臂停顿，控制频率日志出现超时 | L5：人在真机上中途换 prompt，观察控制不停顿、日志无超时 | L1：首次编码必须在新 prompt 到达后执行，结构上去不掉；L2：耗时取决于真机 GPU 和负载，假 model 的单测测不出；L3：agent 接触不到真机和机体侧进程，smoke 走不到这条路径；L4：没有一条照做就能避免超时的规则 |
 
 ## Task: 服务端接受任意 prompt 而不依赖预计算缓存
 
@@ -150,7 +150,7 @@ task；而服务时 prompt 由机体侧实时传入，`LoadCachedTextEmbedding` 
 
 1. [ ] 打印派生后的 serving 数据配置，链中没有 `LoadCachedTextEmbedding`（L1）
 2. [ ] 用假 model 走完整构建路径，在项目环境运行：未缓存的 prompt 不抛错，eval 模式和调用次数的断言通过（L2）
-3. [ ] 真机上连续发送两个不同 prompt，控制不中断（L5）
+3. [ ] 真机上 episode 中途连续发送两个不同 prompt，控制不停顿，控制频率日志无超时（L5）
 
 **Done**
 
