@@ -64,8 +64,9 @@ Write the issue with `develop`'s `references/issue.md`. In a Chinese issue the s
 - Each mistake class gets one row in that section's table. The row gives the evidence, the layer
   tag `L1`–`L5` with its mechanism, and, for L2–L5, what rules out each stronger layer.
 - Each row has a `Change` item and a `Verification` item with the same tag. For a new check, the
-  verification shows that the check fails on a real past mistake before it passes on the fixed
-  code. See "Prove the check" in [references/mechanisms.md](references/mechanisms.md).
+  verification reintroduces only the old wrong behaviour, keeps the check, and shows the failure
+  coming from that check; then it passes on the fixed code. See "Prove the check" in
+  [references/mechanisms.md](references/mechanisms.md).
 - Order the classes by frequency. Plan one commit per class.
 - An exception to a new check stays on the offending line, with a reason, an expiry date and the
   human who approved it. The approval is recorded on the issue.

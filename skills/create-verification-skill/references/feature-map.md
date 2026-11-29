@@ -28,9 +28,10 @@ exactly four H2 sections, in this order:
 1. `Sub-features`: short IDs, one line each.
 2. `How to reach it`: every entry point a person uses, such as script, CLI, config switch or
    client call.
-3. `Driving it`: starts with its preconditions. Then labelled steps: each gives an exact command
-   and a line starting `Pass:` with the observable criterion. Mark any step only a human can run
-   as `(human)`, and repeat it under `## Human checks` in `SKILL.md`.
+3. `Driving it`: starts with its preconditions. Then the steps: each is a bullet starting
+   `- **Label.**` with the exact command in backticks, followed by a line starting `Pass:` with the
+   observable criterion. Mark any step only a human can run as `(human)`, and repeat it under
+   `## Human checks` in `SKILL.md`.
 4. `Gotchas`: traps that waste a run or make its result invalid.
 
 Keep implementation details out of the map. Name only entry points, required state, commands,

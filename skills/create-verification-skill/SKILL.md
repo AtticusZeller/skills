@@ -17,9 +17,10 @@ The skill lives at `.agents/skills/verify-<repo>/`, with a relative symlink
 `.agents/skills`, and Claude Code reads only `.claude/skills`. Claude Code follows the symlink,
 so one copy serves all three. `scripts/scaffold-verify-skill.sh` creates both.
 
-## 1. Survey the repository
+## 1. Survey the repository (read-only)
 
-Answer these questions from the code. Ask the human only what you cannot observe.
+Answer these questions from the code without changing anything. Ask the human only what you
+cannot observe.
 
 - **Surface.** What does someone run? For a research repository: preprocessing, training,
   evaluation, export, serving. For an application: UI, CLI, API. Pick the primary surface and
@@ -36,12 +37,19 @@ Answer these questions from the code. Ask the human only what you cannot observe
 - **Isolate.** Can two runs share the machine without colliding on output directories, ports or
   GPUs? If they cannot, the skill says so and refuses to drive a shared instance.
 
-If the checkout does not build or start as it is, fix that first or report exactly what fails.
-A skill written against a broken base teaches wrong steps. If an irrelevant missing asset blocks
-startup, the skill may create it, marked as verification scaffolding, and remove it during
-cleanup.
+If the checkout does not build or start as it is, record exactly what fails. A skill written
+against a broken base teaches wrong steps, so fixing it becomes part of the issue below. If an
+irrelevant missing asset blocks startup, the skill may create it, marked as verification
+scaffolding, and remove it during cleanup.
 
-## 2. Scaffold
+## 2. Enter a confirmed issue and worktree
+
+Every write comes after this step: fixing the build, adding a tiny config, scaffolding, filling
+the skill. Write a `develop` issue whose `Change` items are the verification skill and each fix
+or config the survey showed is needed. Wait for the human to confirm it, then start its worktree
+as `develop` describes. Run everything below inside that worktree.
+
+## 3. Scaffold
 
 ```bash
 scripts/scaffold-verify-skill.sh --repo <repo-root> --name <repo>
@@ -51,7 +59,7 @@ The script writes `SKILL.md`, `agents/openai.yaml` and `features/README.md` from
 creates the symlink. Existing files are kept, so a rerun is safe. The generated skill can be
 invoked implicitly, so `develop`'s gates and other agents can reach it by its description.
 
-## 3. Fill every section
+## 4. Fill every section
 
 Replace every `FILL:` marker with what the survey found. Do not leave placeholders, and give real
 commands instead of examples.
@@ -82,13 +90,13 @@ For research repositories, put the checks in
 tiny-config smoke run, a single-batch overfit, numeric golden checks, GPU and remote hosts
 through `remote-machines`, and checks handed to the human.
 
-## 4. Seed the feature map
+## 5. Seed the feature map
 
 Add one file under `features/` for each of the top 3–5 features and link each from the index.
 The shape and a research example are in [references/feature-map.md](references/feature-map.md).
 Every drive step pairs a command with a `Pass:` criterion.
 
-## 5. Prove it before handing it over
+## 6. Prove it before handing it over
 
 1. Run `scripts/check-verify-skill.sh <repo-root>/.agents/skills/verify-<repo>` and fix every
    problem it reports.
@@ -98,17 +106,21 @@ Every drive step pairs a command with a `Pass:` criterion.
 4. If a run fails, run the generated cleanup before retrying, so that failed attempts do not
    leave processes, GPU memory or ports behind.
 
+When the proof runs on a remote host, commit the skill and the fixes it needs to the task branch
+first. `remote-machines` ships commits only, so push them with `scripts/remote git`, then run
+there.
+
 A generated skill that was never run is a draft. If you proved it somewhere other than the real
 target, for example on CPU instead of the GPU host, or on a local stand-in for the remote
 machine, list every step the stand-in did not exercise. Those steps stay unverified until a run
 on the real target covers them, and they belong under `Human checks` when only the human can run
 them.
 
-## 6. Deliver
+## 7. Deliver
 
-The generated skill is a change to the target repository. Commit it on that repository's task
-branch and pull request, through `develop` when the repository uses it. Until a maintenance skill
-exists, the change that alters a feature also updates that feature's map file.
+Commit the generated skill on the issue's task branch and continue with `develop`'s gates, pull
+request and review. Until a maintenance skill exists, the change that alters a feature also
+updates that feature's map file.
 
 ---
 

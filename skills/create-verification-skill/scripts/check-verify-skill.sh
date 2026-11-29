@@ -8,13 +8,15 @@ Usage: check-verify-skill.sh SKILL_DIR
 Check the structure of a generated verify-<repo> skill. It prints every problem it finds and
 exits 1 if there are any:
 
-- SKILL.md frontmatter names the directory and has a description
+- SKILL.md frontmatter is closed by ---, parses as YAML, names the directory (at most 64
+  characters) and has a description (needs uv; PyYAML is resolved by uv)
 - the sections Launch, Doctor, Drive, Evidence, Cleanup, Helpers, Human checks exist
 - no FILL: marker is left anywhere in the skill
 - agents/openai.yaml exists
 - features/README.md links every feature file, and every link resolves
 - each feature file has the H2s Sub-features, How to reach it, Driving it, Gotchas in order,
-  and at least one "Pass:" line
+  and every "- **Label.**" step under Driving it has a backticked command and a non-empty
+  "Pass:"; a feature file without H2 sections is reported
 - every file in scripts/ is executable and is named in SKILL.md
 - when SKILL_DIR is <repo>/.agents/skills/<name>, <repo>/.claude/skills/<name> is a symlink
   to it
@@ -27,13 +29,58 @@ name="$(basename "$dir")"
 problems=0
 problem() { echo "[PROBLEM] $*"; problems=$((problems + 1)); }
 
+# Prints one problem per line for SKILL.md frontmatter: argv is the file and the expected name.
+frontmatter_check='
+import sys, yaml
+path, expected = sys.argv[1], sys.argv[2]
+lines = open(path, encoding="utf-8").read().split("\n")
+if lines[0] != "---":
+    sys.exit(print("SKILL.md does not start with a --- frontmatter line"))
+if "---" not in lines[1:]:
+    sys.exit(print("SKILL.md frontmatter has no closing --- line"))
+try:
+    data = yaml.safe_load("\n".join(lines[1 : lines.index("---", 1)]))
+except yaml.YAMLError as error:
+    sys.exit(print("SKILL.md frontmatter is not valid YAML: " + " ".join(str(error).split())))
+if not isinstance(data, dict):
+    sys.exit(print("SKILL.md frontmatter is not a mapping"))
+name, description = data.get("name"), data.get("description")
+if name != expected:
+    print(f"frontmatter name is {name!r}, expected {expected!r}")
+if len(expected) > 64:
+    print(f"skill name {expected} is {len(expected)} characters; the limit is 64")
+if not isinstance(description, str) or not description.strip():
+    print("frontmatter has no description")
+'
+
+# KEEP: an awk program in single quotes; its $ fields are awk's, not the shell's.
+# shellcheck disable=SC2016
+# Prints one problem per line for the steps under "## Driving it". A step is a bullet that
+# starts with "- **"; it needs a backticked command before its "Pass:" and a non-empty "Pass:".
+driving_steps='
+function report() {
+  label = substr(step, 1, 60); sub(/\n.*/, "", label)
+  at = index(step, "Pass:")
+  if (at == 0) { print "step \"" label "\" has no Pass: line"; return }
+  if (substr(step, 1, at - 1) !~ /`[^`]+`/) print "step \"" label "\" has no backticked command before Pass:"
+  rest = substr(step, at + 5); sub(/\n.*/, "", rest)
+  if (rest !~ /[^ \t]/) print "step \"" label "\" has an empty Pass:"
+}
+/^## / { if (step != "") report(); step = ""; driving = ($0 == "## Driving it"); next }
+!driving { next }
+/^- \*\*/ { if (step != "") report(); step = $0; steps++; next }
+/^- / || /^[ \t]*$/ { if (step != "") report(); step = ""; next }
+step != "" { step = step "\n" $0 }
+END { if (step != "") report(); if (!steps) print "no steps (\"- **Label.**\" bullets) under ## Driving it" }
+'
+
 skill_md="$dir/SKILL.md"
 if [[ ! -f "$skill_md" ]]; then
   problem "missing SKILL.md"
 else
-  frontmatter="$(awk 'NR==1 && $0!="---"{exit} NR>1 && $0=="---"{exit} NR>1{print}' "$skill_md")"
-  grep -qx "name: $name" <<<"$frontmatter" || problem "frontmatter name is not $name"
-  grep -qE '^description: *[^ ]' <<<"$frontmatter" || problem "frontmatter has no description"
+  while IFS= read -r hit; do
+    problem "$hit"
+  done < <(uv run --quiet --no-project --with pyyaml python -I -c "$frontmatter_check" "$skill_md" "$name")
   for section in Launch Doctor Drive Evidence Cleanup Helpers "Human checks"; do
     grep -qx "## $section" "$skill_md" || problem "SKILL.md has no '## $section' section"
   done
@@ -58,10 +105,15 @@ else
     feature_count=$((feature_count + 1))
     base="$(basename "$feature")"
     grep -qF "](./$base)" "$index" || problem "features/README.md does not link $base"
-    order="$(grep -E '^## ' "$feature" | paste -sd'|' -)"
-    [[ "$order" == "## Sub-features|## How to reach it|## Driving it|## Gotchas" ]] ||
+    order="$(grep -E '^## ' "$feature" | paste -sd'|' - || true)"
+    if [[ -z "$order" ]]; then
+      problem "$base has no H2 sections"
+    elif [[ "$order" != "## Sub-features|## How to reach it|## Driving it|## Gotchas" ]]; then
       problem "$base H2 sections are '$order'"
-    grep -qE '(^|[[:space:]])Pass:' "$feature" || problem "$base has no 'Pass:' criterion"
+    fi
+    while IFS= read -r hit; do
+      problem "$base: $hit"
+    done < <(awk "$driving_steps" "$feature")
   done
   [[ "$feature_count" -gt 0 ]] || problem "features/ has no feature files"
 fi

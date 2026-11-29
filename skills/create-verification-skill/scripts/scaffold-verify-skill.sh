@@ -13,7 +13,8 @@ Create the skeleton of a repository's verification skill verify-NAME:
   DIR/.claude/skills/verify-NAME -> ../../.agents/skills/verify-NAME   (Claude Code)
 
 Files that already exist are kept unchanged, so the script is safe to rerun. It fails if
-DIR/.claude/skills/verify-NAME exists and is not that symlink. Fill every FILL: marker, then
+DIR/.claude/skills/verify-NAME exists and is not that symlink, if any destination resolves
+outside DIR, or if verify-NAME exceeds 64 characters. Fill every FILL: marker, then
 run check-verify-skill.sh.
 EOF
 }
@@ -30,14 +31,44 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$repo" && -n "$name" ]] || { usage >&2; exit 2; }
 [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "NAME must be lowercase letters, digits and single hyphens: $name" >&2; exit 2; }
+# Skill names are limited to 64 characters, and the verify- prefix counts.
+(( ${#name} <= 57 )) || { echo "verify-$name is ${#name}+7 characters; skill names allow at most 64" >&2; exit 2; }
 [[ -d "$repo" ]] || { echo "No such directory: $repo" >&2; exit 2; }
 
 assets="$(cd "$(dirname "${BASH_SOURCE[0]}")/../assets" && pwd)"
+repo_real="$(cd "$repo" && pwd -P)"
 skill="verify-$name"
 dest="$repo/.agents/skills/$skill"
 link="$repo/.claude/skills/$skill"
 link_target="../../.agents/skills/$skill"
 
+resolve() {   # path -> physical path; components that do not exist yet are appended as written
+  local path="$1" rest=""
+  while [[ ! -e "$path" ]]; do
+    if [[ -L "$path" ]]; then echo "Dangling symlink: $path" >&2; return 1; fi
+    rest="/$(basename "$path")$rest"
+    path="$(dirname "$path")"
+  done
+  if [[ -d "$path" ]]; then
+    printf '%s%s\n' "$(cd "$path" && pwd -P)" "$rest"
+  else
+    printf '%s/%s%s\n' "$(cd "$(dirname "$path")" && pwd -P)" "$(basename "$path")" "$rest"
+  fi
+}
+
+# Every check runs before the first write, so a refused layout leaves the filesystem untouched.
+for path in "$dest" "$dest/agents" "$dest/features" "$(dirname "$link")"; do
+  real="$(resolve "$path")" || exit 1
+  [[ "$real" == "$repo_real/"* ]] || { echo "$path resolves to $real, outside $repo_real" >&2; exit 1; }
+done
+for file in SKILL.md agents/openai.yaml features/README.md; do
+  [[ ! -L "$dest/$file" ]] || { echo "$dest/$file is a symlink; refusing to write through it" >&2; exit 1; }
+done
+dest_real="$(resolve "$dest")"
+link_parent_real="$(resolve "$(dirname "$link")")"
+link_resolves_to="$(resolve "$(dirname "$(dirname "$link_parent_real")")/.agents/skills/$skill")" || exit 1
+[[ "$link_resolves_to" == "$dest_real" ]] ||
+  { echo "$link -> $link_target would resolve to $link_resolves_to, not $dest_real" >&2; exit 1; }
 if [[ -L "$link" ]]; then
   [[ "$(readlink "$link")" == "$link_target" ]] || { echo "$link points to $(readlink "$link"), expected $link_target" >&2; exit 1; }
 elif [[ -e "$link" ]]; then
@@ -67,3 +98,5 @@ else
   ln -s "$link_target" "$link"
   echo "created  $link -> $link_target"
 fi
+[[ "$(cd "$link" 2>/dev/null && pwd -P)" == "$(cd "$dest" && pwd -P)" ]] ||
+  { echo "$link does not resolve to $dest" >&2; exit 1; }

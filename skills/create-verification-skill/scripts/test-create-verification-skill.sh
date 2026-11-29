@@ -125,7 +125,7 @@ expect_problem() {   # description pattern mutate restore
   "$check" "$skill" >/dev/null || fail "restore after $what failed"
   pass "check reports $what"
 }
-expect_problem "a missing Pass: criterion" "no 'Pass:'" \
+expect_problem "a missing Pass: criterion" "has no Pass: line" \
   'sed -i.bak "s/  Pass:/  Result:/" "$skill/features/train.md"' 'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
 expect_problem "a non-executable helper" "not executable" \
   'chmod -x "$skill/scripts/doctor.sh"' 'chmod +x "$skill/scripts/doctor.sh"'
@@ -135,6 +135,31 @@ expect_problem "a missing section" "no '## Cleanup'" \
   'sed -i.bak "s/^## Cleanup$/## Teardown/" "$skill/SKILL.md"' 'mv "$skill/SKILL.md.bak" "$skill/SKILL.md"'
 expect_problem "a missing Claude Code symlink" "missing symlink" \
   'mv "$link" "$tmp/link.bak"' 'mv "$tmp/link.bak" "$link"'
+expect_problem "frontmatter without its closing ---" "no closing ---" \
+  'sed -i.bak "4d" "$skill/SKILL.md"' 'mv "$skill/SKILL.md.bak" "$skill/SKILL.md"'
+expect_problem "Pass: only in the description paragraph" "has no Pass: line" \
+  'sed -i.bak -e "s/  Pass:/  Result:/" -e "s/^Training writes checkpoints\.$/Training writes checkpoints. Pass: see below./" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "a second step without Pass:" 'step "- \*\*Resume.\*\*' \
+  'sed -i.bak "/^  Pass: exit code 0/a\\
+- **Resume.** \`uv run python train.py --resume\`" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "an empty Pass:" "has an empty Pass:" \
+  'sed -i.bak "s/^  Pass: exit code 0.*/  Pass:/" "$skill/features/train.md"' 'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "a step without a command" "no backticked command" \
+  'sed -i.bak "s/^- \*\*Smoke\.\*\* .*/- **Smoke.** run the tiny config/" "$skill/features/train.md"' \
+  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "a feature file without H2 sections" "nohead.md has no H2 sections" \
+  'printf "# No headings\n\nJust text.\n" >"$skill/features/nohead.md"' 'rm "$skill/features/nohead.md"'
+
+long_name="verify-$(printf 'a%.0s' $(seq 1 58))"
+long="$tmp/long/$long_name"
+mkdir -p "$tmp/long"
+cp -R "$skill" "$long"
+sed -i.bak "s/^name: verify-demo$/name: $long_name/" "$long/SKILL.md" && rm "$long/SKILL.md.bak"
+if out="$("$check" "$long" 2>&1)"; then fail "check passed a 65-character name"; fi
+grep -q "is 65 characters" <<<"$out" || fail "check did not report the name length: $out"
+pass "check rejects a 65-character skill name"
 
 other="$tmp/other"
 mkdir -p "$other/.claude/skills/verify-demo"
@@ -142,3 +167,23 @@ if "$scaffold" --repo "$other" --name demo >/dev/null 2>&1; then fail "scaffold 
 [[ ! -e "$other/.agents" ]] || fail "scaffold wrote files before refusing"
 if "$scaffold" --repo "$repo" --name Bad_Name >/dev/null 2>&1; then fail "scaffold accepted an invalid name"; fi
 pass "scaffold refuses conflicting paths and invalid names"
+
+limit_repo="$tmp/limit"
+mkdir -p "$limit_repo"
+"$scaffold" --repo "$limit_repo" --name "$(printf 'a%.0s' $(seq 1 57))" >/dev/null || fail "scaffold rejected a 64-character skill name"
+if "$scaffold" --repo "$limit_repo" --name "$(printf 'a%.0s' $(seq 1 58))" >/dev/null 2>&1; then
+  fail "scaffold accepted a 65-character skill name"
+fi
+[[ "$(find "$limit_repo/.agents/skills" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]] || fail "rejected name left files"
+pass "scaffold counts the verify- prefix in the 64-character limit"
+
+outside="$tmp/outside"
+mkdir -p "$outside/target" "$tmp/out-a/.agents/skills" "$tmp/out-b/.claude"
+ln -s "$outside/target" "$tmp/out-a/.agents/skills/verify-demo"
+if "$scaffold" --repo "$tmp/out-a" --name demo >/dev/null 2>&1; then fail "scaffold wrote through an outside skill directory"; fi
+[[ -z "$(ls -A "$outside/target")" && ! -e "$tmp/out-a/.claude" ]] || fail "outside skill directory layout was written to"
+ln -s "$outside" "$tmp/out-b/.claude/skills"
+if "$scaffold" --repo "$tmp/out-b" --name demo >/dev/null 2>&1; then fail "scaffold linked from an outside .claude/skills"; fi
+[[ ! -e "$tmp/out-b/.agents" && ! -e "$outside/verify-demo" && ! -L "$outside/verify-demo" ]] ||
+  fail "outside .claude/skills layout was written to"
+pass "scaffold refuses destinations that resolve outside the repository and writes nothing"

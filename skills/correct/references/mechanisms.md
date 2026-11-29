@@ -10,8 +10,11 @@ before you add a new tool.
   drift apart.
 - **One supported path.** Delete the second training loop, data loader or checkpoint format
   instead of documenting which one to use.
-- **Hidden internals.** Name modules with a leading underscore and export only through
-  `__init__.py`. Agents copy whatever they can import.
+- **Real package boundaries.** Keep internals where the wrong import cannot resolve: a separate
+  package the caller does not depend on, or a process or service interface. Agents copy whatever
+  they can import. A leading underscore (`_module.py`, exports only through `__init__.py`) is a
+  naming convention, not L1: `from pkg._module import x` still works. An import-linter contract
+  that forbids it is L2.
 - **Generated lists.** A registry built from a decorator or entry points replaces a list that
   is edited by hand in several files.
 
@@ -50,13 +53,16 @@ before you add a new tool.
 A new check counts only after you have seen it fail on the mistake it is meant to stop:
 
 1. Take a real past occurrence: the diff of the bad commit, or the line a reviewer flagged.
-2. Reapply it in a scratch worktree, or as a temporary commit you do not push. On the fixed
-   code, `git revert --no-commit <fix-sha>` is enough.
-3. Run the repository's local check command. Confirm that the new check fails, and that its
-   message names the fix.
-4. Restore the fixed code and run the same command again. It must pass.
-5. Record both outputs and the SHA of the occurrence in the pull request, under the matching
-   `Verification` item.
+2. In a scratch worktree or an unpushed temporary commit on top of the change, reintroduce only
+   the old wrong behaviour, such as the bad lines of that commit. Keep the new check, its config
+   and its tests unchanged. Do not revert a fix commit that also adds the check: that removes
+   the check along with the fix, and proves nothing.
+3. Run the repository's local check command. It must fail, and the output must show that the
+   failure comes from the new check: its rule ID, test name or message, which names the fix. A
+   failure from any other check does not count.
+4. Discard the reintroduced behaviour and run the same command again. It must pass.
+5. Record the SHA of the occurrence, the reintroduced diff, and both outputs in the pull request,
+   under the matching `Verification` item.
 
 If no past occurrence can be reapplied, for example because the code has moved on, write the
 smallest reproduction that has the same shape, and say so.

@@ -19,8 +19,8 @@ through a different path.
 
 Each feature file starts with an H1 and one paragraph on the user-visible behaviour, then has
 exactly these H2 sections in order: `Sub-features`, `How to reach it`, `Driving it`, `Gotchas`.
-Every step under `Driving it` pairs a command with a line starting `Pass:` that states the
-observable pass criterion.
+Every step under `Driving it` is a bullet starting `- **Label.**` that gives the command in
+backticks and then a line starting `Pass:` that states the observable pass criterion.
 
 ## Features
 

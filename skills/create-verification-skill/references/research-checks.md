@@ -14,7 +14,8 @@ Run the whole pipeline through the real entry point in minutes:
 - Write output to a fresh directory per run.
 - Pass: exit code 0, the expected artifacts exist (checkpoint, metrics file, logs), every logged
   loss is finite, and the step count matches.
-- If the repository has no tiny config, adding one is part of creating the skill.
+- If the repository has no tiny config, adding one is a `Change` item of the confirmed `develop`
+  issue, made in its worktree.
 
 ## Single-batch overfit
 
@@ -50,7 +51,8 @@ When a step needs a GPU or a specific machine, use the `remote-machines` skill:
 - Read the registry entry for the host before connecting.
 - Use `scripts/remote probe <alias> gpu` as part of the doctor.
 - Use `scripts/remote run` for short commands and `scripts/remote job` for long ones, in your
-  own work copy shipped with `scripts/remote git`.
+  own work copy shipped with `scripts/remote git`. It ships commits only: commit to the task
+  branch before you push and run.
 - Never stop or reuse jobs you did not start. Copy evidence back to the local evidence location,
   or record its remote path.
 - Ask before any state-changing action on a machine registered as `risk: high`.
