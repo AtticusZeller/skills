@@ -1,0 +1,6 @@
+interface:
+  display_name: "Develop"
+  short_description: "Issue-driven feature or bug work: confirmed issue, worktree, reviewed pull request."
+  default_prompt: "Use $develop to plan this in a GitHub issue, implement it in a worktree, and ship it through a reviewed pull request."
+policy:
+  allow_implicit_invocation: false

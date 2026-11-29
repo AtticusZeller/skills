@@ -99,15 +99,18 @@ repositories are updated through an inspected, user-confirmed patch rather than 
 managed block. Common Skills are recorded with explicit triggers and are never
 chained into an automatic lifecycle.
 
-Install the plan-driven feature development skill globally (manual-only: `/develop-feature`):
+Install the issue-driven development skill globally (manual-only: `/develop`):
 
 ```bash
-npx skills add AtticusZeller/skills --skill develop-feature -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+npx skills add AtticusZeller/skills --skill develop -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill agrees a plan with the human first, then lets that plan govern
-implementation, an external code review, static checks, documentation sync, and
-closeout into `docs/<area>/log.md`.
+This skill runs feature and bug-fix work as issue → worktree → pull request. The plan is a GitHub
+issue the human confirms; `scripts/start-task.sh <issue>` creates the branch and worktree and
+records them in the issue; the change ships through a draft pull request with gate evidence, a
+review, and the human's acceptance in the worktree. Steps are defined by role (coordinator,
+implementer, reviewer, human) with a GitHub artifact for each, so one agent can play every role or
+hand roles to separate workers. It uses only `git` and `gh`.
 
 Install the remote machines skill globally:
 
