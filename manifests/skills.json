@@ -25,8 +25,6 @@
     { "name": "context7-cli", "source": "upstash/context7", "scope": "global" },
     { "name": "karpathy-guidelines", "source": "multica-ai/andrej-karpathy-skills", "scope": "global" },
     { "name": "neat-freak", "source": "KKKKhazix/khazix-skills", "scope": "global" },
-    { "name": "stop-that-shit", "source": "lennney/stop-that-shit", "scope": "global" },
-    { "name": "stss", "source": "lennney/stop-that-shit", "scope": "global" },
     { "name": "clean-comments", "source": "AtticusZeller/no-comments", "scope": "global" },
     { "name": "how", "source": "cursor/plugins", "scope": "global" },
     { "name": "why", "source": "cursor/plugins", "scope": "global" },
