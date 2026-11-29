@@ -1,0 +1,4 @@
+interface:
+  display_name: "Info Radar"
+  short_description: "Scan X and tech forums in Orca's browser and report first-hand news that matches the owner's interests."
+  default_prompt: "Use $info-radar to scan my X feed and report the first-hand news worth my time."

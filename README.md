@@ -152,6 +152,21 @@ to your own work copy on a shared server without pushing to GitHub first. `boots
 registry from `~/.ssh/config` plus one read-only probe per host. Scripts need only `uv` locally;
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
 
+Install the info radar skill globally:
+
+```bash
+npx skills add AtticusZeller/skills --skill info-radar -g -a codex -a claude-code -a pi -y --full-depth
+```
+
+This skill reads the X For you feed, Hacker News and Discourse forums such as linux.do in
+Orca's built-in browser, scores posts against an interest profile, and reports first-hand
+news. The profile, the first-hand rules and the report layout live in `references/`, so
+another owner swaps them without touching the procedure. With the owner's explicit
+authorization it likes relevant posts and marks off-topic ones "Not interested", capped at
+50 likes and 15 marks per run; it never comments, reposts, follows or posts.
+`scripts/x-feed.sh` does the extraction and the real-mouse clicks, and
+`scripts/test-x-feed.sh` checks it against a fake `orca` CLI.
+
 The Claude-to-Codex memory sync skill is in the `machine` skillset and is manual-only: start the agent in `~/skillsets/machine` and call `/claude-memory-to-codex`.
 
 This skill mirrors Claude Code auto-memory files into Codex's `ad_hoc` memory extension

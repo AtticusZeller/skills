@@ -18,6 +18,7 @@
     { "name": "remote-machines", "source": "personal", "scope": "global" },
     { "name": "develop-feature", "source": "personal", "scope": "global" },
     { "name": "init-repo-agents", "source": "personal", "scope": "global" },
+    { "name": "info-radar", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
     { "name": "disk-cleanup", "source": "personal", "scope": "skillset", "group": "machine" },
     { "name": "claude-memory-to-codex", "source": "personal", "scope": "skillset", "group": "machine" },
