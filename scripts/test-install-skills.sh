@@ -24,15 +24,14 @@ cat >"$SKILLS_MANIFEST" <<'EOF'
     { "name": "g3", "source": "acme/skills", "scope": "global" },
     { "name": "t1", "source": "personal", "scope": "skillset", "group": "tools" },
     { "name": "b1", "source": "acme/ml", "scope": "bundle", "group": "ml" },
-    { "name": "b2", "source": "personal", "scope": "bundle", "group": "own" },
-    { "name": "ext", "source": "external-managed" }
+    { "name": "b2", "source": "personal", "scope": "bundle", "group": "own" }
   ]
 }
 EOF
 
 export HOME="$tmp_dir/home"
 export SKILLSETS_DIR="$tmp_dir/sets"
-mkdir -p "$HOME/.agents/skills/t1" "$HOME/.claude/skills/b1" "$HOME/.agents/skills/ext" \
+mkdir -p "$HOME/.agents/skills/t1" "$HOME/.claude/skills/b1" \
   "$HOME/.agents/skills/g1" "$SKILLSETS_DIR/tools"
 printf '{"version":2,"skills":{"t1":{},"gone":{}}}\n' >"$SKILLSETS_DIR/tools/skills-lock.json"
 

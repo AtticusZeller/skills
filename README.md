@@ -12,8 +12,6 @@ Personal agent skills and bootstrap helpers for development machines.
 | `skillset` | `~/skillsets/<group>/.agents/skills` and `.claude/skills`; set `SKILLSETS_DIR` to move the root | Start the agent inside `~/skillsets/<group>` for tasks that need no code repository |
 | `bundle` | Nowhere by default | `scripts/install-bundle.sh` installs it into a specific repository, which commits the skills and its `skills-lock.json` |
 
-Skills that `source: external-managed` marks are installed by other tools (Orca, Context7) and only tracked here.
-
 Personal skills that should run only on request are manual-only: `SKILL.md` sets `disable-model-invocation: true` (Claude Code, Pi) and `agents/openai.yaml` sets `policy.allow_implicit_invocation: false` (Codex). Their descriptions stay out of the model context; call them with `/name` or `$name`. Third-party skills keep their upstream frontmatter.
 
 Install everything that is `global` or `skillset` from a checkout:
@@ -180,6 +178,8 @@ Third-party skills are referenced, not vendored, through `manifests/skills.json`
 The [Stop That Shit](https://github.com/lennney/stop-that-shit) upstream provides two separately installed skills: `stop-that-shit` (scope creep and overengineering control) and `stss` (reduce defensive filler while preserving meaningful qualifications). Both are installed by the install script. The `stop-that-shit` skill is advisory on its own; machine-enforced Guard hooks require the upstream plugin/Guard setup and are **not** installed by this script.
 
 The [no-comments](https://github.com/AtticusZeller/no-comments) repository provides `clean-comments`, which cleans up existing code comments and docstrings. It needs `uv` on the machine and runs the `no-comments` CLI of the same release through `uvx`, so no separate CLI install is needed.
+
+The Orca skills (`orca-cli`, `orca-computer-use`, `orca-per-workspace-env`, `orchestration`) come from `stablyai/orca`, and `find-docs` from `upstash/context7`, so a new machine gets them without the Orca app settings or `ctx7 setup`. Either tool may later rewrite its copies; doctor then reports `SOURCE`, and rerunning `scripts/install-skills.sh` restores the manifest source.
 
 The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
 

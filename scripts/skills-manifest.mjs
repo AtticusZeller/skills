@@ -9,14 +9,13 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = process.env.SKILLS_MANIFEST || join(repoRoot, "manifests", "skills.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const skills = manifest.skills;
-const managed = skills.filter((s) => s.source !== "external-managed");
 
 function usage() {
   console.error(`Usage: skills-manifest.mjs <command> [args]
 
   installs global|skillset|bundle [group...]
                      <group>\\t<source>\\t<skill,skill> per install command
-  relocated          managed skills whose scope is not global
+  relocated          skills whose scope is not global
   skillsets          skillset group names
   members <group>    skills in one skillset or bundle
   bundles            <bundle>\\t<description>\\t<skill,skill>
@@ -26,7 +25,7 @@ function usage() {
 
 function installs(scope, groups) {
   const rows = new Map();
-  for (const s of managed) {
+  for (const s of skills) {
     if (s.scope !== scope) continue;
     if (groups.length && !groups.includes(s.group)) continue;
     const key = `${s.group ?? "-"}\t${s.source}`;
@@ -47,10 +46,6 @@ function check(root) {
   for (const s of skills) {
     if (seen.has(s.name)) errors.push(`duplicate skill: ${s.name}`);
     seen.add(s.name);
-    if (s.source === "external-managed") {
-      if (s.scope || s.group) errors.push(`${s.name}: external-managed skills take no scope or group`);
-      continue;
-    }
     if (!["global", "skillset", "bundle"].includes(s.scope)) {
       errors.push(`${s.name}: scope must be global, skillset or bundle`);
     } else if (s.scope === "global") {
@@ -94,18 +89,18 @@ switch (command) {
     installs(args[0], args.slice(1));
     break;
   case "relocated":
-    for (const s of managed) if (s.scope !== "global") console.log(s.name);
+    for (const s of skills) if (s.scope !== "global") console.log(s.name);
     break;
   case "skillsets":
     for (const name of Object.keys(manifest.skillsets ?? {})) console.log(name);
     break;
   case "members":
     if (!args[0]) usage();
-    for (const s of managed) if (s.group === args[0]) console.log(s.name);
+    for (const s of skills) if (s.group === args[0]) console.log(s.name);
     break;
   case "bundles":
     for (const [name, b] of Object.entries(manifest.bundles ?? {})) {
-      const names = managed.filter((s) => s.scope === "bundle" && s.group === name).map((s) => s.name);
+      const names = skills.filter((s) => s.scope === "bundle" && s.group === name).map((s) => s.name);
       console.log(`${name}\t${b.description}\t${names.join(",")}`);
     }
     break;

@@ -20,8 +20,7 @@ cat >"$repo/manifests/skills.json" <<'EOF'
   {"name": "demo", "source": "personal", "scope": "global"},
   {"name": "third", "source": "acme/skills", "scope": "global"},
   {"name": "absent", "source": "acme/skills", "scope": "global"},
-  {"name": "bun", "source": "acme/ml", "scope": "bundle", "group": "ml"},
-  {"name": "orca", "source": "external-managed"}]}
+  {"name": "bun", "source": "acme/ml", "scope": "bundle", "group": "ml"}]}
 EOF
 git -C "$repo" init -q
 git -C "$repo" -c user.name=t -c user.email=t@t add -A
@@ -40,7 +39,7 @@ expect() {   # id status
 
 # Skills: third installed with the right source, demo installed but stale,
 # bootstrap-dev-machine identical in its skillset, bundle bun left global,
-# external-managed orca and an extra unknown skill.
+# and an extra unknown skill.
 install_skill() {   # name source-dir [base]
   local base="${3:-$home}"
   mkdir -p "$base/.agents/skills" "$base/.claude/skills"
@@ -53,7 +52,6 @@ install_skill demo "$repo/skills/demo"
 printf 'local edit\n' >>"$home/.agents/skills/demo/SKILL.md"
 install_skill bootstrap-dev-machine "$repo/skills/bootstrap-dev-machine" "$home/skillsets/machine"
 install_skill bun "$tmp_dir/third"
-install_skill orca "$tmp_dir/third"
 install_skill stray "$tmp_dir/third"
 printf '{"version":3,"skills":{"third":{"source":"acme/skills"}}}\n' >"$home/.agents/.skill-lock.json"
 
@@ -83,7 +81,6 @@ expect skill:demo STALE
 expect skill:bootstrap-dev-machine OK
 expect skill:bun STALE
 grep -q '^EXTRA .*stray' "$tmp_dir/out" || fail "stray not reported as EXTRA"
-! grep -q '^EXTRA .*orca' "$tmp_dir/out" || fail "external-managed orca reported as EXTRA"
 run --diff skill:demo | grep -q 'installed/SKILL.md and repo/SKILL.md differ' || fail "skill diff"
 
 # The skillset copy finds the checkout through its relative skills-lock.json source.

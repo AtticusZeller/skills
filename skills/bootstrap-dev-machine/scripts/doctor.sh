@@ -445,7 +445,6 @@ else
   install_hint="bash ${repo}/scripts/install-skills.sh"
   while IFS=$'\t' read -r name src scope group; do
     known[$name]=1
-    [[ "$src" != external-managed ]] || continue
     if [[ "$scope" != global && -n "$(skill_present "${HOME}" "$name")" ]]; then
       report STALE skills "skill:${name}" "${scope} ${group} skill still installed globally; ${install_hint}"
       continue
