@@ -31,6 +31,8 @@ to the issue sections instead of restating them.>
 
 ## Verification
 
+Head: `<sha the commands ran on>`
+
 <For each gate in order — tests, lint and type checks on changed files, smoke or verify-<repo> —
 the exact command and the observed result. Trim long output to the lines that show pass or fail,
 and say what was trimmed.>
@@ -60,4 +62,6 @@ Worktree: `<path from the issue's workspace block>`
 - A gate that was not run is listed as not run, with the reason. Never describe untested code as
   working.
 - Acceptance commands are what the human will run; they are not evidence until the human posts the
-  result.
+  result, naming the head SHA that was accepted.
+- Evidence, review and acceptance belong to the head SHA they name. After a new push, update the
+  `Head:` line only once the gates have rerun on it.

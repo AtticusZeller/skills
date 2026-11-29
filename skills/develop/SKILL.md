@@ -48,6 +48,10 @@ confirmed.
 4. Settle repository facts yourself; ask the human only for what the evidence cannot decide —
    scope, architecture, interfaces, acceptance.
 5. Write or update the issue following `references/issue.md`, and run its readiness checklist.
+   The issue lives in the repository whose code changes. If that repository has issues disabled
+   (common on forks), enable them with `gh repo edit <owner/repo> --enable-issues` first; if that
+   is refused for lack of permission, stop and report. Work that changes several repositories gets
+   one issue in each, and each issue links the others.
 6. Ask the human to confirm. Confirmation is an explicit statement from the human; silence and
    agent confidence are not. If the human confirms in conversation, record it as an issue comment
    quoting them with the date.
@@ -59,10 +63,14 @@ quoting the human.
 
 **Enter** when the issue has a confirmation comment and no open correction.
 
-1. Run `scripts/start-task.sh <issue>` from a checkout of the repository. It creates (or reuses)
-   the branch and worktree from the issue's workspace block — base branch, start commit, branch,
-   worktree path, default `~/worktrees/<repo>/<branch>`, `--dir` for another path — and writes the
-   resolved values back into the issue. Rerunning it is safe. Work only inside that worktree.
+1. Run `scripts/start-task.sh <issue>` from a checkout of the issue's repository (`--repo` when gh
+   cannot tell which one). It takes the base from the remote whose URL matches that repository,
+   creates (or reuses) the branch and worktree from the issue's workspace block — base branch,
+   start commit, branch, worktree path, default `~/worktrees/<repo>/<branch>`, `--dir` for another
+   path — and writes the resolved values back into the issue. Rerunning it is safe. It stops
+   instead of guessing when no remote matches, when the local branch is behind or diverged from
+   `origin`, or when the issue body changed while it ran; resolve the reported state yourself —
+   never reset someone's work to make it pass. Work only inside that worktree.
 2. Implement the issue's `Change` items. After the first push, open a draft pull request whose body
    follows `references/pr.md` and starts with `Closes #<issue>`.
 3. Run the gates in order, and stop at the first failure:
@@ -72,7 +80,8 @@ quoting the human.
       otherwise, and reformatting files you did not write buries the diff;
    3. a smoke run, or the repository's `verify-<repo>` skill when it has one.
 4. Tick an issue `Verification` or `Done` box only after checking that item against the code and
-   its evidence. Paste the commands and the observed output into the pull request.
+   its evidence. Paste the commands and the observed output into the pull request, under the head
+   commit SHA they ran on. Evidence for an older commit does not cover a newer one.
 5. Answer review findings: verify each one yourself before acting, fix the confirmed ones, reply to
    each with the commit or the counter-evidence.
 
@@ -80,15 +89,16 @@ quoting the human.
 
 ### Reviewer
 
-**Enter** when the pull request has evidence for every gate. A separate worker sees the diff
+**Enter** when the pull request has evidence for every gate at its current head commit. A
+separate worker sees the diff
 without the implementer's assumptions and is preferred; the implementer may review its own work
 only after re-reading the issue as the specification.
 
 Follow `references/review.md`: the issue body and its comments are the specification, the pull
 request diff is the subject, and every finding is verified before it is posted.
 
-**Artifact**: a review on the pull request (`gh pr review --comment`) that lists verified findings,
-or states that none were found and what was checked.
+**Artifact**: a review on the pull request (`gh pr review --comment`) that names the head SHA it
+reviewed and lists verified findings, or states that none were found and what was checked.
 
 ### Human
 
@@ -100,23 +110,31 @@ is pending, and when the work is accepted.
   acceptance section — real hardware, credentials, or environments the agent cannot reach.
 - Give the merge instruction.
 
-**Artifact**: the confirmation comment on the issue, the acceptance result on the pull request,
-and the merge.
+**Artifact**: the confirmation comment on the issue, the acceptance result on the pull request
+naming the head SHA that was accepted, and the merge.
 
 ## Picking up from GitHub
 
-Read the issue with comments (`gh issue view <n> --comments`) and its linked pull request
-(`gh pr view <branch> --comments`), then take the first role whose entry condition holds:
+Read the issue and its pull request as JSON. `--comments` alone prints only the comments when the
+output is not a terminal, which drops the specification and the evidence:
+
+```bash
+gh issue view <n> --json title,body,comments
+gh pr view <branch> --json number,body,comments,reviews,headRefOid,isDraft
+```
+
+Evidence, reviews and acceptance each apply to the head SHA they name; compare it with
+`headRefOid`. Then take the first role whose entry condition holds:
 
 | State on GitHub | Next role |
 |---|---|
 | no issue, or no confirmation comment | coordinator |
 | a correction comment awaiting the human | human |
 | confirmed, no pull request | implementer |
-| draft pull request missing gate evidence, or review findings unanswered | implementer |
-| gate evidence complete, no review since the last push | reviewer |
-| review clean, no acceptance result | human |
-| accepted | implementer closes out, human merges |
+| gate evidence missing for the head SHA, or review findings unanswered | implementer |
+| gate evidence for the head SHA, no review of it | reviewer |
+| review of the head SHA clean, no acceptance result for it | human |
+| accepted at the head SHA | implementer closes out, human merges |
 
 ## When the issue turns out to be wrong
 
@@ -130,13 +148,19 @@ audit.
 
 ## Closing out
 
-After acceptance:
+After acceptance at the head SHA:
 
 1. Sync repository documentation only where the `repo-docs` skill allows it: knowledge the code and
    git history cannot reproduce. Discussion, plans and corrections stay on the issue and pull
    request; do not write plan or log files into the repository.
-2. Commit with `git-commit`, push, and update the pull request body with the final evidence.
-3. Mark it ready (`gh pr ready`) and wait for the human's merge instruction.
+2. Commit with `git-commit` and push. If nothing changed, skip to step 4.
+3. A closeout commit that touches only documentation does not reopen the code gates or
+   acceptance. Rerun the checks that apply to the changed documents (the repository's doc checks,
+   link or format checks), paste them under the new head SHA, and have a reviewer look at only
+   that documentation diff (`git diff <accepted-sha>..HEAD`). A closeout commit that touches
+   anything else is not a closeout: return to the gates, review and acceptance for the new head.
+4. Update the pull request body with the final evidence, mark it ready (`gh pr ready`), and wait
+   for the human's merge instruction.
 
 ## Boundaries worth holding
 

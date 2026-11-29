@@ -8,10 +8,14 @@ the implementer's job again before acting on it.
 ## Inputs
 
 ```bash
-gh issue view <issue> --comments   # body and confirmed corrections
-gh pr view <pr> --comments         # summary, evidence, deviations
+gh issue view <issue> --json title,body,comments                  # plan and confirmed corrections
+gh pr view <pr> --json body,comments,reviews,headRefOid,commits   # evidence and earlier reviews
 gh pr diff <pr>
 ```
+
+Request the fields explicitly: with `--comments` and output that is not a terminal, gh prints only
+the comments and drops the issue and pull request bodies. Note `headRefOid`; the review covers that
+commit and no later one.
 
 Read the issue first and form your own expectation of the change before reading the diff. When the
 worktree is available, read changed files in full there; a diff hides the surrounding code that
@@ -27,8 +31,9 @@ decides whether a change is correct.
    concurrency, resource cleanup, behaviour on rerun.
 4. **Ownership.** The change lands in the module the issue named, and the class of error is stopped
    at the layer the issue chose (structure, types, lint, test) rather than only at the symptom.
-5. **Evidence.** The pasted output matches the commands, the gates ran in order on the changed
-   files, and claims are no stronger than the evidence — tests against fakes prove wiring only.
+5. **Evidence.** The pasted output matches the commands, names the head SHA under review, the gates
+   ran in order on the changed files, and claims are no stronger than the evidence — tests against
+   fakes prove wiring only.
 6. **The issue itself.** If the diff is faithful but the plan is wrong, that is a finding for the
    issue, not the code: comment on the issue with the evidence.
 
@@ -49,15 +54,17 @@ gh pr review <pr> --comment --body-file <file>
 ```
 
 Use `--comment`, not `--approve`: approval is the human's call, and GitHub refuses approval from
-the pull request's author account. For each finding give:
+the pull request's author account. Start the review with the head SHA you reviewed. For each
+finding give:
 
 - `path:line`;
 - severity: `blocking` (wrong result, broken contract, missing `Done`) or `minor`;
 - the failure scenario: input or state → wrong result;
 - the evidence you used to verify it.
 
-A clean review says so and lists what was checked, so the next role knows review happened since
-the last push.
+A clean review says so and lists what was checked, so the next role knows which commit was
+reviewed. A later push needs a new review; for a documentation-only closeout commit, review only
+`git diff <accepted-sha>..HEAD` (see `SKILL.md`, Closing out).
 
 ## The implementer's reply
 
