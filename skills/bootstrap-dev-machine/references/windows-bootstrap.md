@@ -9,7 +9,7 @@ powershell -ExecutionPolicy Bypass -File scripts\bootstrap-dev-machine.ps1
 
 ## Inputs
 
-- `PROXY_URL` (default `http://127.0.0.1:7890`), `BOOTSTRAP_PYTHON_VERSION` (default `3.12`), `BOOTSTRAP_NODE_VERSION` (default `24`), `PERSONAL_SKILLS_DIR` (default `~/skills`).
+- `PROXY_URL` (default `http://127.0.0.1:7890`), `BOOTSTRAP_PYTHON_VERSION` (default `3.12`), `BOOTSTRAP_NODE_VERSION` (default `24`), `PERSONAL_SKILLS_DIR` (default `~/dev/skills`).
 - `-NoProxy`, `-SkipPackages` (Scoop), `-SkipApps` (winget), `-SkipSkills`, `-SkipContext7`.
 - `assets/winget-apps.txt` lists the GUI applications to install. Edit the list rather than the script.
 

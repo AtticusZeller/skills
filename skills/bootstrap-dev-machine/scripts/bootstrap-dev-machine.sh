@@ -46,7 +46,7 @@ Environment:
   BOOTSTRAP_NODE_VERSION    nvm-managed Node major version (default: 24)
   BOOTSTRAP_NVM_VERSION     nvm installer tag (default: v0.40.5)
   BOOTSTRAP_MINIFORGE_VERSION  Miniforge release tag (default: 26.3.2-3)
-  PERSONAL_SKILLS_DIR    Skills repository checkout (default: $HOME/skills)
+  PERSONAL_SKILLS_DIR    Skills repository checkout (default: $HOME/dev/skills)
 EOF
 }
 
@@ -475,7 +475,7 @@ install_agent_skills() {
   if [[ -d "${source_repo}/.git" && -x "${source_repo}/scripts/install-skills.sh" ]]; then
     repo_dir="${source_repo}"
   else
-    repo_dir="${PERSONAL_SKILLS_DIR:-${HOME}/skills}"
+    repo_dir="${PERSONAL_SKILLS_DIR:-${HOME}/dev/skills}"
     if [[ ! -d "${repo_dir}/.git" ]]; then
       if [[ -e "${repo_dir}" ]]; then
         warn "Cannot clone personal skills over existing path: ${repo_dir}"

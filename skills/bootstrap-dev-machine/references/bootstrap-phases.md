@@ -19,7 +19,7 @@ The defaults match the DSW/container baseline:
 - Node: `BOOTSTRAP_NODE_VERSION=24`
 - nvm installer: `BOOTSTRAP_NVM_VERSION=v0.40.5`
 - Conda/Mamba distribution: Miniforge `BOOTSTRAP_MINIFORGE_VERSION=26.3.2-3` at `$HOME/miniforge3`
-- Personal skills checkout: `PERSONAL_SKILLS_DIR=$HOME/skills`
+- Personal skills checkout: `PERSONAL_SKILLS_DIR=$HOME/dev/skills`
 
 Use `--no-proxy` only when the host has direct network access. Use `--skip-packages`, `--skip-conda`, `--skip-skills`, or `--skip-context7` when those layers are managed externally. Use `--skip-ghostty` on headless hosts or when the terminal is managed externally. On Alibaba Cloud DSW, add `--enable-dsw-persistent-prompt` to back up and append the OSS persistence convention to `~/.codex/AGENTS.md` exactly once.
 

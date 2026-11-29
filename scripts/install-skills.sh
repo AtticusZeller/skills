@@ -35,7 +35,7 @@ done
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest_cli=(node "$repo_root/scripts/skills-manifest.mjs")
 skillsets_dir="${SKILLSETS_DIR:-$HOME/skillsets}"
-agent_args=(-a codex -a claude-code -a pi)
+agent_args=(-a codex -a claude-code -a pi -a antigravity)
 
 run_cmd() {
   if [[ "$dry_run" == true ]]; then
