@@ -70,9 +70,12 @@ $tmp_dir/proj|skills add AtticusZeller/skills --full-depth --skill b2 -a codex -
 EOF
 diff -u "$expected" "$NPX_LOG" || fail "install-bundle.sh commands"
 
-(cd "$tmp_dir/proj" && bash "$repo_root/scripts/install-bundle.sh" --dry-run ml) | grep -qF "(cd $tmp_dir/proj && npx skills add acme/ml" ||
+# Capture first: with pipefail, grep -q quitting early would fail the writer with SIGPIPE.
+out="$(cd "$tmp_dir/proj" && bash "$repo_root/scripts/install-bundle.sh" --dry-run ml)"
+grep -qF "(cd $tmp_dir/proj && npx skills add acme/ml" <<<"$out" ||
   fail "bundle should default to the current directory"
-bash "$repo_root/scripts/install-bundle.sh" --list | grep -q '^ml  *b1 ' || fail "bundle list"
+out="$(bash "$repo_root/scripts/install-bundle.sh" --list)"
+grep -q '^ml  *b1 ' <<<"$out" || fail "bundle list"
 if bash "$repo_root/scripts/install-bundle.sh" nope 2>/dev/null; then fail "unknown bundle accepted"; fi
 
 : >"$NPX_LOG"
