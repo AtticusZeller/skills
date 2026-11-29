@@ -48,7 +48,8 @@ Every judgment in a spec or experiment record that is not a direct measurement c
    bash <this-skill>/scripts/check-docs.sh docs
    ```
 
-The checker, the allowlist format, and pre-commit or CI wiring are in
+The checker's scan and index (`--staged`) modes, the allowlist format, and pre-commit or CI wiring
+are in
 [references/check-docs.md](references/check-docs.md).
 
 Write human-facing docs in the language the user reads; keep identifiers, paths, and established

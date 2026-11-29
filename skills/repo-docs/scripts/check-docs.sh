@@ -5,10 +5,18 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: check-docs.sh [--allowlist FILE] [DOCS_DIR]
+       check-docs.sh --staged [DOCS_DIR]
 
 Checks every file under DOCS_DIR (default: docs) against the glob patterns in
-the allowlist (default: DOCS_DIR/.docs-allowlist). Inside a git work tree only
-files git would track are checked (tracked, or untracked and not ignored).
+the allowlist (default: DOCS_DIR/.docs-allowlist).
+
+Default (scan) mode reads the working tree. Inside a git work tree it checks
+files git would track (tracked, or untracked and not ignored); outside git it
+checks every file. --allowlist reads an allowlist from elsewhere, which audits
+a repository without writing to it.
+
+--staged (index mode, for pre-commit hooks) reads both the file list and the
+allowlist from the git index, so it checks exactly the snapshot being committed.
 
 Allowlist format: one pattern per line, relative to DOCS_DIR, optionally
 followed by "# description". Lines starting with "#" are comments.
@@ -23,6 +31,13 @@ EOF
 die() {
   printf 'check-docs: %s\n' "$1" >&2
   exit 2
+}
+
+trim() {
+  local s=$1
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
 }
 
 glob_to_ere() {
@@ -54,12 +69,17 @@ glob_to_ere() {
 
 docs_dir=''
 allowlist=''
+staged=false
 while (($#)); do
   case $1 in
     --allowlist)
       (($# >= 2)) || die '--allowlist needs a file'
       allowlist=$2
       shift 2
+      ;;
+    --staged)
+      staged=true
+      shift
       ;;
     -h | --help)
       usage
@@ -75,45 +95,66 @@ while (($#)); do
 done
 docs_dir=${docs_dir:-docs}
 docs_dir=${docs_dir%/}
-allowlist=${allowlist:-$docs_dir/.docs-allowlist}
 
 [[ -d $docs_dir ]] || die "docs directory not found: $docs_dir"
-[[ -f $allowlist ]] || die "allowlist not found: $allowlist
-Create it with one glob per line, relative to $docs_dir, for example:
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT
+allowlist_text="$tmp_dir/allowlist"
+file_list="$tmp_dir/files"
+
+missing_allowlist_hint="Create it with one glob per line, relative to $docs_dir, for example:
   *-spec.md          # method spec
   experiments.md     # experiment records
 See the repo-docs skill, references/check-docs.md."
+
+if [[ $staged == true ]]; then
+  [[ -z $allowlist ]] || die '--staged reads the allowlist from the index; do not combine it with --allowlist'
+  git -C "$docs_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+    die "--staged needs a git work tree: $docs_dir"
+  prefix="$(git -C "$docs_dir" rev-parse --show-prefix)" || die "cannot resolve $docs_dir in the repository"
+  git -C "$docs_dir" ls-files -z --cached -- . >"$file_list" ||
+    die "cannot list staged files under $docs_dir"
+  allowlist=":${prefix}.docs-allowlist"
+  git -C "$docs_dir" cat-file -e "$allowlist" 2>/dev/null || die "allowlist not staged: ${prefix}.docs-allowlist
+Stage it with git add. $missing_allowlist_hint"
+  git -C "$docs_dir" cat-file blob "$allowlist" >"$allowlist_text" ||
+    die "cannot read staged allowlist ${prefix}.docs-allowlist"
+else
+  allowlist=${allowlist:-$docs_dir/.docs-allowlist}
+  [[ -f $allowlist ]] || die "allowlist not found: $allowlist
+$missing_allowlist_hint"
+  cp "$allowlist" "$allowlist_text"
+  if git -C "$docs_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$docs_dir" ls-files -z --cached --others --exclude-standard -- . >"$file_list" ||
+      die "cannot list files under $docs_dir with git"
+  else
+    (cd "$docs_dir" && find . \( -type f -o -type l \) -print0) >"$file_list" ||
+      die "cannot list files under $docs_dir"
+  fi
+fi
 
 patterns=()
 regexes=()
 descriptions=()
 while IFS= read -r line || [[ -n $line ]]; do
-  line="${line#"${line%%[![:space:]]*}"}"
+  line="$(trim "$line")"
   [[ -z $line || $line == '#'* ]] && continue
-  pattern=${line%%[[:space:]]*}
+  pattern="$(trim "${line%%#*}")"
   description=''
-  if [[ $line == *'#'* ]]; then
-    description=${line#*#}
-    description="${description#"${description%%[![:space:]]*}"}"
-  fi
+  [[ $line == *'#'* ]] && description="$(trim "${line#*#}")"
   patterns+=("$pattern")
   regexes+=("$(glob_to_ere "$pattern")")
   descriptions+=("$description")
-done <"$allowlist"
-
-list_files() {
-  if git -C "$docs_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git -C "$docs_dir" ls-files -z --cached --others --exclude-standard -- .
-  else
-    (cd "$docs_dir" && find . \( -type f -o -type l \) -print0) |
-      while IFS= read -r -d '' path; do printf '%s\0' "${path#./}"; done
-  fi
-}
+done <"$allowlist_text"
 
 checked=0
 violations=()
 while IFS= read -r -d '' rel; do
-  [[ -e $docs_dir/$rel || -L $docs_dir/$rel ]] || continue
+  rel=${rel#./}
+  if [[ $staged != true ]]; then
+    [[ -e $docs_dir/$rel || -L $docs_dir/$rel ]] || continue
+  fi
   [[ $rel == .docs-allowlist ]] && continue
   checked=$((checked + 1))
   allowed=false
@@ -124,7 +165,7 @@ while IFS= read -r -d '' rel; do
     fi
   done
   [[ $allowed == true ]] || violations+=("$docs_dir/$rel")
-done < <(list_files)
+done <"$file_list"
 
 if ((${#violations[@]} == 0)); then
   printf 'check-docs: %d file(s) under %s/ match %s\n' "$checked" "$docs_dir" "$allowlist"
@@ -133,7 +174,7 @@ fi
 
 {
   printf 'check-docs: %d file(s) under %s/ are not in %s:\n' "${#violations[@]}" "$docs_dir" "$allowlist"
-  printf '%s\n' "${violations[@]}" | LC_ALL=C sort | sed 's/^/  /'
+  printf '%s\n' "${violations[@]}" | LC_ALL=C sort -u | sed 's/^/  /'
   printf '\nAllowed file types (patterns relative to %s/):\n' "$docs_dir"
   if ((${#patterns[@]} == 0)); then
     printf '  (none: the allowlist has no patterns)\n'

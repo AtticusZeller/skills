@@ -88,4 +88,69 @@ run_check "$tmp_dir/missing-docs"
 expect_status 2 'missing docs directory is a setup error'
 expect_err 'docs directory not found' 'missing docs directory message'
 
-printf '[PASS] check-docs pass, violations, allowlist format, git ignores and setup errors\n'
+spaced="$tmp_dir/spaced"
+mkdir -p "$spaced/docs"
+touch "$spaced/docs/Method A-spec.md" "$spaced/docs/experiments.md"
+printf '  Method A-spec.md   # method spec\nexperiments.md# records\n' >"$tmp_dir/spaced-allowlist"
+run_check --allowlist "$tmp_dir/spaced-allowlist" "$spaced/docs"
+expect_status 0 'patterns keep inner spaces and split on #'
+touch "$spaced/docs/other.md"
+run_check --allowlist "$tmp_dir/spaced-allowlist" "$spaced/docs"
+expect_status 1 'spaced allowlist still rejects other files'
+expect_err '  Method A-spec.md' 'spaced pattern printed whole'
+expect_err 'records' 'description after # without a space'
+
+idx="$tmp_dir/index"
+mkdir -p "$idx/docs/m"
+git -C "$idx" -c init.defaultBranch=main init -q
+printf '%s\n' '*/*-spec.md # method spec' >"$idx/docs/.docs-allowlist"
+touch "$idx/docs/m/a-spec.md" "$idx/docs/foo.md"
+git -C "$idx" add docs
+cd "$idx"
+
+run_check --staged
+expect_status 1 'staged mode rejects a staged violation'
+expect_err 'docs/foo.md' 'staged violation listed'
+expect_err ':docs/.docs-allowlist' 'staged mode names the index allowlist'
+
+mv docs/foo.md "$tmp_dir/foo.md"
+run_check --staged
+expect_status 1 'staged violation removed from the working tree still fails'
+run_check
+expect_status 0 'scan mode reads the working tree'
+mv "$tmp_dir/foo.md" docs/foo.md
+
+printf '%s\n' 'foo.md' >>docs/.docs-allowlist
+run_check
+expect_status 0 'scan mode uses the working-tree allowlist'
+run_check --staged
+expect_status 1 'staged mode ignores an unstaged allowlist edit'
+
+git rm -q --cached docs/foo.md
+git checkout -q -- docs/.docs-allowlist
+run_check --staged
+expect_status 0 'staged mode ignores untracked working-tree files'
+[[ $out == *'1 file(s)'* ]] || fail 'staged mode counts only staged files'
+
+printf 'not an index' >"$tmp_dir/bad-index"
+GIT_INDEX_FILE="$tmp_dir/bad-index" run_check --staged
+expect_status 2 'staged enumeration failure is a setup error'
+expect_err 'cannot list staged files' 'staged enumeration failure message'
+GIT_INDEX_FILE="$tmp_dir/bad-index" run_check
+expect_status 2 'scan enumeration failure is a setup error'
+expect_err 'cannot list files' 'scan enumeration failure message'
+
+git rm -q --cached docs/.docs-allowlist
+run_check --staged
+expect_status 2 'unstaged allowlist is a setup error'
+expect_err 'allowlist not staged' 'unstaged allowlist message'
+
+run_check --staged --allowlist "$tmp_dir/external-allowlist"
+expect_status 2 'staged mode rejects --allowlist'
+cd - >/dev/null
+
+run_check --staged "$plain/docs"
+expect_status 2 'staged mode outside git is a setup error'
+expect_err 'needs a git work tree' 'staged outside git message'
+
+printf '[PASS] check-docs scan and staged modes, allowlist parsing, git ignores and setup errors\n'
