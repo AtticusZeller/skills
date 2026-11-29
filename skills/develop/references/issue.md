@@ -31,11 +31,16 @@ behaviour, and the root cause with its evidence.>
 - <A contract that must be preserved, an environment split, a capability explicitly out of scope —
   each with the evidence that established it.>
 
+## What prevents this class of mistake
+
+| Mistake class | Evidence | Stopped at | Why a stronger layer cannot |
+|---|---|---|---|
+| <one recurring or plausible mistake> | <commit, revert, issue, review finding, or reproduction> | <L1–L5 and the mechanism> | <for L2–L5: what rules out each stronger layer; "—" for L1> |
+
 ## Approach and evidence
 
-<The options considered, the evidence for the choice, which module owns the change, and which
-layer (structure, types, lint, test) stops this class of error from returning. The provenance of
-anything ported from elsewhere.>
+<The options considered, the evidence for the choice, which module owns the change, and the
+provenance of anything ported from elsewhere.>
 
 ## Open questions
 
@@ -49,8 +54,8 @@ anything ported from elsewhere.>
 
 **Verification**
 
-1. [ ] <a check the implementer can actually run>
-2. [ ] <human> <a check only the human can run: the command and the pass criterion>
+1. [ ] <a check the implementer can actually run> (L2)
+2. [ ] <a check only the human can run: the command and the pass criterion> (L5)
 
 **Done**
 
@@ -70,6 +75,40 @@ Several tasks are several `## Task:` sections. `Task = Change + Observable Evide
 or "tests pass" are circular and cannot serve as `Done`; name the thing you would look at to
 believe it.
 
+Headings may be translated with the rest of the issue; in a Chinese issue the prevention section
+is `## 这类错误由什么来防止`.
+
+## Layers
+
+Every row of the prevention table and every `Verification` item names one layer. L1 is the
+highest and strongest layer, L5 the weakest; the stronger the layer, the less anyone has to
+remember.
+
+| Layer | Stops a mistake by | Typical evidence |
+|---|---|---|
+| L1 architecture | making it impossible: the code path does not exist, one owner holds the data, the interface cannot express the wrong call | the structure itself; a dependency contract that encodes it |
+| L2 types, lint, tests | a check that fails before merge: type checker, linter or banned-API rule, import contract, unit or integration test | the failing check on a reintroduced mistake, then passing |
+| L3 runtime | running the system: smoke run, `verify-<repo>` skill, startup validation, assertion in the running process | the run's output and pass criterion |
+| L4 rules, docs | a written rule an agent or person must follow | the rule's text and where it lives |
+| L5 human | a person judging or observing what no tool reaches: real hardware, credentials, taste | the human's posted result |
+
+## What prevents this class of mistake
+
+This section is the output of the coordinator's architecture check, and the issue is not ready
+while it is missing or empty.
+
+- List the mistake classes this change is about: for a bug, the class the bug belongs to; for a
+  feature, the ways it is most likely to break. Prefer classes that already happened — find them
+  in git history, reverts, earlier issues and review findings — and cite them. A plausible class
+  without history needs a reproduction or a concrete failure scenario instead.
+- For each class, try the layers from L1 down and stop at the first one that works. The `Why a
+  stronger layer cannot` column records what ruled out each stronger layer; "too much work" is a
+  reason the human has to accept, not one to assume.
+- Use L4 only for judgment calls that nothing can check. A rule written where a check could exist
+  is a check not yet built.
+- Each row is implemented by a `Change` item and proven by a `Verification` item tagged with the
+  same layer.
+
 The workspace block is read and written by `scripts/start-task.sh`. Fill `base`, and `branch` when
 the name matters; leave `start` empty to branch from the current base, or pin a commit when the
 task must start from a known state. The script fills the rest after it creates the worktree, and
@@ -78,9 +117,19 @@ as shown; the heading above them may be in any language.
 
 ## A worked task
 
-From a serving integration, showing the level of detail that survives review:
+From a serving integration, showing the level of detail that survives review. The prevention table
+comes first; each row reappears as a `Change` item and a `Verification` item with the same layer:
 
 ```markdown
+## 这类错误由什么来防止
+
+| 错误类别 | 证据 | 由哪一层拦住 | 为什么更高的层做不到 |
+|---|---|---|---|
+| 服务路径沿用训练期的缓存 transform | 复现：未预先缓存的 prompt 在 transform 阶段抛 `FileNotFoundError`，episode 中途中断 | L1：serving 数据配置由派生得到，链中没有 `LoadCachedTextEmbedding`，服务路径不再查缓存 | — |
+| 带 dropout 噪声的编码被记忆化并一直复用 | 复现：构造后不调 `eval()`，同一 prompt 两次编码结果不同 | L2：测试断言构建返回时模型处于 eval 模式 | L1：训练需要 dropout，`encode_prompt` 又在模型自己的 `eval()` 之外调用，结构上排除不了 train 模式 |
+| 每次 chunk 推理都重跑文本编码 | 复现：直接传 `prompt` 时每个 chunk 调用一次 T5 | L2：测试统计 `encode_prompt` 的调用次数 | L1：policy 必须接受任意 prompt；类型表达不了"同一输入只算一次" |
+| 真机上换 prompt 时控制中断 | 机体侧在 episode 中实时传入 prompt | L5：人在真机上验收 | L3：agent 接触不到真机，假 model 测不出时序 |
+
 ## Task: 服务端接受任意 prompt 而不依赖预计算缓存
 
 训练配置是 `load_text_encoder: false` + `use_text_embed_cache: true`，靠预计算脚本编码数据集里的
@@ -99,8 +148,9 @@ task；而服务时 prompt 由机体侧实时传入，`LoadCachedTextEmbedding` 
 
 **Verification**
 
-1. [ ] 用假 model 走完整构建路径，在项目环境运行
-2. [ ] <human> 真机上连续发送两个不同 prompt，控制不中断
+1. [ ] 打印派生后的 serving 数据配置，链中没有 `LoadCachedTextEmbedding`（L1）
+2. [ ] 用假 model 走完整构建路径，在项目环境运行：未缓存的 prompt 不抛错，eval 模式和调用次数的断言通过（L2）
+3. [ ] 真机上连续发送两个不同 prompt，控制不中断（L5）
 
 **Done**
 
@@ -129,11 +179,17 @@ was missed:
 - **`Done` restates `Change`.** If the acceptance condition is the change tense-shifted, nothing has
   been specified — ask what observation would distinguish a correct implementation from a plausible
   broken one.
-- **Verification the implementer cannot run.** Fine to include, but mark it `<human>` with the
-  command and pass criterion rather than leaving it as an untested claim.
-- **No owner for the change.** If `Approach and evidence` does not say which module is responsible
-  and which layer will stop the error from coming back, the fix is likely to land wherever the
-  symptom showed up.
+- **The prevention section is missing or empty.** The issue is not ready. Every row needs evidence,
+  a layer with its mechanism, and — below L1 — the reason each stronger layer cannot work. A row at
+  L4 needs to say why no check can decide it.
+- **A row without a matching check.** Every prevention row has a `Change` item that builds the
+  mechanism and a `Verification` item tagged with the same layer. A row whose only verification
+  sits at a weaker layer than the row names has not been designed yet.
+- **An untagged `Verification` item.** Each item ends with its layer, `(L1)` to `(L5)`. An item
+  the implementer cannot run is `(L5)` and gives the command and the pass criterion rather than
+  leaving an untested claim.
+- **No owner for the change.** If `Approach and evidence` does not say which module is responsible,
+  the fix is likely to land wherever the symptom showed up.
 
 Prefer resolving these by reading the code. Ask the human only for what the repository cannot
 answer.

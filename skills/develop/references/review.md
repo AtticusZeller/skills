@@ -24,13 +24,17 @@ decides whether a change is correct.
 ## What to check
 
 1. **Coverage.** Every `Change` item has code in the diff, and every `Done` item has evidence in
-   the pull request or a `<human>` acceptance step.
+   the pull request or an `(L5)` acceptance step.
 2. **Scope.** Every hunk traces to an item or a confirmed correction. Unrelated edits, reformatting
    and speculative features are findings.
 3. **Correctness.** Look for inputs or states that produce a wrong result: edge cases, error paths,
    concurrency, resource cleanup, behaviour on rerun.
-4. **Ownership.** The change lands in the module the issue named, and the class of error is stopped
-   at the layer the issue chose (structure, types, lint, test) rather than only at the symptom.
+4. **Ownership and layer.** The change lands in the module the issue named. Each `Done` item's
+   evidence comes from the layer the issue named for it, in the prevention table and the
+   `Verification` tag. For example, a class the issue stops at L2 needs a check that fails when
+   the mistake is reintroduced; a passing smoke run (L3) or a new rule in the docs (L4) does not
+   cover it. Evidence from a weaker layer than the issue named is a finding, and so is a mechanism
+   built at a weaker layer than the row says.
 5. **Evidence.** The pasted output matches the commands, names the head SHA under review, the gates
    ran in order on the changed files, and claims are no stronger than the evidence — tests against
    fakes prove wiring only.

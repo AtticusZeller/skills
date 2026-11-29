@@ -41,10 +41,18 @@ confirmed.
 1. Restate the goal in one or two sentences and check it with the human.
 2. Read the code. Use `/how` for how something works and `/why` for why it is that way; read the
    source yourself for anything the plan will turn on.
-3. Check the architecture before choosing a fix: which module owns this responsibility, and can
-   this class of error be stopped by structure first, then types, then lint, then a test — with a
-   written rule only as the last resort. A bug fix starts from a reproduction and a root cause with
-   evidence, not from the symptom.
+3. Check the architecture before choosing a fix. A bug fix starts from a reproduction and a root
+   cause with evidence, not from the symptom. Decide which module owns the responsibility, then
+   write the issue's prevention section (`references/issue.md`, What prevents this class of
+   mistake):
+   - Name the mistake classes, with evidence from history, reverts, earlier issues, review
+     findings or a reproduction.
+   - For each class, try the layers from strongest to weakest and stop at the first that works:
+     L1 architecture, L2 types, lint and tests, L3 runtime, L4 rules and docs, L5 human.
+   - Record why each stronger layer cannot do it.
+   - Use L4 only for judgment calls nothing can check.
+
+   The issue is not ready while this section is missing or empty.
 4. Settle repository facts yourself; ask the human only for what the evidence cannot decide —
    scope, architecture, interfaces, acceptance.
 5. Write or update the issue following `references/issue.md`, and run its readiness checklist.

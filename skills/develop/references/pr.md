@@ -69,7 +69,8 @@ accepted code SHA is the final head.
 ## Rules
 
 - The first line is `Closes #<issue>` so the merge closes the issue.
-- Every `Verification` item in the issue maps to a command here or to an `Acceptance` step.
+- Every `Verification` item in the issue maps to a command here or to an `Acceptance` step, labelled
+  with the item's layer tag (`L1`–`L5`) so the reviewer can check it came from that layer.
 - A gate that was not run is listed as not run, with the reason. Never describe untested code as
   working.
 - Acceptance commands are what the human will run; they are not evidence until the human posts the
