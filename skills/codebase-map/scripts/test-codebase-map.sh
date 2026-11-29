@@ -45,6 +45,12 @@ root="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" branch topic
 echo 'mode = "new"' >"$repo/src/pkg/dispatch.py"
 echo 'all:' >"$repo/Makefile"
+printf 'version.txt export-subst\nignored.txt export-ignore\n' >"$repo/.gitattributes"
+echo "\$Format:%H\$" >"$repo/version.txt"
+echo 'kept' >"$repo/ignored.txt"
+printf '#!/bin/sh\n' >"$repo/run.sh"
+chmod +x "$repo/run.sh"
+ln -s src/pkg/dispatch.py "$repo/link.py"
 commit second
 git -C "$repo" remote add origin git@github.com:someone/demo-repo.git
 sha="$(git -C "$repo" rev-parse HEAD)"
@@ -57,6 +63,13 @@ lines "$map" target --repo "$repo" --out-dir "$maps"
 [[ "${out[2]}" == "> Snapshot: \`demo-repo\` ref \`main\`, commit \`$sha\` ("*")."*"Uncommitted changes in 1 tracked file(s)"* ]] ||
   fail "unexpected snapshot: ${out[2]}"
 [[ "$(cat "${out[1]}src/pkg/dispatch.py")" == 'mode = "new"' ]] || fail "export read the dirty working tree"
+# the export holds the commit's blobs: no export-subst expansion, no export-ignore omission
+src="${out[1]}"
+[[ "$(cat "${src}version.txt")" == "$(git -C "$repo" show HEAD:version.txt)" ]] ||
+  fail "export-subst was applied: $(cat "${src}version.txt")"
+[[ "$(cat "${src}ignored.txt" 2>/dev/null)" == 'kept' ]] || fail "export-ignore dropped ignored.txt"
+[[ -x "${src}run.sh" ]] || fail "executable bit lost"
+[[ -L "${src}link.py" && "$(readlink "${src}link.py")" == src/pkg/dispatch.py ]] || fail "symlink not kept"
 git -C "$repo" checkout -q -- src/pkg/dispatch.py
 snapshot="$("$map" target --repo "$repo" --out-dir "$maps" | sed -n 3p)"
 [[ "$snapshot" != *Uncommitted* ]] || fail "clean tree reported as dirty"
@@ -71,6 +84,17 @@ lines "$map" target --repo "$repo" --rev v1 --out-dir "$maps"
 [[ "${#out[@]}" == 3 ]] || fail "annotated tag produced ${#out[@]} lines: ${out[*]}"
 [[ "${out[2]}" == *"ref \`v1\`, commit \`$root\`"* ]] || fail "tag not peeled: ${out[2]}"
 expect_fail 'rev-parse' "$map" target --repo "$repo" --rev no-such-ref --out-dir "$maps"
+
+# --out-dir inside the repository: exit 2 before creating anything
+for inside in "$repo/maps" "$repo/src/../maps" "$repo"; do
+  rc=0
+  "$map" target --repo "$repo" --out-dir "$inside" >"$tmp/out" 2>"$tmp/err" || rc=$?
+  [[ "$rc" == 2 ]] || fail "--out-dir $inside returned $rc"
+  grep -q 'is inside the repository' "$tmp/err" || fail "unexpected error: $(cat "$tmp/err")"
+  [[ ! -e "$repo/maps" ]] || fail "--out-dir $inside created $repo/maps"
+  [[ -z "$(git -C "$repo" status --porcelain --untracked-files=all)" ]] ||
+    fail "--out-dir $inside changed the repository: $(git -C "$repo" status --porcelain)"
+done
 
 doc="$maps/demo-repo-${sha:0:12}.md"
 space=" "

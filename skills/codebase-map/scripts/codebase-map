@@ -4,7 +4,7 @@
 # ///
 """Pin, export, and check a temporary codebase map of a git repository.
 
-``target`` resolves a revision to its commit, exports that commit's tracked files to a
+``target`` resolves a revision to its commit, writes that commit's blobs byte for byte to a
 source directory under the map directory, and prints the map file, the source directory, and the
 snapshot line the map must carry. ``check`` verifies a written map: it must live outside the
 repository, its snapshot line must name the checked commit, and its file-tree entries and backtick
@@ -15,6 +15,7 @@ describe. ``check`` can also write the map's mermaid blocks to a JSON array for 
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -58,22 +59,61 @@ def repo_name(repo: Path) -> str:
     return result.stdout.strip().rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
 
 
+def write_blobs(repo: Path, sha: str, root: Path) -> None:
+    """Write every blob of the commit's tree under ``root`` byte for byte, without attributes or filters."""
+    listing = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "-z", "--full-tree", sha], check=True, capture_output=True
+    ).stdout
+    entries = []
+    for record in filter(None, listing.split(b"\0")):
+        meta, raw_path = record.split(b"\t", 1)
+        mode, kind, oid = meta.split(b" ")
+        path = root / os.fsdecode(raw_path)
+        if kind == b"commit":
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            entries.append((mode, oid, path))
+
+    batch = subprocess.Popen(["git", "-C", str(repo), "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    for mode, oid, path in entries:
+        batch.stdin.write(oid + b"\n")
+        batch.stdin.flush()
+        size = int(batch.stdout.readline().split()[2])
+        content = batch.stdout.read(size)
+        batch.stdout.read(1)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if mode == b"120000":
+            os.symlink(content, path)
+        else:
+            path.write_bytes(content)
+            if mode == b"100755":
+                path.chmod(0o755)
+    batch.stdin.close()
+    if batch.wait() != 0:
+        raise subprocess.CalledProcessError(batch.returncode, "git cat-file --batch")
+
+
 def export_commit(repo: Path, sha: str, destination: Path) -> None:
-    """Extract the commit's tracked files into ``destination`` unless an export already exists."""
+    """Write the commit's blobs into ``destination`` unless an export already exists."""
     if destination.is_dir():
         return
     staging = Path(tempfile.mkdtemp(prefix=destination.name + ".", dir=destination.parent))
-    archive = subprocess.Popen(["git", "-C", str(repo), "archive", "--format=tar", sha], stdout=subprocess.PIPE)
-    extract = subprocess.run(["tar", "-x", "-C", str(staging)], stdin=archive.stdout)
-    archive.stdout.close()
-    if archive.wait() != 0 or extract.returncode != 0:
+    try:
+        write_blobs(repo, sha, staging)
+    except (OSError, ValueError, IndexError, subprocess.CalledProcessError) as error:
         shutil.rmtree(staging, ignore_errors=True)
-        sys.exit(f"error: could not export {sha} to {destination}")
+        sys.exit(f"error: could not export {sha} to {destination}: {error}")
     staging.rename(destination)
 
 
 def target(args: argparse.Namespace) -> None:
     repo = args.repo
+    toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    out_dir = args.out_dir.resolve()
+    if out_dir.is_relative_to(toplevel):
+        print(f"error: --out-dir {out_dir} is inside the repository {toplevel}", file=sys.stderr)
+        sys.exit(2)
+    args.out_dir = out_dir
     sha = resolve_commit(repo, args.rev)
     head = resolve_commit(repo, "HEAD")
     if args.rev == "HEAD":

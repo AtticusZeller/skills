@@ -31,9 +31,11 @@ Run from the repository; `<skill-dir>` is the directory that holds this file. Th
 <skill-dir>/scripts/codebase-map target --repo . [--rev <ref>]
 ```
 
-It resolves the revision to its commit and exports that commit's tracked files with `git archive`. It
-prints three lines: the map file, the exported source directory, and the snapshot line. Write the map to
-the map file and put the snapshot line directly under the title, unchanged. The script needs only `uv`.
+It resolves the revision to its commit and writes that commit's blobs byte for byte to a source
+directory, with no export or checkout attributes applied. It refuses an `--out-dir` inside the
+repository (exit 2). It prints three lines: the map file, the exported source directory, and the
+snapshot line. Write the map to the map file and put the snapshot line directly under the title,
+unchanged. The script needs only `uv`.
 
 Read code only from the exported source directory, never from the working tree: the checkout may be on
 another branch or carry uncommitted changes, and the map must describe the commit its snapshot line
