@@ -14,4 +14,3 @@
 ## Remote Machines (SSH)
 
 - Use the `remote-machines` skill for any SSH or remote-machine task. Its registry `~/.config/remote-machines/machines/<alias>.yaml` holds each machine's static facts and rules; read it before connecting.
-- Name `~/.ssh/config` hosts `<org>-<role>-<id>` (e.g. `acme-train-01`, `lab-4090`, `me-vps`) and group them by org with a comment saying how each group is reachable.

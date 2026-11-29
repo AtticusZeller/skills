@@ -121,14 +121,15 @@ Install the remote machines skill globally:
 npx skills add AtticusZeller/skills --skill remote-machines -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill treats every SSH host as an object. Static facts (role, hardware, tools, repos, envs,
+This skill treats every SSH host as an object. Static facts (hardware, tools, repos, envs,
 directories, sharing rules, risk level) live in a private local registry
-`~/.config/remote-machines/machines/<alias>.yaml`, which is never part of this repository; live
-state comes from a read-only `probe`. `rx` runs a command with the registered workdir and envs,
-`rjob` runs tmux (or nohup) background jobs tagged with an owner, and `rgit` ships local commits
-to your own work copy on a shared server without pushing to GitHub first. `bootstrap` drafts the
-registry from `~/.ssh/config` plus one read-only probe per host. Scripts need only `uv` locally;
-`scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
+`~/.config/remote-machines/machines/<alias>.yaml`, which is never part of this repository. A single
+local CLI (`scripts/remote`) handles all operations over SSH using only `uv`: `probe` collects live
+state read-only, `run` executes foreground commands with the registered workdir and envs, `job`
+manages owner-tagged tmux background jobs, `git` ships local commits to your own task work copy on
+a shared server without pushing to GitHub first, and `bootstrap` drafts registry YAML from
+`~/.ssh/config` plus one read-only probe per host. `scripts/test-remote-machines.sh` checks
+registry merging and command composition without SSH.
 
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 

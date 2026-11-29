@@ -1,0 +1,661 @@
+#!/usr/bin/env -S uv run --script --quiet
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyyaml>=6"]
+# ///
+"""Unified local SSH operations CLI for registered remote machines.
+
+Subcommands:
+  remote run       <alias> [--repo R [--task T]] [--env E]... -- <cmd...>
+  remote job       start|logs|ls|stop ...
+  remote git       clone|push ...
+  remote probe     <alias> [gpu|disk|jobs|git|load]...
+  remote bootstrap [alias...] [--config ~/.ssh/config] [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import glob
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REGISTRY_ENV = "REMOTE_MACHINES_DIR"
+DEFAULT_REGISTRY = "~/.config/remote-machines/machines"
+DEFAULT_WORK_ROOT = "~/worktrees/{owner}"
+SSH_OPTS = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+HISTORY_OFF = "unset HISTFILE; set +o history"
+GIT_SSH = "ssh " + " ".join(SSH_OPTS)
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+ALLOWED_KEYS = {
+    "extends", "network", "reach", "hardware", "tools", "repos",
+    "work_root", "envs", "dirs", "history_off", "shared", "shared_rules",
+    "risk", "confirm_ops", "owner", "notes", "todo",
+}
+RISKS = {"normal", "high"}
+
+PROBE_SECTIONS = ("gpu", "disk", "jobs", "git", "load")
+FREE_MEM_MIB = 1024
+GPU_QUERY = (
+    "nvidia-smi --query-gpu=index,name,memory.used,memory.total,utilization.gpu "
+    "--format=csv,noheader,nounits"
+)
+
+BOOTSTRAP_SKIP = {"github.com"}
+BOOTSTRAP_TOOLS = ("tmux", "rg", "uv", "docker", "git", "rsync", "conda", "nvidia-smi")
+CONDA_BASES = "~/miniforge3 ~/miniconda3 ~/anaconda3 /opt/conda /root/miniforge3 /root/miniconda3"
+BOOTSTRAP_PROBE = f"""
+echo @@hostname; hostname
+echo @@os; . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME"
+echo @@cpu; lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | head -1; nproc
+echo @@mem; free -m | awk '/^Mem:/{{print $2}}'
+echo @@gpu; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null
+echo @@tools; for t in {' '.join(BOOTSTRAP_TOOLS)}; do command -v $t >/dev/null 2>&1 && echo "$t yes" || echo "$t no"; done
+echo @@conda; for b in {CONDA_BASES}; do [ -x "$b/bin/conda" ] && "$b/bin/conda" env list 2>/dev/null | awk -v b="$b" '!/^#/ && NF>=2 && $1!="base" {{print b, $1}}' && break; done
+echo @@home; echo "$HOME"; ls -1 "$HOME" 2>/dev/null | head -40
+echo @@data; ls -1d /root/data/* /root/localstorage/* /data/* /mnt/* 2>/dev/null | head -40
+"""
+
+
+class RegistryError(SystemExit):
+    def __init__(self, message: str) -> None:
+        super().__init__(f"remote-machines: {message}")
+
+
+def registry_dir() -> Path:
+    return Path(os.environ.get(REGISTRY_ENV, DEFAULT_REGISTRY)).expanduser()
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise RegistryError(f"{path} must contain a mapping")
+    return data
+
+
+def deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def validate(machine: dict[str, Any], source: str) -> None:
+    unknown = set(machine) - ALLOWED_KEYS
+    if unknown:
+        raise RegistryError(f"{source}: unknown keys {sorted(unknown)} (see references/schema.md)")
+    if machine.get("risk", "normal") not in RISKS:
+        raise RegistryError(f"{source}: risk must be one of {sorted(RISKS)}")
+
+
+def load_machine(alias: str, root: Path | None = None) -> dict[str, Any]:
+    root = root or registry_dir()
+    path = root / f"{alias}.yaml"
+    if not path.is_file():
+        raise RegistryError(f"no registry entry {path}; run scripts/remote bootstrap {alias}")
+    own = _read_yaml(path)
+    validate(own, str(path))
+    merged: dict[str, Any] = {}
+    defaults = root / "_defaults.yaml"
+    if defaults.is_file():
+        merged = _read_yaml(defaults)
+    parents = own.get("extends") or []
+    for parent in [parents] if isinstance(parents, str) else parents:
+        parent_path = root / f"{parent}.yaml"
+        if not parent_path.is_file():
+            raise RegistryError(f"{path}: extends missing file {parent_path}")
+        merged = deep_merge(merged, _read_yaml(parent_path))
+    merged = deep_merge(merged, own)
+    validate(merged, f"{alias} (merged)")
+    merged["alias"] = alias
+    return merged
+
+
+def check_name(name: str, what: str) -> str:
+    if not NAME_RE.match(name):
+        raise RegistryError(f"invalid {what} {name!r}: use letters, digits, '.', '_' or '-'")
+    return name
+
+
+def qpath(path: str) -> str:
+    if path == "~":
+        return "~"
+    if path.startswith("~/"):
+        return "~/" + shlex.quote(path[2:])
+    return shlex.quote(path)
+
+
+def owner(machine: dict[str, Any]) -> str:
+    return str(machine.get("owner") or getpass.getuser())
+
+
+def repo_entry(machine: dict[str, Any], repo: str) -> dict[str, Any]:
+    repos = machine.get("repos") or {}
+    if repo not in repos:
+        raise RegistryError(f"{machine['alias']}: unknown repo {repo!r}; known: {sorted(repos)}")
+    entry = repos[repo]
+    return {"path": entry} if isinstance(entry, str) else dict(entry)
+
+
+def work_copy(machine: dict[str, Any], repo: str, task: str) -> str:
+    root = machine.get("work_root") or DEFAULT_WORK_ROOT.format(owner=check_name(owner(machine), "owner"))
+    root = str(root).rstrip("/")
+    return f"{root}/{repo}/{check_name(task, 'task')}"
+
+
+def workdir(machine: dict[str, Any], repo: str | None, task: str | None) -> str | None:
+    if repo is None:
+        if task is not None:
+            raise RegistryError("--task needs --repo")
+        return None
+    entry = repo_entry(machine, repo)
+    return work_copy(machine, repo, task) if task else entry["path"]
+
+
+def env_commands(machine: dict[str, Any], envs: list[str]) -> list[str]:
+    table = machine.get("envs") or {}
+    missing = [e for e in envs if e not in table]
+    if missing:
+        raise RegistryError(f"{machine['alias']}: unknown envs {missing}; known: {sorted(table)}")
+    return [table[e] for e in envs]
+
+
+def history_prefix(machine: dict[str, Any]) -> str:
+    return f"{HISTORY_OFF}; " if machine.get("history_off") else ""
+
+
+def pythonpath_commands(machine: dict[str, Any], repo: str) -> list[str]:
+    """Put the task copy's source dirs first, so an editable install of the shared checkout cannot win."""
+    dirs = repo_entry(machine, repo).get("pythonpath") or []
+    if isinstance(dirs, str):
+        dirs = [dirs]
+    for d in dirs:
+        if not isinstance(d, str) or d.startswith(("/", "~")) or ".." in d.split("/"):
+            raise RegistryError(f"{machine['alias']}: repos.{repo}.pythonpath entries must be relative to the checkout: {d!r}")
+    if not dirs:
+        return []
+    joined = ":".join('"$PWD"' if d in (".", "") else f'"$PWD"/{shlex.quote(d)}' for d in dirs)
+    return [f'export PYTHONPATH={joined}"${{PYTHONPATH:+:$PYTHONPATH}}"']
+
+
+def compose(
+    machine: dict[str, Any],
+    cmd: str,
+    repo: str | None = None,
+    task: str | None = None,
+    envs: list[str] | None = None,
+) -> str:
+    steps = []
+    directory = workdir(machine, repo, task)
+    if directory:
+        steps.append(f"cd {qpath(directory)}")
+    steps.extend(env_commands(machine, envs or []))
+    if repo is not None and task:
+        steps.extend(pythonpath_commands(machine, repo))
+    steps.append(cmd)
+    return " && ".join(steps)
+
+
+def remote_bash(machine: dict[str, Any], script: str) -> str:
+    return "bash -c " + shlex.quote(history_prefix(machine) + script)
+
+
+def ssh_argv(alias: str, remote_cmd: str) -> list[str]:
+    return ["ssh", *SSH_OPTS, alias, remote_cmd]
+
+
+def risk_notice(machine: dict[str, Any]) -> None:
+    if machine.get("risk") == "high":
+        ops = ", ".join(machine.get("confirm_ops") or [])
+        print(f"[remote-machines] {machine['alias']} is risk: high; confirm first: {ops}", file=sys.stderr)
+
+
+def run_cmd(argv: list[str], dry_run: bool, capture: bool = False) -> subprocess.CompletedProcess[str]:
+    if dry_run:
+        print(shlex.join(argv))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    return subprocess.run(argv, text=True, capture_output=capture, check=False)
+
+
+def split_command(argv: list[str]) -> tuple[list[str], str]:
+    if "--" not in argv:
+        return argv, ""
+    i = argv.index("--")
+    return argv[:i], " ".join(argv[i + 1 :])
+
+
+def cmd_run(args: argparse.Namespace, cmd: str, dry_run: bool) -> int:
+    if not cmd:
+        raise RegistryError("run: missing command after --")
+    machine = load_machine(args.alias)
+    risk_notice(machine)
+    script = compose(machine, cmd, args.repo, args.task, args.env)
+    return run_cmd(ssh_argv(args.alias, remote_bash(machine, script)), dry_run).returncode
+
+
+def require_tmux(machine: dict[str, Any]) -> None:
+    if (machine.get("tools") or {}).get("tmux") is False:
+        raise RegistryError(f"{machine['alias']}: job requires tmux (tools.tmux is false)")
+
+
+def log_dir(machine: dict[str, Any]) -> str:
+    logs = (machine.get("dirs") or {}).get("logs")
+    if not logs:
+        raise RegistryError(f"{machine['alias']}: job needs dirs.logs in the registry")
+    return str(logs)
+
+
+def job_body(machine: dict[str, Any], name: str, script: str) -> str:
+    log = f"{qpath(log_dir(machine))}/{name}.log"
+    return (
+        f"set -o pipefail; {history_prefix(machine)}"
+        f"( {script} ) 2>&1 | tee -a {log}; "
+        f'echo "[rjob] {name} exit=$? at $(date -Is)" | tee -a {log}'
+    )
+
+
+def job_start_script(machine: dict[str, Any], name: str, script: str) -> str:
+    logs = qpath(log_dir(machine))
+    body = "bash -c " + shlex.quote(job_body(machine, name, script))
+    me = shlex.quote(owner(machine))
+    return (
+        f"mkdir -p {logs} && "
+        f"if tmux has-session -t ={name} 2>/dev/null; then echo 'session {name} exists' >&2; exit 3; fi; "
+        f"tmux new-session -d -s {name} {shlex.quote(body)} \\; "
+        f"set-window-option remain-on-exit on \\; "
+        f"set-option @owner {me} && "
+        f"echo 'started tmux session {name}; log {log_dir(machine)}/{name}.log'"
+    )
+
+
+def job_logs_script(machine: dict[str, Any], name: str, lines: int, follow: bool) -> str:
+    log = f"{qpath(log_dir(machine))}/{name}.log"
+    return f"tail -n {lines} {'-f ' if follow else ''}{log}"
+
+
+def job_ls_script(machine: dict[str, Any], show_all: bool) -> str:
+    me = shlex.quote(owner(machine))
+    filt = "" if show_all else f" | awk -F'\\t' -v me={me} '$2==me'"
+    return (
+        "tmux list-panes -a -F '#{session_name}\t#{@owner}\tdead=#{pane_dead}\t"
+        "status=#{pane_dead_status}\tcreated=#{t:session_created}' 2>/dev/null"
+        f"{filt} || echo 'no tmux server'"
+    )
+
+
+def job_stop_script(machine: dict[str, Any], name: str, rm_log: bool) -> str:
+    logs = qpath(log_dir(machine))
+    me = shlex.quote(owner(machine))
+    cleanup = f" && rm -f {logs}/{name}.log && echo 'removed log'" if rm_log else ""
+    return (
+        f"tmux has-session -t ={name} 2>/dev/null || {{ echo 'no session {name}' >&2; exit 4; }}; "
+        f"o=$(tmux show-options -v -t ={name}: @owner 2>/dev/null); "
+        f"if [ \"$o\" != {me} ]; then echo \"session {name} belongs to '$o', not {me}\" >&2; exit 5; fi; "
+        f"tmux kill-session -t ={name} && echo 'killed {name}'{cleanup}"
+    )
+
+
+def cmd_job(args: argparse.Namespace, cmd: str, dry_run: bool) -> int:
+    machine = load_machine(args.alias)
+    require_tmux(machine)
+    name = check_name(args.name, "job name") if hasattr(args, "name") else ""
+    if args.job_action == "start":
+        if not cmd:
+            raise RegistryError("job start: missing command after --")
+        risk_notice(machine)
+        script = job_start_script(machine, name, compose(machine, cmd, args.repo, args.task, args.env))
+    elif args.job_action == "logs":
+        script = job_logs_script(machine, name, args.n, args.follow)
+    elif args.job_action == "ls":
+        script = job_ls_script(machine, args.all)
+    else:
+        script = job_stop_script(machine, name, args.rm_log)
+    return run_cmd(ssh_argv(args.alias, remote_bash(machine, script)), dry_run).returncode
+
+
+def git_target_path(machine: dict[str, Any], repo: str, task: str | None) -> str:
+    entry = repo_entry(machine, repo)
+    if task:
+        return work_copy(machine, repo, task)
+    if entry.get("shared"):
+        raise RegistryError(
+            f"{machine['alias']}:{entry['path']} is a shared repo; never write to it. "
+            "Use --task T to push into your own work copy (create it with `remote git clone`)."
+        )
+    return entry["path"]
+
+
+def scp_path(path: str) -> str:
+    return path[2:] if path.startswith("~/") else path
+
+
+def git_clone_script(src: str, dst: str) -> str:
+    s, d = qpath(src), qpath(dst)
+    return (
+        f"if [ -e {d} ]; then echo 'exists: {dst}' >&2; exit 3; fi; "
+        f"mkdir -p \"$(dirname {d})\" && git clone --quiet --shared {s} {d} && "
+        f"url=$(git -C {s} remote get-url origin 2>/dev/null) && git -C {d} remote set-url origin \"$url\"; "
+        f"git -C {d} remote -v | head -2; git -C {d} log -1 --oneline"
+    )
+
+
+def git_checkout_script(path: str, branch: str) -> str:
+    p, b = qpath(path), shlex.quote(branch)
+    tracking = shlex.quote(f"laptop/{branch}")
+    return (
+        f"cd {p} && if [ -n \"$(git status --porcelain --untracked-files=no)\" ]; then "
+        "echo 'work tree has uncommitted changes; not checking out' >&2; exit 6; fi; "
+        f"if git show-ref --verify -q refs/heads/{b}; then git checkout -q {b} && git merge --ff-only {tracking}; "
+        f"else git checkout -q -b {b} {tracking}; fi && git log -1 --oneline"
+    )
+
+
+def local_branch(branch: str | None) -> str:
+    if branch:
+        return branch
+    out = subprocess.run(["git", "symbolic-ref", "--short", "HEAD"], text=True, capture_output=True)
+    if out.returncode != 0:
+        raise RegistryError("detached HEAD; pass --branch")
+    return out.stdout.strip()
+
+
+def git_push_direct(alias: str, path: str, branch: str, dry_run: bool) -> int:
+    argv = ["git", "push", f"{alias}:{scp_path(path)}", f"+refs/heads/{branch}:refs/remotes/laptop/{branch}"]
+    if dry_run:
+        print(f"GIT_SSH_COMMAND={shlex.quote(GIT_SSH)} {shlex.join(argv)}")
+        return 0
+    return subprocess.run(argv, env={**os.environ, "GIT_SSH_COMMAND": GIT_SSH}).returncode
+
+
+def cmd_git(args: argparse.Namespace, dry_run: bool) -> int:
+    machine = load_machine(args.alias)
+    risk_notice(machine)
+    if args.git_action == "clone":
+        src = repo_entry(machine, args.repo)["path"]
+        script = git_clone_script(src, work_copy(machine, args.repo, args.task))
+        return run_cmd(ssh_argv(args.alias, remote_bash(machine, script)), dry_run).returncode
+
+    path = git_target_path(machine, args.repo, args.task)
+    branch = local_branch(args.branch)
+    rc = git_push_direct(args.alias, path, branch, dry_run)
+    if rc != 0 or not args.checkout:
+        return rc
+    return run_cmd(ssh_argv(args.alias, remote_bash(machine, git_checkout_script(path, branch))), dry_run).returncode
+
+
+def watched_paths(machine: dict[str, Any]) -> list[str]:
+    paths = [str(p) for p in (machine.get("dirs") or {}).values()]
+    paths += [repo_entry(machine, r)["path"] for r in machine.get("repos") or {}]
+    if machine.get("work_root"):
+        paths.append(str(machine["work_root"]))
+    return list(dict.fromkeys(paths))
+
+
+def probe_section_command(name: str, machine: dict[str, Any]) -> str:
+    if name == "gpu":
+        return f"{GPU_QUERY} 2>&1 || echo 'no nvidia-smi'"
+    if name == "disk":
+        paths = " ".join(qpath(p) for p in watched_paths(machine)) or "~"
+        return f"df -hP {paths} 2>/dev/null | awk '!seen[$0]++'"
+    if name == "jobs":
+        if (machine.get("tools") or {}).get("tmux") is False:
+            return "echo 'tmux unavailable (tools.tmux is false)'"
+        mine = shlex.quote(owner(machine))
+        return (
+            "tmux list-sessions -F '#{session_name}\t#{@owner}' 2>/dev/null"
+            f" | awk -F'\\t' -v me={mine} '{{print ($2==me ? \"mine \" : \"other\"), $1}}'"
+            " || echo 'no tmux server'"
+        )
+    if name == "git":
+        lines = []
+        for repo in machine.get("repos") or {}:
+            path = qpath(repo_entry(machine, repo)["path"])
+            lines.append(
+                f"echo '# {repo}'; git --no-optional-locks -C {path} status -sb 2>&1 | head -5;"
+                f" git -C {path} log -1 --format='%h %cd %s' --date=short 2>&1"
+            )
+        return "; ".join(lines) or "echo 'no repos registered'"
+    return "uptime; free -g | head -2"
+
+
+def summarize_gpu(raw: str) -> str:
+    free = []
+    for line in raw.splitlines():
+        cells = [c.strip() for c in line.split(",")]
+        if len(cells) == 5 and cells[2].isdigit() and cells[4].isdigit():
+            if int(cells[2]) < FREE_MEM_MIB and int(cells[4]) < 5:
+                free.append(cells[0])
+    return f"free GPUs: {','.join(free) if free else 'none'}"
+
+
+def cmd_probe(args: argparse.Namespace, dry_run: bool) -> int:
+    machine = load_machine(args.alias)
+    sections = args.sections or list(PROBE_SECTIONS)
+    unknown = sorted(set(sections) - set(PROBE_SECTIONS))
+    if unknown:
+        raise RegistryError(f"unknown probe sections {unknown}; choose from {', '.join(PROBE_SECTIONS)}")
+    script = "; ".join(f"echo '@@rm:{s}'; {probe_section_command(s, machine)}" for s in sections)
+    proc = run_cmd(ssh_argv(args.alias, remote_bash(machine, script)), dry_run, capture=True)
+    if dry_run:
+        return 0
+    if proc.returncode == 255:
+        sys.stderr.write(proc.stderr)
+        return 255
+    for block in proc.stdout.split("@@rm:")[1:]:
+        name, _, body = block.partition("\n")
+        print(f"== {name}")
+        print(body.rstrip())
+        if name == "gpu":
+            print(summarize_gpu(body))
+    return proc.returncode
+
+
+def ssh_hosts(config: Path) -> list[str]:
+    hosts: list[str] = []
+    for raw in config.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        key, _, rest = line.partition(" ")
+        if key.lower() == "include":
+            for pattern in rest.split():
+                base = Path(pattern).expanduser()
+                base = base if base.is_absolute() else Path("~/.ssh").expanduser() / base
+                for inc in sorted(glob.glob(str(base))):
+                    hosts += ssh_hosts(Path(inc))
+        elif key.lower() == "host":
+            hosts += [h for h in rest.split() if not re.search(r"[*?!]", h)]
+    return list(dict.fromkeys(hosts))
+
+
+def parse_bootstrap_sections(text: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for block in text.split("@@")[1:]:
+        name, _, body = block.partition("\n")
+        out[name.strip()] = [ln for ln in body.splitlines() if ln.strip()]
+    return out
+
+
+def is_robot_alias(alias: str) -> bool:
+    parts = alias.split("-")
+    return len(parts) > 1 and parts[1] == "robot"
+
+
+def draft_entry(alias: str, probe: dict[str, list[str]] | None, today: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {}
+    todo = ["network/reach", "shared + shared_rules", "repos", "dirs (data/checkpoints/logs)", "notes"]
+    if probe is None:
+        entry["todo"] = [f"unreachable from this network on {today}; rerun bootstrap when reachable", *todo]
+        if is_robot_alias(alias):
+            entry["risk"] = "high"
+        return entry
+    cpu = probe.get("cpu", [])
+    gpus = probe.get("gpu", [])
+    hardware: dict[str, Any] = {"cpu": f"{cpu[0]} ({cpu[1]} threads)" if len(cpu) > 1 else " ".join(cpu)}
+    if probe.get("mem"):
+        hardware["mem_gb"] = round(int(probe["mem"][0]) / 1024, 1)
+    if gpus:
+        names = sorted({g.split(",")[0].strip() for g in gpus})
+        hardware["gpu"] = {"model": ", ".join(names), "count": len(gpus), "mem": gpus[0].split(",")[-1].strip()}
+    entry["hardware"] = hardware
+    entry["tools"] = {t.split()[0]: t.split()[1] == "yes" for t in probe.get("tools", []) if len(t.split()) == 2}
+    envs = {}
+    for line in probe.get("conda", []):
+        base, name = line.split(maxsplit=1)
+        envs[name] = f"source {base}/etc/profile.d/conda.sh && conda activate {name}"
+    if envs:
+        entry["envs"] = envs
+        entry["tools"]["conda"] = True
+    entry["risk"] = "high" if is_robot_alias(alias) else "normal"
+    host = probe.get("hostname", ["?"])[0]
+    os_name = (probe.get("os") or ["?"])[0]
+    home = probe.get("home", [])
+    entry["notes"] = [f"hostname {host}; {os_name}"]
+    entry["todo"] = [
+        *todo,
+        f"probe {today}: home {home[0] if home else '?'} has {', '.join(home[1:]) or 'nothing listed'}",
+        f"probe {today}: data dirs {', '.join(probe.get('data', [])) or 'none found'}",
+    ]
+    return entry
+
+
+def bootstrap_probe_host(alias: str) -> tuple[dict[str, list[str]] | None, str]:
+    argv = [
+        "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1",
+        alias, "bash -c " + shlex.quote(HISTORY_OFF + "; " + BOOTSTRAP_PROBE),
+    ]
+    try:
+        proc = subprocess.run(argv, text=True, capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None, "timeout after 60 s"
+    if proc.returncode == 255:
+        return None, (proc.stderr.strip().splitlines() or ["ssh error"])[-1]
+    return parse_bootstrap_sections(proc.stdout), "ok"
+
+
+def cmd_bootstrap(args: argparse.Namespace, dry_run: bool) -> int:
+    root = registry_dir()
+    hosts = args.aliases or [h for h in ssh_hosts(Path(args.config).expanduser()) if h not in BOOTSTRAP_SKIP]
+    today = dt.date.today().isoformat()
+    failed = []
+    for alias in hosts:
+        path = root / f"{alias}.yaml"
+        if path.exists() and not (args.force or dry_run):
+            print(f"skip {alias}: {path} exists")
+            continue
+        probe, status = bootstrap_probe_host(alias)
+        if probe is None:
+            failed.append((alias, status))
+        text = yaml.safe_dump(draft_entry(alias, probe, today), sort_keys=False, allow_unicode=True)
+        if dry_run:
+            print(f"--- {alias} ({status})\n{text}")
+            continue
+        root.mkdir(parents=True, exist_ok=True)
+        out = path.with_suffix(".yaml.new") if path.exists() else path
+        out.write_text(text, encoding="utf-8")
+        print(f"wrote {out} ({status})")
+    for alias, why in failed:
+        print(f"unreachable {alias}: {why}", file=sys.stderr)
+    return 0
+
+
+def add_dry_run(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="print commands without SSH")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="remote", description="Operate registered SSH machines")
+    add_dry_run(p)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    run_p = sub.add_parser("run", help="run a foreground command with workdir and envs applied")
+    add_dry_run(run_p)
+    run_p.add_argument("alias")
+    run_p.add_argument("--repo")
+    run_p.add_argument("--task")
+    run_p.add_argument("--env", action="append", default=[])
+
+    job_p = sub.add_parser("job", help="manage tmux background jobs")
+    add_dry_run(job_p)
+    job_sub = job_p.add_subparsers(dest="job_action", required=True)
+    j_start = job_sub.add_parser("start")
+    add_dry_run(j_start)
+    j_start.add_argument("alias")
+    j_start.add_argument("name")
+    j_start.add_argument("--repo")
+    j_start.add_argument("--task")
+    j_start.add_argument("--env", action="append", default=[])
+    j_logs = job_sub.add_parser("logs")
+    add_dry_run(j_logs)
+    j_logs.add_argument("alias")
+    j_logs.add_argument("name")
+    j_logs.add_argument("-n", type=int, default=50)
+    j_logs.add_argument("--follow", action="store_true")
+    j_ls = job_sub.add_parser("ls")
+    add_dry_run(j_ls)
+    j_ls.add_argument("alias")
+    j_ls.add_argument("--all", action="store_true")
+    j_stop = job_sub.add_parser("stop")
+    add_dry_run(j_stop)
+    j_stop.add_argument("alias")
+    j_stop.add_argument("name")
+    j_stop.add_argument("--rm-log", action="store_true")
+
+    git_p = sub.add_parser("git", help="clone task work copies and push local commits")
+    add_dry_run(git_p)
+    git_sub = git_p.add_subparsers(dest="git_action", required=True)
+    g_clone = git_sub.add_parser("clone")
+    add_dry_run(g_clone)
+    g_clone.add_argument("alias")
+    g_clone.add_argument("--repo", required=True)
+    g_clone.add_argument("--task", required=True)
+    g_push = git_sub.add_parser("push")
+    add_dry_run(g_push)
+    g_push.add_argument("alias")
+    g_push.add_argument("--repo", required=True)
+    g_push.add_argument("--task")
+    g_push.add_argument("--branch")
+    g_push.add_argument("--checkout", action="store_true")
+
+    probe_p = sub.add_parser("probe", help="read-only snapshot of live machine state")
+    add_dry_run(probe_p)
+    probe_p.add_argument("alias")
+    probe_p.add_argument("sections", nargs="*", help=f"any of {', '.join(PROBE_SECTIONS)}")
+
+    boot_p = sub.add_parser("bootstrap", help="draft registry YAML from ssh config and one probe")
+    add_dry_run(boot_p)
+    boot_p.add_argument("aliases", nargs="*")
+    boot_p.add_argument("--config", default="~/.ssh/config")
+    boot_p.add_argument("--force", action="store_true")
+
+    return p
+
+
+def main() -> int:
+    own, cmd = split_command(sys.argv[1:])
+    args = build_parser().parse_args(own)
+    dry_run = getattr(args, "dry_run", False)
+    if args.command == "run":
+        return cmd_run(args, cmd, dry_run)
+    if args.command == "job":
+        return cmd_job(args, cmd, dry_run)
+    if args.command == "git":
+        return cmd_git(args, dry_run)
+    if args.command == "probe":
+        return cmd_probe(args, dry_run)
+    return cmd_bootstrap(args, dry_run)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
