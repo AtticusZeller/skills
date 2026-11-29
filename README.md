@@ -175,8 +175,6 @@ Refresh global third-party skills from their recorded sources with `npx skills u
 
 Third-party skills are referenced, not vendored, through `manifests/skills.json`; `scripts/install-skills.sh` installs the `global` ones with `npx skills add <repo> --skill <skill> -g -a codex -a claude-code -a pi -a antigravity -y`, and the `ml` bundle holds `hf-cli` and `wandb-primary`.
 
-The [Stop That Shit](https://github.com/lennney/stop-that-shit) upstream provides two separately installed skills: `stop-that-shit` (scope creep and overengineering control) and `stss` (reduce defensive filler while preserving meaningful qualifications). Both are installed by the install script. The `stop-that-shit` skill is advisory on its own; machine-enforced Guard hooks require the upstream plugin/Guard setup and are **not** installed by this script.
-
 The [no-comments](https://github.com/AtticusZeller/no-comments) repository provides `clean-comments`, which cleans up existing code comments and docstrings. It needs `uv` on the machine and runs the `no-comments` CLI of the same release through `uvx`, so no separate CLI install is needed.
 
 The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
