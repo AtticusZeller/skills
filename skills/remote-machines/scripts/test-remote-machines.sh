@@ -33,6 +33,8 @@ repos:
 EOF
 cat >"$tmp/m-infer-01.yaml" <<'EOF'
 tools: {tmux: false}
+repos:
+  app: {path: ~/src/app, shared: true}
 dirs: {logs: ~/logs}
 EOF
 cat >"$tmp/bad-dynamic.yaml" <<'EOF'
@@ -50,7 +52,7 @@ expect() {
 }
 
 out="$("$remote" --dry-run run m-train-01 --repo proj --task t1 --env py --env proxy -- echo hi)"
-expect "task workdir" "$out" "cd /work/t1/proj"
+expect "task workdir" "$out" "cd /work/proj/t1"
 expect "machine env overrides group" "$out" "source /opt/py2/bin/activate"
 expect "env order" "$out" "activate && source /etc/proxy && echo hi"
 expect "history off from group" "$out" "unset HISTFILE; set +o history"
@@ -83,10 +85,15 @@ if "$remote" --dry-run git push m-train-01 --repo mine --branch b --bundle >/dev
   fail "--bundle flag must be removed"
 fi
 out="$("$remote" git push m-train-01 --repo proj --task t1 --branch feat/x --checkout --dry-run)"
-expect "push to own copy" "$out" "git push m-train-01:/work/t1/proj +refs/heads/feat/x:refs/remotes/laptop/feat/x"
+expect "push to own copy" "$out" "git push m-train-01:/work/proj/t1 +refs/heads/feat/x:refs/remotes/laptop/feat/x"
 expect "checkout is ff-only" "$out" "merge --ff-only"
 out="$("$remote" --dry-run git push m-train-01 --repo mine --branch b)"
 expect "home-relative scp path" "$out" "m-train-01:src/mine"
+
+out="$("$remote" --dry-run run m-infer-01 --repo app --task t2 -- ls)"
+expect "default work_root" "$out" "cd ~/worktrees/app/t2"
+out="$("$remote" --dry-run git push m-infer-01 --repo app --task t2 --branch b)"
+expect "default work_root push" "$out" "m-infer-01:worktrees/app/t2"
 
 if "$remote" --dry-run run bad-dynamic -- true >/dev/null 2>&1; then
   fail "unknown (dynamic) keys must be rejected"
@@ -106,7 +113,7 @@ out="$("$remote" probe --dry-run m-infer-01 jobs)"
 expect "probe reports tmux unavailable" "$out" "tmux unavailable"
 
 out="$("$remote" --dry-run git clone m-train-01 --repo proj --task t1)"
-expect "clone borrows objects" "$out" "git clone --quiet --shared /shared/proj /work/t1/proj"
+expect "clone borrows objects" "$out" "git clone --quiet --shared /shared/proj /work/proj/t1"
 
 "$remote" bootstrap --help >/dev/null
 
