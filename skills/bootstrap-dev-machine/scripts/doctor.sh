@@ -163,11 +163,15 @@ sha256_of() {
 }
 
 # Split Markdown into numbered section files plus an index of "N<TAB>heading".
+# Blocks other tools manage between "<!-- NAME begin -->" and "<!-- NAME end -->"
+# (e.g. herdr-chat) are left out, headings inside them included.
 split_sections() {   # file outdir
   mkdir -p "$2"
   awk -v out="$2" '
     function flush() { if (n >= 0) close(out "/" n) }
-    BEGIN { n = 0; print n "\t(preamble)" > (out "/index"); fence = 0 }
+    BEGIN { n = 0; print n "\t(preamble)" > (out "/index"); fence = 0; block = "" }
+    block != "" { if ($0 == block) block = ""; next }
+    !fence && /^<!-- [^ ]+ begin -->$/ { block = $0; sub(/ begin -->$/, " end -->", block); next }
     /^```/ { fence = !fence }
     !fence && /^## / { flush(); n++; print n "\t" substr($0, 4) > (out "/index") }
     { print > (out "/" n) }
@@ -199,6 +203,18 @@ json_status_line() {   # settings file -> normalized statusLine JSON (~ expanded
       then .command |= gsub("~/"; $home + "/") else . end' "$1" 2>/dev/null
 }
 
+# True when the local statusLine runs the herdr web UI (Ovis) wrapper, which records
+# the payload and then runs the expected command unchanged, and nothing else differs.
+herdr_tee_wraps() {   # expected-json local-json
+  local want cmd
+  want="$(jq -r '.command // empty' <<<"$1")"
+  cmd="$(jq -r '.command // empty' <<<"$2")"
+  [[ -n "$want" && -f "$cmd" ]] || return 1
+  grep -qF "herdr web UI's status-line installer" "$cmd" || return 1
+  grep -qF "| sh -c '${want}'" "$cmd" || return 1
+  [[ "$(jq -S --arg c "$want" '.command = $c' <<<"$2")" == "$1" ]]
+}
+
 # Sets item_status / item_note for one item.
 check_item() {   # id type template local
   local id="$1" type="$2" tpl="$3" loc="$4" a b
@@ -219,6 +235,8 @@ check_item() {   # id type template local
       b="$(json_status_line "$loc")"
       if [[ -z "$b" ]]; then
         item_status=MISSING; item_note="no statusLine in ${loc}"
+      elif [[ "$a" != "$b" ]] && herdr_tee_wraps "$a" "$b"; then
+        item_note="herdr statusline wrapper around the installer command"
       elif [[ "$a" != "$b" ]]; then
         item_status=DRIFT; item_note="statusLine in ${loc} differs from installer"
       fi
