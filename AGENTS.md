@@ -8,12 +8,13 @@ npx skills add AtticusZeller/skills --list --full-depth
 
 ## Repository Rules
 
-- Personal skills live under `skills/<skill-name>/`.
+- Personal skills live under `skills/<skill-name>/`. Agents on any machine are pointed here (`~/dev/skills`) when a reusable workflow is worth keeping as a skill.
 - Every skill must contain a valid `SKILL.md` with `name` and `description` frontmatter.
 - Skill names use lowercase letters, digits, and hyphens only.
+- Keep root `README.md` human-facing and this `AGENTS.md` agent-facing.
 - Do not copy third-party skill source into this repository.
 - Every personal and third-party skill is listed in `manifests/skills.json` with a scope: `global`, `skillset` or `bundle`. `scripts/install-skills.sh` installs global and skillset skills; `scripts/install-bundle.sh` installs bundles into a target repository.
-- Personal skills that should not trigger on their own are manual-only: `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. Third-party skills keep their upstream frontmatter.
+- Personal skills that should not trigger on their own are manual-only: `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`; validation fails if only one is set. Third-party skills keep their upstream frontmatter.
 - Do not commit tokens, PATs, private subscriptions, SSH keys, node credentials, API keys, or machine-private config.
 - Do not add README files inside individual skill folders; put human-facing repo docs in the root `README.md`.
 - Validate before commit and push:
@@ -35,6 +36,15 @@ bash scripts/install-skills.sh --dry-run
 ```bash
 npx skills add AtticusZeller/skills --list --full-depth
 ```
+
+## Adding a Skill
+
+1. Create `skills/<skill-name>/SKILL.md` and `agents/openai.yaml`, following the existing skills.
+2. Add it to `manifests/skills.json` with a scope: `global` if it helps in any session, `skillset` if it is used by starting an agent in `~/skillsets/<group>` without a code repository, `bundle` if it belongs to specific repositories.
+3. Decide auto or manual-only; make it manual-only unless it should trigger on its own.
+4. Validate, then run `bash scripts/install-skills.sh` to install it on this machine.
+
+A third-party skill gets a manifest entry with its GitHub repository as `source`.
 
 ## Skill Maintenance
 

@@ -9,9 +9,6 @@
   "bundles": {
     "ml": {
       "description": "Deep learning repositories: Hugging Face Hub and Weights & Biases"
-    },
-    "skills-repo": {
-      "description": "This repository; linked under .agents/skills and .claude/skills"
     }
   },
   "skills": [
@@ -21,7 +18,6 @@
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
     { "name": "disk-cleanup", "source": "personal", "scope": "skillset", "group": "machine" },
     { "name": "claude-memory-to-codex", "source": "personal", "scope": "skillset", "group": "machine" },
-    { "name": "manage-personal-skills", "source": "personal", "scope": "bundle", "group": "skills-repo" },
 
     { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },
     { "name": "gh-cli", "source": "trailofbits/skills", "scope": "global" },
