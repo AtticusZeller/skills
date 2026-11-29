@@ -171,6 +171,6 @@ v1 只覆盖 Linux。包检查直接复用 `check-dev-machine.sh`，不重复维
 1. [x] statusline 修改前后在 `COLUMNS=200/120/90/75/60/50` 下对同一 mock JSON 输出逐字节一致；`env -i` 的 C locale 下输出与 UTF-8 下一致。
 2. [x] `test-claude-statusline.sh` 新增：资产不含 `$'\U`（反向注入验证能拦截）、`stat -c` 必须带 BSD 回退、C locale 输出一致、合并后 settings 保持 0600；去掉 `sha256sum`。
 3. [x] `test-doctor.sh` 新增 macOS 用例：Mac ghostty/zshrc 尾部追加为 OK、macOS AGENTS 模板为 OK、打桩的 macOS 检查输出解析为 `command:sbc MISSING` / `manual:GitHub WARN` / `check:exit WARN`、未知平台拒绝。
-4. [ ] macOS 真机验证（见 `plan.md`）。
+4. [ ] macOS 真机验证（原计划随 `9f67fe1` 删除）。
 
 弯路：想在本机编译 bash 3.2.57 实测 statusline，被权限策略拒绝，改为静态排查 bash 3.2 不支持的语法（只发现 `\U` 转义）加 Homebrew bash 重入。

@@ -14,6 +14,7 @@ npx skills add AtticusZeller/skills --list --full-depth
 - Keep root `README.md` human-facing and this `AGENTS.md` agent-facing.
 - Do not copy third-party skill source into this repository.
 - Every personal and third-party skill is listed in `manifests/skills.json` with a scope: `global`, `skillset` or `bundle`. `scripts/install-skills.sh` installs global and skillset skills; `scripts/install-bundle.sh` installs bundles into a target repository.
+- Skills another tool installs and updates (Orca, Context7 `find-docs`) are `source: external-managed`, with no scope: install scripts and doctor skip them. Do not give them a scope; two installers would overwrite each other. Set up Context7 with `scripts/setup-context7.sh`, not `ctx7 setup` directly, which also writes rules that duplicate `find-docs`.
 - Personal skills that should not trigger on their own are manual-only: `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`; validation fails if only one is set. Third-party skills keep their upstream frontmatter.
 - Do not commit tokens, PATs, private subscriptions, SSH keys, node credentials, API keys, or machine-private config.
 - Do not add README files inside individual skill folders; put human-facing repo docs in the root `README.md`.
