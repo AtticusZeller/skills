@@ -15,7 +15,7 @@ rejects unknown top-level keys, so dynamic state cannot slip in under a new name
 | `reach` | static | One line on prerequisites, e.g. "laptop on Wi-Fi X" or "via <alias>". |
 | `hardware` | static | `gpu: {model, count, mem}`, `cpu`, `mem_gb`. |
 | `tools` | static | `{tmux: true, rg: false, uv: true, docker: false, git: true, ...}`. `remote job` requires `tmux`. |
-| `repos` | static | `name: path` or `name: {path, shared: true}`. Shared repos are never written by `remote git`. |
+| `repos` | static | `name: path` or `name: {path, shared: true, pythonpath: [src, ...]}`. Shared repos are never written by `remote git`. `pythonpath` lists source dirs relative to the checkout; `run` and `job start` with `--task` put them, inside your copy, first on `PYTHONPATH`. |
 | `work_root` | static | Parent of your own work copies: `<work_root>/<repo>/<task>`. Defaults to `~/worktrees`; set it where home is on a small filesystem. |
 | `envs` | static | `name: activation command`, e.g. conda, venv, `uv`, or a proxy `source` line. |
 | `dirs` | static | `data`, `checkpoints`, `logs`, ... ; `dirs.logs` is where `remote job` writes `<name>.log`. |
