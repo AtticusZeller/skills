@@ -29,7 +29,8 @@ and clones it when missing. Preview with `--dry-run` before setup.
   missing `statusLine` key to `~/.claude/settings.json` after a backup.
 - `scripts/install-skills.sh` installs the `global` and `skillset` skills from
   `manifests/skills.json`. The Context7
-  CLI is installed, while account-backed setup is reported as a manual step.
+  CLI is installed, while account-backed setup is reported as a manual step
+  (`scripts/setup-context7.sh` in the checkout).
 - The Mac-specific template creates the global instructions only when absent;
   Claude imports the existing shared instructions once.
 

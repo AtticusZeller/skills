@@ -12,7 +12,7 @@ Personal agent skills and bootstrap helpers for development machines.
 | `skillset` | `~/skillsets/<group>/.agents/skills` and `.claude/skills`; set `SKILLSETS_DIR` to move the root | Start the agent inside `~/skillsets/<group>` for tasks that need no code repository |
 | `bundle` | Nowhere by default | `scripts/install-bundle.sh` installs it into a specific repository, which commits the skills and its `skills-lock.json` |
 
-Skills that `source: external-managed` marks are installed by other tools (Orca, Context7) and only tracked here.
+Skills that `source: external-managed` marks are installed and updated by other tools (Orca, Context7) and only tracked here; the install scripts and doctor skip them, so each skill has one installer.
 
 Personal skills that should run only on request are manual-only: `SKILL.md` sets `disable-model-invocation: true` (Claude Code, Pi) and `agents/openai.yaml` sets `policy.allow_implicit_invocation: false` (Codex). Their descriptions stay out of the model context; call them with `/name` or `$name`. Third-party skills keep their upstream frontmatter.
 
