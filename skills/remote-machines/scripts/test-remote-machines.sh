@@ -93,9 +93,9 @@ out="$("$remote" --dry-run git push m-train-01 --repo mine --branch b)"
 expect "home-relative scp path" "$out" "m-train-01:src/mine"
 
 out="$("$remote" --dry-run run m-infer-01 --repo app --task t2 -- ls)"
-expect "default work_root" "$out" "cd ~/worktrees/app/t2"
+expect "default work_root" "$out" "cd ~/worktrees/tester/app/t2"
 out="$("$remote" --dry-run git push m-infer-01 --repo app --task t2 --branch b)"
-expect "default work_root push" "$out" "m-infer-01:worktrees/app/t2"
+expect "default work_root push" "$out" "m-infer-01:worktrees/tester/app/t2"
 
 if "$remote" --dry-run run bad-dynamic -- true >/dev/null 2>&1; then
   fail "unknown (dynamic) keys must be rejected"

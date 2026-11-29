@@ -62,7 +62,9 @@ the tmux session name, so use the task name.
 Shared checkouts (`repos.<name>.shared: true`) belong to other people's work: run from them, but
 never edit, switch branches, pull, push, or write configs in them. To run another branch or your
 own change, use your own copy at `<work_root>/<repo>/<task>`. `work_root` defaults to
-`~/worktrees`; the registry overrides it where the home filesystem is small. Name the task after
+`~/worktrees/<owner>`, so copies of people sharing one account do not collide; the registry
+overrides it where the home filesystem is small, and an override must also be a directory only
+you use. Name the task after
 the branch, with `/` replaced by `-` (`feat/x` becomes `feat-x`).
 
 1. Commit locally (no need to push to GitHub yet).
