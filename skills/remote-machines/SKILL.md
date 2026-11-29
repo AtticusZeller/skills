@@ -19,8 +19,9 @@ the remote side; everything runs locally over SSH.
 
 ## Workflow
 
-When adding a machine, configure public-key login with `ssh-copy-id` after adding its SSH
-configuration. If the user has already installed the key, do not repeat it. Never store passwords
+When adding a machine, name its `Host` alias as the Naming section of
+[references/ssh-config.md](references/ssh-config.md) says, then configure public-key login with
+`ssh-copy-id`. If the user has already installed the key, do not repeat it. Never store passwords
 in SSH configuration or the registry.
 
 1. **Read the registry first.** Read `<alias>.yaml` (plus `_defaults.yaml` and `extends`) before
@@ -44,7 +45,7 @@ in SSH configuration or the registry.
 
 | Command | Use |
 | --- | --- |
-| `scripts/remote run <alias> [--repo R [--task T]] [--env E]... -- <cmd>` | Foreground command. `--repo` cds into R; with `--task T` into `<work_root>/T/R`. `--env` repeats and activates in order. |
+| `scripts/remote run <alias> [--repo R [--task T]] [--env E]... -- <cmd>` | Foreground command. `--repo` cds into R; with `--task T` into your copy `<work_root>/R/T`. `--env` repeats and activates in order. |
 | `scripts/remote job start <alias> <name> [--repo R [--task T]] [--env E]... -- <cmd>` | Background tmux job `<name>` with `remain-on-exit`, output tee'd to `<dirs.logs>/<name>.log`, tagged `@owner`. Requires `tmux`. |
 | `scripts/remote job logs\|ls\|stop ...` | `logs <alias> <name> [-n N] [--follow]`, `ls <alias> [--all]`, `stop <alias> <name> [--rm-log]`. `ls` and `stop` act on your own (`@owner`) sessions only. |
 | `scripts/remote git clone <alias> --repo R --task T` | Own work copy via `git clone --shared` (borrows the shared repo's objects read-only); origin is repointed to the shared repo's upstream URL. |
@@ -58,14 +59,23 @@ the tmux session name, so use the task name.
 
 ## Code on shared machines
 
-Shared checkouts (`repos.<name>.shared: true`) are read-only for you: run from them, never edit,
-check out, pull, or push into them. To test your own change:
+Shared checkouts (`repos.<name>.shared: true`) belong to other people's work: run from them, but
+never edit, switch branches, pull, push, or write configs in them. To run another branch or your
+own change, use your own copy at `<work_root>/<repo>/<task>`. `work_root` defaults to
+`~/worktrees`; the registry overrides it where the home filesystem is small. Name the task after
+the branch, with `/` replaced by `-` (`feat/x` becomes `feat-x`).
 
 1. Commit locally (no need to push to GitHub yet).
-2. `scripts/remote git clone <alias> --repo R --task T` once, to get your own copy.
+2. `scripts/remote git clone <alias> --repo R --task T` once. It copies with `git clone --shared`;
+   do not use `git worktree add` in the shared repo, which writes into its `.git`.
 3. `scripts/remote git push <alias> --repo R --task T --checkout`, then run with
    `scripts/remote run` or `scripts/remote job start` using `--repo R --task T`.
 4. Push to GitHub only after the change has been verified on the machine.
+
+Shared envs often install the shared checkout as an editable package, and then its code loads
+silently instead of yours. Put your copy first on `PYTHONPATH` (for example `$PWD/src`) and check
+that `<package>.__file__` points into your copy before trusting a result. Commit on a shared host
+with `git -c user.name=... -c user.email=...`; never change its git config.
 
 If `--checkout` refuses because you rewrote local history, the old commits are still on the
 remote branch; ask the user before resetting that branch to `laptop/B`. Edit non-git files
