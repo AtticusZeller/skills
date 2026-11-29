@@ -37,10 +37,10 @@ Consistency rules:
 
 | Items | Rule |
 | --- | --- |
-| `statusline-script`, `statusline-setting`, `herdr`, `p10k` | Exact match. |
+| `statusline-script`, `statusline-setting`, `herdr`, `p10k` | Exact match. `statusline-setting` also accepts the herdr web UI (Ovis) wrapper script when it runs the installer command unchanged. |
 | `ghostty`, `zshrc` | The repo's non-comment lines must be the start of the local file; extra lines after them are fine. On macOS the Mac assets and the Application Support Ghostty path are compared. |
 | `tmux-local` | The repo's defaults block must appear in order somewhere in the file, since the upstream part is not repo-owned. |
-| `codex-agents`, `readme` | Every `##` section of the rendered template must appear unchanged; extra local sections are allowed anywhere. |
+| `codex-agents`, `readme` | Every `##` section of the rendered template must appear unchanged; extra local sections are allowed anywhere. Blocks other tools manage between `<!-- NAME begin -->` and `<!-- NAME end -->` are left out. |
 
 ## Rules
 
