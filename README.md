@@ -132,10 +132,14 @@ directories, sharing rules, risk level) live in a private local registry
 `~/.config/remote-machines/machines/<alias>.yaml`, which is never part of this repository. A single
 local CLI (`scripts/remote`) handles all operations over SSH using only `uv`: `probe` collects live
 state read-only, `run` executes foreground commands with the registered workdir and envs, `job`
-manages owner-tagged tmux background jobs, `git` ships local commits to your own task work copy on
-a shared server without pushing to GitHub first, and `bootstrap` drafts registry YAML from
-`~/.ssh/config` plus one read-only probe per host. `scripts/test-remote-machines.sh` checks
-registry merging and command composition without SSH.
+manages owner-tagged tmux background jobs, `git` ships local commits to your own work copy on a
+shared server without pushing to GitHub first, and `bootstrap` drafts registry YAML from
+`~/.ssh/config` plus one read-only probe per host.
+
+Work copies live at `~/worktrees/<owner>/<repo>/<task>` unless the registry sets `work_root`.
+When `run` or `job` uses one, it puts the repo's registered source dirs first on `PYTHONPATH`, so an
+editable install of the shared checkout cannot load in place of your code.
+`scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
 
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 

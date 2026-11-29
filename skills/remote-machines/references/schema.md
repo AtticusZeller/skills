@@ -49,7 +49,7 @@ Files starting with `_` are never machines.
 network: public
 shared: true
 history_off: true
-work_root: /root/localstorage
+work_root: /root/localstorage/me/worktrees  # not /root/localstorage: others' dirs live there
 envs:
   train: source /root/miniforge3/etc/profile.d/conda.sh && conda activate train
   proxy: source /public/bin/network_accelerate
