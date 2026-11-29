@@ -206,20 +206,20 @@ HOME="$mac" bash "$repo/skills/bootstrap-dev-machine/scripts/install-claude-stat
 { cat "$assets/ghostty-config.macos.ghostty"; printf 'font-size = 18\n'; } \
   >"$mac/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
 { cat "$assets/zshrc.macos"; printf 'alias mine=1\n'; } >"$mac/.zshrc"
-HOME="$mac" PROXY_URL=disabled bash "$repo/skills/bootstrap-dev-machine/scripts/install-machine-handoff.sh" \
-  --target-home "$mac" --platform macos --proxy-url disabled >/dev/null
+HOME="$mac" bash "$repo/skills/bootstrap-dev-machine/scripts/install-machine-handoff.sh" \
+  --target-home "$mac" --platform macos >/dev/null
 cat >"$repo/skills/bootstrap-dev-machine/scripts/check-dev-machine-macos.sh" <<'EOF'
 echo '[OK] brew: /opt/homebrew/bin/brew'
-echo '[MISSING] sbc'
+echo '[MISSING] jq'
 echo '[MANUAL] GitHub CLI login: gh auth login'
 exit 1
 EOF
-HOME="$mac" PROXY_URL=disabled bash "$doctor" --repo "$repo" --platform macos >"$tmp_dir/out" || true
+HOME="$mac" bash "$doctor" --repo "$repo" --platform macos >"$tmp_dir/out" || true
 expect ghostty OK
 expect zshrc OK
 expect codex-agents OK
 expect statusline-script OK
-expect command:sbc MISSING
+expect command:jq MISSING
 expect manual:GitHub WARN
 grep -q '^OK  *packages  *1 checks passed' "$tmp_dir/out" || fail "macOS OK count"
 printf 'echo hi\n' >"$repo/skills/bootstrap-dev-machine/scripts/check-dev-machine-macos.sh"

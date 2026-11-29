@@ -5,15 +5,12 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 asset_dir="${script_dir}/../assets"
 
 dry_run=false
-use_proxy=true
 skip_packages=false
 skip_conda=false
 skip_skills=false
 skip_context7=false
 skip_ghostty=false
-enable_dsw_persistent_prompt=false
 
-proxy_url="${PROXY_URL:-http://127.0.0.1:7890}"
 python_version="${BOOTSTRAP_PYTHON_VERSION:-3.12}"
 node_version="${BOOTSTRAP_NODE_VERSION:-24}"
 nvm_install_version="${BOOTSTRAP_NVM_VERSION:-v0.40.5}"
@@ -30,18 +27,14 @@ Usage: bootstrap-dev-machine.sh [options]
 
 Options:
   --dry-run              Print commands without changing the machine
-  --no-proxy             Do not export or configure proxy settings
   --skip-packages        Skip system package installation
   --skip-conda           Skip Miniforge (conda) installation
   --skip-skills          Skip personal and external agent skill installation
   --skip-context7        Install skills without running Context7 setup
   --skip-ghostty         Skip Ghostty terminal installation and config deployment
-  --enable-dsw-persistent-prompt
-                        Append the Alibaba Cloud DSW storage prompt to ~/.codex/AGENTS.md
   -h, --help             Show this help
 
 Environment:
-  PROXY_URL              Proxy URL (default: http://127.0.0.1:7890)
   BOOTSTRAP_PYTHON_VERSION  uv-managed Python version (default: 3.12)
   BOOTSTRAP_NODE_VERSION    nvm-managed Node major version (default: 24)
   BOOTSTRAP_NVM_VERSION     nvm installer tag (default: v0.40.5)
@@ -53,13 +46,11 @@ EOF
 while (($#)); do
   case "$1" in
     --dry-run) dry_run=true ;;
-    --no-proxy) use_proxy=false ;;
     --skip-packages) skip_packages=true ;;
     --skip-conda) skip_conda=true ;;
     --skip-skills) skip_skills=true ;;
     --skip-context7) skip_context7=true ;;
     --skip-ghostty) skip_ghostty=true ;;
-    --enable-dsw-persistent-prompt) enable_dsw_persistent_prompt=true ;;
     -h|--help)
       usage
       exit 0
@@ -156,29 +147,6 @@ run_node() {
 
 trap 'printf "[ERROR] phase failed: %s (line %s)\n" "${current_phase}" "${LINENO}" >&2' ERR
 
-configure_proxy() {
-  phase "Proxy"
-  if [[ "${use_proxy}" != true ]]; then
-    info "Proxy configuration skipped"
-    return
-  fi
-
-  export http_proxy="${proxy_url}"
-  export https_proxy="${proxy_url}"
-  export HTTP_PROXY="${proxy_url}"
-  export HTTPS_PROXY="${proxy_url}"
-  export no_proxy="${no_proxy:-localhost,127.0.0.1}"
-  export NO_PROXY="${NO_PROXY:-${no_proxy}}"
-
-  if command -v git >/dev/null 2>&1; then
-    run git config --global http.proxy "${proxy_url}"
-    run git config --global https.proxy "${proxy_url}"
-    info "Shell and Git proxy settings configured"
-  else
-    info "Shell proxy configured; Git settings will follow package installation"
-  fi
-}
-
 install_system_packages() {
   phase "System packages"
   if [[ "${skip_packages}" == true ]]; then
@@ -212,11 +180,6 @@ install_system_packages() {
       warn "Optional package unavailable: ${package}"
     fi
   done
-
-  if [[ "${use_proxy}" == true ]]; then
-    run git config --global http.proxy "${proxy_url}"
-    run git config --global https.proxy "${proxy_url}"
-  fi
 
   run mkdir -p "${HOME}/.local/bin"
   if command -v batcat >/dev/null 2>&1 && ! command -v bat >/dev/null 2>&1; then
@@ -307,15 +270,8 @@ install_python_tools() {
   fi
 
   run uv python install "${python_version}"
-  install_uv_tool sbc sing-box-cli
   install_uv_tool nvitop nvitop
   install_uv_tool wandb wandb
-}
-
-check_sing_box_config() {
-  if [[ ! -f "${HOME}/.config/sing-box/config.json" ]]; then
-    manual "Create ~/.config/sing-box/config.json before running sing-box"
-  fi
 }
 
 install_node() {
@@ -355,10 +311,6 @@ install_developer_clis() {
   if ! command -v gh >/dev/null 2>&1; then
     warn "gh was not available from the system package manager"
     manual "Install GitHub CLI (gh) from its official package or release"
-  fi
-  if ! command -v cc-switch >/dev/null 2>&1; then
-    warn "cc-switch is not installed automatically"
-    manual "Install cc-switch from its official release if needed"
   fi
 }
 
@@ -426,13 +378,9 @@ install_zsh_baseline() {
     fi
   fi
 
-  local p10k_template="${asset_dir}/p10k.zsh"
-  [[ -f "${p10k_template}" ]] || die "Missing asset: ${p10k_template}"
-  if [[ -f "${HOME}/.p10k.zsh" ]]; then
-    info "Keeping existing ~/.p10k.zsh"
-  else
-    run install -m 0644 "${p10k_template}" "${HOME}/.p10k.zsh"
-  fi
+  local -a prompt_args=(--target-home "${HOME}")
+  [[ "${dry_run}" != true ]] || prompt_args+=(--dry-run)
+  bash "${script_dir}/install-prompt-config.sh" "${prompt_args[@]}"
 
   local zsh_path
   zsh_path="$(command -v zsh || true)"
@@ -502,30 +450,11 @@ install_agent_skills() {
 
 deploy_machine_handoff() {
   phase "Machine handoff"
-  local -a args=(
-    --target-home "${HOME}"
-    --proxy-url "${proxy_url}"
-    --python-version "${python_version}"
-    --node-version "${node_version}"
-  )
-  if [[ "${dry_run}" == true ]]; then
-    args+=(--dry-run)
-  fi
-  bash "${script_dir}/install-machine-handoff.sh" "${args[@]}"
-}
-
-deploy_dsw_persistent_prompt() {
-  phase "DSW persistent storage prompt"
-  if [[ "${enable_dsw_persistent_prompt}" != true ]]; then
-    info "DSW persistent storage prompt skipped"
-    return
-  fi
-
   local -a args=(--target-home "${HOME}")
   if [[ "${dry_run}" == true ]]; then
     args+=(--dry-run)
   fi
-  bash "${script_dir}/install-dsw-persistent-prompt.sh" "${args[@]}"
+  bash "${script_dir}/install-machine-handoff.sh" "${args[@]}"
 }
 
 validate_machine() {
@@ -557,11 +486,9 @@ print_summary() {
   fi
 }
 
-configure_proxy
 install_system_packages
 install_conda
 install_python_tools
-check_sing_box_config
 install_node
 install_developer_clis
 install_zsh_baseline
@@ -582,6 +509,5 @@ statusline_args=(--target-home "${HOME}")
 bash "${script_dir}/install-claude-statusline.sh" "${statusline_args[@]}"
 install_agent_skills
 deploy_machine_handoff
-deploy_dsw_persistent_prompt
 validate_machine
 print_summary

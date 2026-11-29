@@ -3,7 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 installer="${script_dir}/install-machine-handoff.sh"
-asset_dir="${script_dir}/../assets"
+agents_dir="${script_dir}/../assets/agents"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
@@ -16,15 +16,24 @@ pass() {
   printf '[PASS] %s\n' "$*"
 }
 
+expected_agents() {
+  local output="$1"
+  local title="$2"
+  shift 2
+  local part
+  {
+    printf '%s\n' "$title"
+    for part in "$@"; do
+      printf '\n'
+      tr -d '\r' <"$part"
+    done
+  } >"$output"
+}
+
 run_installer() {
   local target="$1"
   shift
-  bash "$installer" \
-    --target-home "$target" \
-    --proxy-url "http://127.0.0.1:7890" \
-    --python-version "3.12" \
-    --node-version "24" \
-    "$@"
+  bash "$installer" --target-home "$target" "$@"
 }
 
 fresh="${tmp_dir}/fresh"
@@ -34,17 +43,12 @@ run_installer "$fresh"
   fail "Fresh handoff files were not created"
 [[ ! -e "${fresh}/AGENTS.md" ]] ||
   fail "Installer created duplicate home-level instructions"
-sed \
-  -e 's|{{PROXY_URL}}|http://127.0.0.1:7890|g' \
-  -e 's|{{PYTHON_VERSION}}|3.12|g' \
-  -e 's|{{NODE_VERSION}}|24|g' \
-  "${asset_dir}/AGENTS.machine.template.md" >"${tmp_dir}/AGENTS.expected.md"
-cmp -s "${fresh}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.expected.md" ||
-  fail "Rendered AGENTS.md does not preserve template fidelity"
-if grep -Eq '\{\{[^}]+\}\}' "${fresh}/.codex/AGENTS.md"; then
-  fail "Rendered handoff contains unresolved placeholders"
-fi
-pass "fresh machine handoff is rendered deterministically"
+expected_agents "${tmp_dir}/AGENTS.linux.expected.md" "# System Execution Notes" \
+  "${agents_dir}/common.md"
+cmp -s "${fresh}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.linux.expected.md" ||
+  fail "Rendered Linux AGENTS.md does not preserve template fidelity"
+pass "fresh Linux machine handoff is rendered deterministically"
+
 printf '@../.codex/AGENTS.md\n' >"${tmp_dir}/claude.expected"
 cmp -s "${fresh}/.claude/CLAUDE.md" "${tmp_dir}/claude.expected" ||
   fail "Claude global import was not installed"
@@ -86,6 +90,15 @@ run_installer "$existing"
 cmp -s "${existing}/.claude/CLAUDE.md" "${tmp_dir}/claude.tilde" ||
   fail "Existing home-relative import was duplicated"
 pass "shared global instructions preserve custom rules and existing imports"
+
+macos="${tmp_dir}/macos"
+mkdir -p "$macos"
+run_installer "$macos" --platform macos
+expected_agents "${tmp_dir}/AGENTS.macos.expected.md" "# macOS Execution Notes" \
+  "${agents_dir}/macos.md" "${agents_dir}/common.md"
+cmp -s "${macos}/.codex/AGENTS.md" "${tmp_dir}/AGENTS.macos.expected.md" ||
+  fail "Rendered macOS AGENTS.md does not preserve template fidelity"
+pass "macOS handoff is rendered deterministically"
 
 if run_installer "${tmp_dir}/fresh" --platform windows >/dev/null 2>&1; then
   fail "Installer accepted an unsupported platform"

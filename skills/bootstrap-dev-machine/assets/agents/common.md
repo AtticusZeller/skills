@@ -1,5 +1,3 @@
-# macOS Execution Notes
-
 ## Git Worktrees
 
 - By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
@@ -20,12 +18,6 @@
 ## Command Execution
 
 Execute short, one-off commands directly in the shell. For longer or complex scripts, save them to a temporary file before execution.
-
-## macOS
-
-- Homebrew lives at `/opt/homebrew` on Apple Silicon and `/usr/local` on Intel. Use `brew`; keep the Apple-provided `/bin/zsh` as the login shell.
-- Never run apt, systemctl, or CUDA/DSW setup on this host. Proxying is opt-in through `PROXY_URL`; do not assume a local proxy is running.
-- Use the MacBook bootstrap entry point in `~/dev/skills/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh`.
 
 ## Library Docs
 

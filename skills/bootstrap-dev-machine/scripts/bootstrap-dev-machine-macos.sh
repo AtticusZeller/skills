@@ -57,7 +57,7 @@ fi
 
 if [[ "$configure_only" != true ]]; then
   if [[ "$skip_packages" != true ]]; then
-    formulas=(git bash coreutils findutils gnu-sed uv ripgrep jq bat fd fzf tmux gh shellcheck sing-box)
+    formulas=(git bash coreutils findutils gnu-sed uv ripgrep jq bat fd fzf tmux gh shellcheck)
     for formula in "${formulas[@]}"; do
       "$brew_bin" list --versions "$formula" >/dev/null 2>&1 || run "$brew_bin" install "$formula"
     done
@@ -66,7 +66,7 @@ if [[ "$configure_only" != true ]]; then
     done
   fi
   run uv python install "$python_version"
-  for spec in 'hf:huggingface_hub' 'wandb:wandb' 'sbc:sing-box-cli'; do
+  for spec in 'hf:huggingface_hub' 'wandb:wandb'; do
     tool="${spec%%:*}"; package="${spec#*:}"
     command -v "$tool" >/dev/null 2>&1 || run env -u UV_DEFAULT_INDEX -u PIP_INDEX_URL uv tool install --python "$python_version" --default-index https://pypi.org/simple "$package"
   done
@@ -137,7 +137,7 @@ if [[ "$dry_run" == true ]]; then
 else
   uv run --python "$python_version" python "${script_dir}/install-macos-config.py"
 fi
-handoff_args=(--platform macos --proxy-url "${PROXY_URL:-disabled}" --python-version "$python_version" --node-version "$node_version")
+handoff_args=(--platform macos)
 [[ "$dry_run" != true ]] || handoff_args+=(--dry-run)
 bash "${script_dir}/install-machine-handoff.sh" "${handoff_args[@]}"
 
@@ -160,5 +160,4 @@ fi
 printf '\n[MANUAL] Account logins: gh auth login; hf auth login; wandb login; codex; claude.\n'
 printf '[MANUAL] Context7 account setup: bash %s/scripts/setup-context7.sh\n' "${skills_repo:-${PERSONAL_SKILLS_DIR:-$HOME/dev/skills}}"
 printf '[INFO] Shared Powerlevel10k prompt deployed; p10k configure is optional customization.\n'
-printf '[MANUAL] Provide a private sing-box config before running sing-box.\n'
 printf '[INFO] Open a new Ghostty window to load the MacBook shell configuration.\n'

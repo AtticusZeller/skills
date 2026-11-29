@@ -2,12 +2,9 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-asset_dir="${script_dir}/../assets"
+agents_dir="${script_dir}/../assets/agents"
 
 target_home="${HOME}"
-proxy_url="${PROXY_URL:-http://127.0.0.1:7890}"
-python_version="${BOOTSTRAP_PYTHON_VERSION:-3.12}"
-node_version="${BOOTSTRAP_NODE_VERSION:-24}"
 platform=linux
 dry_run=false
 
@@ -21,9 +18,6 @@ Preserve existing global instructions and Claude rules; add one Claude import.
 
 Options:
   --target-home <dir>     Home directory receiving the files (default: $HOME)
-  --proxy-url <url>       Public local proxy endpoint
-  --python-version <ver>  uv-managed Python version
-  --node-version <ver>    Default Node major version
   --platform <name>       Template set: linux or macos (default: linux)
   --dry-run               Report changes without writing files
   -h, --help              Show this help
@@ -56,21 +50,6 @@ while (($#)); do
       target_home="$2"
       shift 2
       ;;
-    --proxy-url)
-      require_value "$1" "$#"
-      proxy_url="$2"
-      shift 2
-      ;;
-    --python-version)
-      require_value "$1" "$#"
-      python_version="$2"
-      shift 2
-      ;;
-    --node-version)
-      require_value "$1" "$#"
-      node_version="$2"
-      shift 2
-      ;;
     --platform)
       require_value "$1" "$#"
       platform="$2"
@@ -96,52 +75,42 @@ done
 target_home="$(cd "$target_home" && pwd)"
 [[ -w "$target_home" ]] || die "Target home is not writable: ${target_home}"
 
-validate_input() {
-  local label="$1"
-  local value="$2"
-  [[ -n "$value" ]] || die "${label} must not be empty"
-  [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] ||
-    die "${label} must be a single line"
-  [[ "$value" != *'{{'* && "$value" != *'}}'* ]] ||
-    die "${label} must not contain template delimiters"
-}
-
 case "$platform" in
-  linux) template_suffix="" ;;
-  macos) template_suffix=".macos" ;;
-  *) die "Unsupported platform: ${platform}" ;;
+  linux)
+    title="# System Execution Notes"
+    parts=("${agents_dir}/common.md")
+    ;;
+  macos)
+    title="# macOS Execution Notes"
+    parts=("${agents_dir}/macos.md" "${agents_dir}/common.md")
+    ;;
+  *)
+    die "Unsupported platform: ${platform}"
+    ;;
 esac
-
-validate_input "Proxy URL" "$proxy_url"
-validate_input "Python version" "$python_version"
-validate_input "Node version" "$node_version"
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
-shopt -u patsub_replacement 2>/dev/null || true
 
-render_template() {
-  local source="$1"
-  local output="$2"
-  local line=""
+render_agents() {
+  local output="$1"
+  shift
+  local part line=""
 
-  [[ -f "$source" ]] || die "Missing handoff template: ${source}"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    # Tolerate CRLF checkouts so rendered files stay LF on every platform.
-    line="${line%$'\r'}"
-    line="${line//\{\{PROXY_URL\}\}/$proxy_url}"
-    line="${line//\{\{PYTHON_VERSION\}\}/$python_version}"
-    line="${line//\{\{NODE_VERSION\}\}/$node_version}"
-    printf '%s\n' "$line"
-  done <"$source" >"$output"
-
-  if grep -Eq '\{\{[^}]+\}\}' "$output"; then
-    die "Rendered handoff contains unresolved placeholders: ${source}"
-  fi
+  {
+    printf '%s\n' "$title"
+    for part in "$@"; do
+      [[ -f "$part" ]] || die "Missing handoff template: ${part}"
+      printf '\n'
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        printf '%s\n' "${line%$'\r'}"
+      done <"$part"
+    done
+  } >"$output"
 }
 
 agents_rendered="${tmp_dir}/AGENTS.md"
-render_template "${asset_dir}/AGENTS.machine${template_suffix}.template.md" "$agents_rendered"
+render_agents "$agents_rendered" "${parts[@]}"
 
 install_if_absent() {
   local source="$1"
@@ -161,7 +130,6 @@ install_if_absent() {
 
 codex_agents="${target_home}/.codex/AGENTS.md"
 claude_rules="${target_home}/.claude/CLAUDE.md"
-# Relative to ~/.claude/CLAUDE.md, so it also works when home contains spaces.
 claude_import='@../.codex/AGENTS.md'
 if [[ "$dry_run" != true ]]; then
   mkdir -p "${target_home}/.codex" "${target_home}/.claude"

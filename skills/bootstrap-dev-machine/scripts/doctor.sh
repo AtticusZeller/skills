@@ -127,7 +127,7 @@ if [[ "${platform}" == macos ]]; then
   ghostty_item="${asset_dir}/ghostty-config.macos.ghostty|${HOME}/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
   zshrc_asset="${asset_dir}/zshrc.macos"
   check_script="${skill_dir}/scripts/check-dev-machine-macos.sh"
-  handoff_args=(--platform macos --proxy-url "${PROXY_URL:-disabled}")
+  handoff_args=(--platform macos)
 else
   ghostty_item="${asset_dir}/ghostty-config.ghostty|${xdg}/ghostty/config.ghostty"
   zshrc_asset="${asset_dir}/zshrc.linux"
