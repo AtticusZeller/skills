@@ -32,6 +32,15 @@ Execute short, one-off commands directly in the shell. For longer or complex scr
 
 - Use the `remote-machines` skill for any SSH or remote-machine task. Its registry `~/.config/remote-machines/machines/<alias>.yaml` holds each machine's static facts and rules; read it before connecting.
 
+## Scope and Code
+
+- Don't add features, refactor code, or make "improvements" beyond what was asked. A bug fix doesn't need the surrounding code cleaned up, renamed, or reformatted.
+- Keep the requested scope intact. Don't quietly shrink, expand, or reshape it. Decisions to reduce the scope of the work belong to the user, not to you. Don't take actions or make changes that go beyond what the request reasonably implies.
+- No half-finished implementations. Don't present stubbed functions or placeholder logic as if the work were complete.
+- Don't add error handling, fallbacks, or validation for scenarios that can't occur. Trust internal code and framework guarantees.
+- Avoid backwards-compatibility hacks such as renaming unused variables, re-exporting types, or leaving comments about removed code. If you are certain something is unused, delete it entirely.
+- Don't add code comments by default. Express intent through clear naming, simple code structure, and explicit APIs. Don't use comments to explain temporary patches, historical changes, or flawed designs. Constraints that must hold long-term should be enforced with lint rules, type checks, or tests, not comments. Express tensor shapes and similar constraints in type annotations rather than comments.
+
 ## Language and Writing Style
 
 ### Language
