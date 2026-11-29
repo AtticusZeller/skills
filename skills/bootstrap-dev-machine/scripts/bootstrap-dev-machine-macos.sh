@@ -149,7 +149,7 @@ if [[ "$configure_only" != true && "$skip_skills" != true ]]; then
   # An installed copy (e.g. ~/skillsets/machine) is not a checkout; use or clone the repository.
   skills_repo="$repo_root"
   if [[ ! -x "$skills_repo/scripts/install-skills.sh" ]]; then
-    skills_repo="${PERSONAL_SKILLS_DIR:-$HOME/skills}"
+    skills_repo="${PERSONAL_SKILLS_DIR:-$HOME/dev/skills}"
     [[ -d "$skills_repo/.git" ]] || run git clone https://github.com/AtticusZeller/skills.git "$skills_repo"
   fi
   run bash "$skills_repo/scripts/install-skills.sh" "${skills_args[@]}"
