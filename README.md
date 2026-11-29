@@ -26,6 +26,8 @@ bash ~/skills/scripts/install-skills.sh
 
 The script also removes global copies of skills whose scope is not `global`, and skillset copies that are no longer in their group.
 
+Pi loads project skills (skillsets and bundles) only after project trust: accept its prompt or run `/trust` once per directory, or start it with `pi -a`. Claude Code and Codex load them without a prompt.
+
 Install bundles into a repository (default: the current directory) or an empty directory:
 
 ```bash
