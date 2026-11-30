@@ -35,7 +35,7 @@ Execute short, one-off commands directly in the shell. For longer or complex scr
 ## Scope and Code
 
 - Change only what was asked; a bug fix doesn't need the surrounding code cleaned up, renamed, or reformatted. Don't quietly shrink or reshape the scope either: reducing it is the user's decision.
-- Don't present stubbed functions or placeholder logic as finished work.
+- Don't leave an implementation half-finished, and don't present stubbed functions or placeholder logic as finished work.
 - Don't add error handling, fallbacks, or validation for cases that can't occur; trust internal code and framework guarantees.
 - Delete code you are certain is unused instead of keeping compatibility shims, re-exports, renamed variables, or comments about what was removed.
 - Don't add code comments by default. Express intent through naming, structure, and explicit APIs; enforce lasting constraints with lint rules, type checks, or tests; put tensor shapes and similar constraints in type annotations.
