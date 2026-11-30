@@ -14,7 +14,6 @@
   "skills": [
     { "name": "remote-machines", "source": "personal", "scope": "global" },
     { "name": "develop-feature", "source": "personal", "scope": "global" },
-    { "name": "init-repo-agents", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
 
     { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },
