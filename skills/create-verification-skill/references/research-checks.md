@@ -1,8 +1,8 @@
 # Research Repository Checks
 
 These checks are written into the feature recipes of a verification skill for a training or
-evaluation codebase. They run the real entry points, so they are L3 (runtime) in `develop`'s
-layers. Checks only a person can run are L5.
+evaluation codebase. They run the real entry points, so they are L3 (runtime) in the L1–L5
+verification layers. Checks only a person can run are L5.
 
 ## Tiny-config smoke run
 
@@ -14,8 +14,8 @@ Run the whole pipeline through the real entry point in minutes:
 - Write output to a fresh directory per run.
 - Pass: exit code 0, the expected artifacts exist (checkpoint, metrics file, logs), every logged
   loss is finite, and the step count matches.
-- If the repository has no tiny config, adding one is a `Change` item of the confirmed `develop`
-  issue, made in its worktree.
+- If the repository has no tiny config, adding one is a `Change` item of the confirmed issue
+  (`plan-issue`), made in its `ship-issue` worktree.
 
 ## Single-batch overfit
 
@@ -69,5 +69,6 @@ judgment of samples. Write each one as:
 - the pass criterion, stated as something observable;
 - what to post back: a number, a file or a short video, and where to post it.
 
-These go under `## Human checks` in the generated `SKILL.md`, and into a `develop` issue as
-`(L5)` `Verification` items. Never report a command you only supplied as a check that passed.
+These go under `## Human checks` in the generated `SKILL.md`, and into the issue (`plan-issue`) as
+`(L5)` `Verification` items, checked during `verify-pr`. Never report a command you only supplied
+as a check that passed.

@@ -7,7 +7,7 @@ Usage: scaffold-verify-skill.sh --repo DIR --name NAME
 
 Create the skeleton of a repository's verification skill verify-NAME:
 
-  DIR/.agents/skills/verify-NAME/SKILL.md            (Codex and Pi read .agents/skills)
+  DIR/.agents/skills/verify-NAME/SKILL.md            (Codex, Pi and Antigravity read .agents/skills)
   DIR/.agents/skills/verify-NAME/agents/openai.yaml
   DIR/.agents/skills/verify-NAME/features/README.md
   DIR/.claude/skills/verify-NAME -> ../../.agents/skills/verify-NAME   (Claude Code)

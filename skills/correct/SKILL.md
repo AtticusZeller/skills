@@ -1,6 +1,6 @@
 ---
 name: correct
-description: Turn the mistakes agents keep repeating in a repository into checks that make them impossible. Mines history for mistake classes, picks the strongest layer that can stop each one (architecture, types and lint and tests, runtime, written rule, human), and files them as an issue for the develop flow; nothing changes in code until the human confirms. Use for /correct, or when the human corrects an agent for a mistake that has happened before.
+description: Turn the mistakes agents keep repeating in a repository into checks that make them impossible. Mines history for mistake classes, picks the strongest layer that can stop each one (architecture, types and lint and tests, runtime, written rule, human), and files them as a guardrail issue through plan-issue for delivery via ship-issue and verify-pr; nothing changes in code until the human confirms. Use for /correct, or when the human corrects an agent for a mistake that has happened before.
 disable-model-invocation: true
 ---
 
@@ -12,9 +12,13 @@ qualify. Plan for a contributor who reads only the files it opened, copies the n
 and stops at the first version that runs. A change that looks right from one file should then be
 right for the whole repository.
 
-This skill produces an issue. The implementation goes through the `develop` skill: its issue
-format, its human confirmation, its worktree, pull request and gates. Do not edit code, rules or
-checks before the human has confirmed that issue.
+`/correct` is the dedicated ratchet for recurring mistake classes. Regular feature issues do not
+carry a mandatory prevention table; only guardrail issues produced by `/correct` do.
+
+This skill produces a guardrail issue through `plan-issue` (its issue format and human
+confirmation). Once confirmed, delivery goes through `ship-issue` (worktree, implementation,
+local check command, draft pull request) and `verify-pr` (independent verification and review).
+Do not edit code, rules or checks before the human has confirmed that issue.
 
 ## 1. Collect the evidence
 
@@ -36,8 +40,8 @@ or issue comment link, or a reproduction.
 
 ## 3. Pick the layer for each class
 
-Try the layers from the strongest down and stop at the first one that works. The layer names are
-the ones `develop` uses in its issue template:
+Try the layers from the strongest down and stop at the first one that works. These five layers
+(`L1`–`L5`) structure the prevention table in a `/correct` guardrail issue:
 
 1. **L1 architecture.** Make the mistake impossible to write. Give each piece of state a single
    owner and each task a single supported path. Hide internals so that the wrong import fails.
@@ -58,7 +62,8 @@ Mechanisms that fit Python and PyTorch repositories are listed in
 
 ## 4. File the issue
 
-Write the issue with `develop`'s `references/issue.md`. In a Chinese issue the section is called
+File the guardrail issue with `plan-issue` and include a prevention table for the mistake classes
+found (regular feature issues omit this section). In a Chinese issue the section is called
 `## 这类错误由什么来防止`.
 
 - Each mistake class gets one row in that section's table. The row gives the evidence, the layer
@@ -72,15 +77,16 @@ Write the issue with `develop`'s `references/issue.md`. In a Chinese issue the s
   human who approved it. The approval is recorded on the issue.
 - If several classes need different owners or reviewers, write several issues.
 
-Then stop and ask the human to confirm, as `develop` requires. Once the human confirms, continue
-as the `develop` implementer.
+Then stop and ask the human to confirm, as `plan-issue` requires. Once the human confirms, hand
+implementation to `ship-issue` and independent verification to `verify-pr`.
 
 ## 5. The gate
 
-Every new check runs inside the repository's single local check command, the one `develop`'s
-gates run (tests, then lint and type checks, then smoke or `verify-<repo>`). If the repository
-has no such command, the issue adds one. When CI exists, CI runs the same command. Without CI,
-that local command is the gate, and the pull request records its output at the head commit.
+Every new check runs inside the repository's single local check command, the one `ship-issue` and
+`verify-pr` run (tests, then lint and type checks, then smoke or `verify-<repo>`). If the
+repository has no such command, the issue adds one. When CI exists, CI runs the same command.
+Without CI, that local command is the gate, and the pull request records its output at the head
+commit.
 
 ## 6. Keep the rule table
 

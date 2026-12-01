@@ -13,9 +13,9 @@ will read it cold, in the middle of a task, without ever having seen the reposit
 ## Where the skill goes
 
 The skill lives at `.agents/skills/verify-<repo>/`, with a relative symlink
-`.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Codex and Pi read
-`.agents/skills`, and Claude Code reads only `.claude/skills`. Claude Code follows the symlink,
-so one copy serves all three. `scripts/scaffold-verify-skill.sh` creates both.
+`.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Codex, Pi and Antigravity
+discover `.agents/skills` natively, and Claude Code reads `.claude/skills` and follows the
+symlink, so one copy serves all four. `scripts/scaffold-verify-skill.sh` creates both.
 
 ## 1. Survey the repository (read-only)
 
@@ -45,9 +45,10 @@ scaffolding, and remove it during cleanup.
 ## 2. Enter a confirmed issue and worktree
 
 Every write comes after this step: fixing the build, adding a tiny config, scaffolding, filling
-the skill. Write a `develop` issue whose `Change` items are the verification skill and each fix
-or config the survey showed is needed. Wait for the human to confirm it, then start its worktree
-as `develop` describes. Run everything below inside that worktree.
+the skill. File and confirm an issue through `plan-issue` (or the repository's issue flow) whose
+`Change` items are the verification skill and each fix or config the survey showed is needed. Wait
+for the human to confirm it, then start its worktree with `ship-issue`. Run everything below
+inside that worktree.
 
 ## 3. Scaffold
 
@@ -57,7 +58,7 @@ scripts/scaffold-verify-skill.sh --repo <repo-root> --name <repo>
 
 The script writes `SKILL.md`, `agents/openai.yaml` and `features/README.md` from `assets/` and
 creates the symlink. Existing files are kept, so a rerun is safe. The generated skill can be
-invoked implicitly, so `develop`'s gates and other agents can reach it by its description.
+invoked implicitly, so `ship-issue`, `verify-pr` and other agents can reach it by its description.
 
 ## 4. Fill every section
 
@@ -118,9 +119,9 @@ them.
 
 ## 7. Deliver
 
-Commit the generated skill on the issue's task branch and continue with `develop`'s gates, pull
-request and review. Until a maintenance skill exists, the change that alters a feature also
-updates that feature's map file.
+Commit the generated skill on the issue's task branch and continue with `ship-issue` (local checks
+and draft pull request) and `verify-pr` (independent verification and review). Until a maintenance
+skill exists, the change that alters a feature also updates that feature's map file.
 
 ---
 

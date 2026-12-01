@@ -9,19 +9,25 @@ Prints tab-separated lines, newest first:
     <modified, UTC ISO-8601>\t<harness>\t<path>
 
 Only the session's own metadata decides the directory: the Codex `session_meta` header's
-`payload.cwd`, the Pi `session` header's `cwd`, and for Claude Code the top-level `cwd` of the
-first record that carries a `sessionId`. A `cwd` nested anywhere else is ignored.
+`payload.cwd`, the Pi `session` header's `cwd`, for Claude Code the top-level `cwd` of the
+first record that carries a `sessionId`, and for Antigravity the `workspace_uris` in
+`conversation_summaries.db` (falling back to `history.jsonl` for conversations absent from
+the database). A `cwd` nested anywhere else is ignored.
 
-Roots can be overridden with CLAUDE_PROJECTS_DIR, CODEX_SESSIONS_DIR and PI_SESSIONS_DIR.
+Roots can be overridden with CLAUDE_PROJECTS_DIR, CODEX_SESSIONS_DIR, PI_SESSIONS_DIR and
+ANTIGRAVITY_DIR.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import sqlite3
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,19 +50,23 @@ def first_record(path: Path) -> dict | None:
     return next(records(path), None)
 
 
+def normalize_cwd(raw: object) -> str | None:
+    if isinstance(raw, str) and raw:
+        return os.path.normpath(raw)
+    return None
+
+
 def codex_cwd(path: Path) -> str | None:
     record = first_record(path)
     if record and record.get("type") == "session_meta" and isinstance(record.get("payload"), dict):
-        cwd = record["payload"].get("cwd")
-        return cwd if isinstance(cwd, str) else None
+        return normalize_cwd(record["payload"].get("cwd"))
     return None
 
 
 def pi_cwd(path: Path) -> str | None:
     record = first_record(path)
     if record and record.get("type") == "session":
-        cwd = record.get("cwd")
-        return cwd if isinstance(cwd, str) else None
+        return normalize_cwd(record.get("cwd"))
     return None
 
 
@@ -64,10 +74,85 @@ def claude_cwd(path: Path) -> str | None:
     for index, record in enumerate(records(path)):
         if index >= CLAUDE_SCAN_RECORDS:
             return None
-        cwd = record.get("cwd")
-        if isinstance(cwd, str) and isinstance(record.get("sessionId"), str):
+        cwd = normalize_cwd(record.get("cwd"))
+        if cwd is not None and isinstance(record.get("sessionId"), str):
             return cwd
     return None
+
+
+def decode_file_uri(uri: str) -> str | None:
+    parsed = urllib.parse.urlparse(uri)
+    if parsed.scheme != "file" or parsed.netloc not in ("", "localhost") or not parsed.path:
+        return None
+    return normalize_cwd(urllib.parse.unquote(parsed.path))
+
+
+def valid_conversation_id(raw: object) -> str | None:
+    if (
+        not isinstance(raw, str)
+        or not raw
+        or raw in (".", "..")
+        or "/" in raw
+        or "\\" in raw
+        or "\x00" in raw
+    ):
+        return None
+    return raw
+
+
+def antigravity_transcript(root: Path, conversation_id: str) -> Path | None:
+    path = root / "brain" / conversation_id / ".system_generated" / "logs" / "transcript.jsonl"
+    return path if path.is_file() else None
+
+
+def antigravity_sessions(root: Path, wanted: set[str]) -> Iterator[Path]:
+    if not root.is_dir():
+        return
+    seen_paths: set[Path] = set()
+    seen_db_ids: set[str] = set()
+
+    db = root / "conversation_summaries.db"
+    if db.is_file():
+        try:
+            uri = db.resolve().as_uri() + "?mode=ro"
+            with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as conn:
+                rows = conn.execute("SELECT conversation_id, workspace_uris FROM conversation_summaries")
+                for raw_cid, raw_uris in rows:
+                    cid = valid_conversation_id(raw_cid)
+                    if cid is None or not isinstance(raw_uris, str):
+                        continue
+                    try:
+                        uris = json.loads(raw_uris)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(uris, list) or not uris:
+                        continue
+                    seen_db_ids.add(cid)
+                    if not any(isinstance(item, str) and decode_file_uri(item) in wanted for item in uris):
+                        continue
+                    transcript = antigravity_transcript(root, cid)
+                    if transcript is not None:
+                        key = transcript.resolve()
+                        if key not in seen_paths:
+                            seen_paths.add(key)
+                            yield transcript
+        except sqlite3.Error:
+            pass
+
+    history = root / "history.jsonl"
+    if history.is_file():
+        for record in records(history):
+            cid = valid_conversation_id(record.get("conversationId"))
+            if cid is None or cid in seen_db_ids:
+                continue
+            if normalize_cwd(record.get("workspace")) not in wanted:
+                continue
+            transcript = antigravity_transcript(root, cid)
+            if transcript is not None:
+                key = transcript.resolve()
+                if key not in seen_paths:
+                    seen_paths.add(key)
+                    yield transcript
 
 
 def candidates(root: Path, pattern: str) -> Iterator[Path]:
@@ -101,6 +186,12 @@ def main() -> int:
             mtime = path.stat().st_mtime
             if mtime >= cutoff and session_cwd(path) in wanted:
                 found.append((mtime, harness, path))
+
+    antigravity_root = Path(os.environ.get("ANTIGRAVITY_DIR", home / ".gemini/antigravity-cli"))
+    for path in antigravity_sessions(antigravity_root, wanted):
+        mtime = path.stat().st_mtime
+        if mtime >= cutoff:
+            found.append((mtime, "antigravity", path))
 
     found.sort(key=lambda item: item[0], reverse=True)
     for mtime, harness, path in found[: args.limit]:

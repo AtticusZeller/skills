@@ -28,6 +28,10 @@
     { "name": "clean-comments", "source": "AtticusZeller/no-comments", "scope": "global" },
     { "name": "how", "source": "cursor/plugins", "scope": "global" },
     { "name": "why", "source": "cursor/plugins", "scope": "global" },
+    { "name": "principle-fix-root-causes", "source": "cursor/plugins", "scope": "global" },
+    { "name": "principle-boundary-discipline", "source": "cursor/plugins", "scope": "global" },
+    { "name": "principle-test-behavior-not-implementation", "source": "cursor/plugins", "scope": "global" },
+    { "name": "principle-encode-lessons-in-structure", "source": "cursor/plugins", "scope": "global" },
     { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
     { "name": "wandb-primary", "source": "wandb/skills", "scope": "bundle", "group": "ml" },
 
