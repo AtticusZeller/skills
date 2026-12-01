@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ship Issue"
+  short_description: "Owner workflow: worktree, implementation, repo gates, docs sync, and one PR per confirmed issue."
+  default_prompt: "Use $ship-issue to create the issue-N worktree, implement the confirmed issue, run L2/L3 gates, sync allowlisted docs, and open a verification-ready pull request."
+policy:
+  allow_implicit_invocation: false
