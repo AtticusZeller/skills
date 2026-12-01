@@ -1,37 +1,31 @@
 # Docs Allowlist Check
 
-`scripts/check-docs.sh` fails when a documentation directory holds a file its allowlist does not
-permit, and lists the permitted types in the error.
+`scripts/check-docs.sh` fails when a documentation directory contains a file outside its allowlist
+and prints the permitted types on stderr.
 
 ```bash
 bash scripts/check-docs.sh [--allowlist FILE] [DOCS_DIR]   # scan mode
 bash scripts/check-docs.sh --staged [DOCS_DIR]             # index mode
 ```
 
-- `DOCS_DIR` defaults to `docs`; the allowlist defaults to `DOCS_DIR/.docs-allowlist`.
-- Scan mode reads the working tree. Inside a git work tree it checks files git would track:
-  tracked and present, or untracked and not ignored. Outside git it checks every file and symlink.
-  `--allowlist` reads an allowlist from elsewhere, which audits a repository without writing to
-  it. Use scan mode for audits and CI.
-- Index mode (`--staged`) resolves `DOCS_DIR` (relative to the current directory) to a path in
-  the repository and reads both the file list and the allowlist from the git index at that path,
-  so it checks exactly the snapshot about to be committed. It never reads the working-tree
-  directory, which may be missing or replaced. Use it in pre-commit hooks. It does not accept
-  `--allowlist`.
-- Exit status: `0` all files allowed, `1` disallowed files found, `2` usage or setup error
-  (missing docs directory, missing or unstaged allowlist, unreadable allowlist, a failed file
-  listing, or no usable temporary directory).
-
-Run it from the repository root. To check several documentation directories, run it once per
-directory.
+- **Defaults:** `DOCS_DIR` defaults to `docs`; allowlist defaults to `DOCS_DIR/.docs-allowlist`.
+  Run from the repository root, once per directory when checking several.
+- **Scan mode (audits, CI):** reads the working tree. Inside a git work tree it checks files git
+  would track (tracked and present, or untracked and not ignored); outside git it checks every file
+  and symlink. `--allowlist FILE` audits with an external file without writing to the repository.
+- **Index mode (`--staged`, pre-commit):** resolves `DOCS_DIR` relative to the current directory to
+  a repository path and reads both file list and allowlist from the git index (never the
+  working-tree directory, which may be missing or replaced). Rejects `--allowlist`.
+- **Exit codes:** `0` all files allowed (or `-h`/`--help` usage), `1` disallowed files found, `2`
+  usage or setup error (missing docs directory, missing/unstaged/unreadable allowlist, control
+  characters in `DOCS_DIR` or `--allowlist`, failed file listing, or no usable temporary directory).
 
 ## Allowlist Format
 
-One glob per line, relative to the docs directory, optionally followed by `# description`. The
-line splits at the first `#`; surrounding whitespace is trimmed from the glob and the description,
-and spaces inside the glob are kept, so a glob cannot contain `#`. The description is printed in
-the error message, so write it for the person who hit the error. Lines starting with `#` and blank
-lines are ignored. The allowlist file itself is always permitted.
+One glob per line relative to `DOCS_DIR`, optionally followed by `# description`. Splits at the
+first `#`; outer whitespace is trimmed from glob and description while interior spaces in the glob
+are kept (so globs cannot contain `#`). Descriptions appear in error messages. Blank lines and
+`#`-comment lines are ignored; `.docs-allowlist` itself is always permitted.
 
 | Glob | Matches |
 |---|---|
@@ -39,7 +33,7 @@ lines are ignored. The allowlist file itself is always permitted.
 | `**/` | zero or more directories |
 | `?` | one character other than `/` |
 
-Starting point for a repository with one docs directory per method:
+Starter allowlist for one docs subdirectory per method:
 
 ```text
 */*-spec.md          # method spec: definitions, formulas, reproduction choices
@@ -48,10 +42,9 @@ Starting point for a repository with one docs directory per method:
 AGENTS.md            # rules for agents writing docs
 ```
 
-Add a type only for knowledge that code and git cannot reproduce; plans, logs, overviews, code maps,
-and command notebooks do not qualify.
+Extend the allowlist only for content that satisfies `SKILL.md`.
 
-## Wiring It Into a Repository
+## Wiring Into a Repository
 
 Copy the script into the repository so hooks and CI do not depend on a local skill install, then
 commit both files:
@@ -75,17 +68,16 @@ repos:
         always_run: true
 ```
 
-Plain git hook, when the repository does not use pre-commit. Resolve the hook path with git: in a
-linked worktree `.git` is a file, hooks live in the main repository and are shared by every
-worktree, and `core.hooksPath` may move them elsewhere. Git runs the hook from the top of the
-worktree being committed, so the relative script path works in each worktree.
+Plain git hook: resolve the path with git, since linked worktrees share hooks in the main
+repository and `core.hooksPath` may relocate them. Git runs hooks from the worktree root, so the
+relative script path works across worktrees. Inspect an existing hook before editing:
 
 ```bash
 hook="$(git rev-parse --git-path hooks/pre-commit)"
-cat "$hook" 2>/dev/null   # read an existing hook before changing it
+cat "$hook" 2>/dev/null
 ```
 
-- No hook yet: create it.
+- Absent: create it:
 
   ```bash
   mkdir -p "$(dirname "$hook")"
@@ -93,12 +85,11 @@ cat "$hook" 2>/dev/null   # read an existing hook before changing it
   chmod +x "$hook"
   ```
 
-- A hook exists: add `bash scripts/check-docs.sh --staged docs || exit 1` to it with an editor,
-  before any final `exec` or `exit` line so it runs. Never overwrite the existing hook with a
-  redirect. A hook generated by a tool (pre-commit, husky, lefthook) belongs to that tool; add the
-  check through the tool's own configuration instead.
+- Present: insert `bash scripts/check-docs.sh --staged docs || exit 1` before any final `exec` or
+  `exit` without overwriting. Configure hooks generated by pre-commit, husky, or lefthook through
+  that tool instead.
 
-GitHub Actions step, after `actions/checkout`:
+GitHub Actions step (after `actions/checkout`):
 
 ```yaml
 - name: Docs allowlist
@@ -107,12 +98,11 @@ GitHub Actions step, after `actions/checkout`:
 
 ## Migrating an Existing Docs Directory
 
-Run the check with the target allowlist before adding it to the repository, so it lists every file
-to migrate without changing anything:
+Audit against the target allowlist without modifying the repository:
 
 ```bash
 bash <this-skill>/scripts/check-docs.sh --allowlist /tmp/target-allowlist docs
 ```
 
-Move each listed file's surviving knowledge into a spec or experiment record, move plans and open
-questions into GitHub issues, and delete the rest; then commit the allowlist and enable the hook.
+Move surviving knowledge into allowlisted docs, relocate process content per `SKILL.md`, delete the
+rest, then commit the allowlist and enable the hook.

@@ -1,10 +1,8 @@
 # Judgment Attribution
 
-Specs and experiment records outlive the discussion that produced them. A month later the reader
-needs to know which claims were measured, which a human decided, and which an agent guessed.
-
-Write clear results (measured numbers, observed curves) directly, without a label. Label every
-judgment that is not a direct measurement with its source, and with a date where it is a decision:
+Write direct measurements (numbers, observed curves) plainly without a label. Label every
+non-measured judgment with its source—and its date when it is a decision—so later readers can tell
+measured facts, human decisions, and agent guesses apart:
 
 | Label | Use for |
 |---|---|
@@ -14,17 +12,17 @@ judgment that is not a direct measurement with its source, and with a date where
 | `Agent 推断` | An inference the agent drew; state what it rests on |
 | `未验证` | Added to any of the above when nothing has tested it yet |
 
-The labels are fixed strings; keep them verbatim so they stay searchable, whatever language the
-surrounding text uses.
+Keep these labels verbatim so they stay searchable regardless of document language.
 
 Rules:
 
 - Never merge a human judgment and an agent inference into one unattributed claim.
-- Never upgrade an inference into a finding. An `Agent 推断` becomes a plain statement only after a
-  measurement confirms it, and the record then cites that measurement.
-- Do not turn an upstream or paper claim into local verification; say whose claim it is.
-- When the human's claim conflicts with the data, keep the claim with its label and put the
-  conflicting evidence beside it.
+- Never upgrade an inference into a finding; an `Agent 推断` becomes a plain statement only after
+  a measurement confirms it and the record cites that measurement.
+- Do not present an upstream or paper claim as local verification; name its source.
+- Keep the human's judgments from discussion—including unverified claims, claims conflicting with
+  data, and claims you disagree with—under their label, with conflicting evidence or your
+  disagreement and reason beside them.
 
 Example:
 
