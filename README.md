@@ -91,6 +91,18 @@ This skill agrees a plan with the human first, then lets that plan govern
 implementation, an external code review, static checks, documentation sync, and
 closeout into `docs/<area>/log.md`.
 
+Install the decision-trail and audit skill globally (manual-only: `/show-me-your-work`):
+
+```bash
+npx skills add AtticusZeller/skills --skill show-me-your-work -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill maintains an append-only TSV decision trail (`decisions.tsv` or `.audit/<slug>.tsv`)
+via `scripts/log.sh`, audits the trail against the active run's transcript across Claude Code,
+Codex, Pi, and Antigravity, and runs a cross-model review to produce an `Attention` section for
+handoffs and pull request descriptions. `scripts/test-log.sh` verifies header creation, cell
+sanitization, formula-prefix escaping, and argument validation.
+
 Install the remote machines skill globally:
 
 ```bash
