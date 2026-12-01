@@ -14,7 +14,6 @@
   "skills": [
     { "name": "remote-machines", "source": "personal", "scope": "global" },
     { "name": "develop-feature", "source": "personal", "scope": "global" },
-    { "name": "init-repo-agents", "source": "personal", "scope": "global" },
     { "name": "correct", "source": "personal", "scope": "global" },
     { "name": "reflect", "source": "personal", "scope": "global" },
     { "name": "create-verification-skill", "source": "personal", "scope": "global" },
