@@ -6,137 +6,89 @@ disable-model-invocation: true
 
 # Codebase Map
 
-A codebase map lets a reader build a mental model of a repository before deciding anything about it:
-what runs where, which file does what, and how the pieces talk. Diagrams, annotated file trees, and
-tables carry the content; prose explains only what a picture cannot, such as why a connection runs one
-way or a constraint that is not visible in code.
-
-The map is a snapshot of one commit. It is written to `/tmp/codebase-map/<repo>-<commit>.md`, names
-that commit on its first lines, and is never written into the repository or kept in sync with the code.
-When the code moves on, generate a new map. If the user wants to keep a copy, write it to a path outside
-the repository that they choose.
+Generate a one-off visual map of a git repository under `/tmp`: diagrams, annotated file trees, and
+tables carry the structure; prose only explains what a picture cannot (such as why a connection is
+one-way or an out-of-code constraint). Pin the map to one commit and never commit it; regenerate when
+the code moves on.
 
 Choose by the question:
 
-- `/how` answers one question about how something works, in the conversation.
-- `/why` answers why something is the way it is.
-- This skill produces the complete map: every entry point, the file tree, and the interaction diagrams.
+- `/how`: how one subsystem or path works, answered in chat.
+- `/why`: design rationale from commits and PRs.
+- `/codebase-map`: the full repository map — entry points, file trees, and module interactions.
 
-## Pin the Snapshot
+## 1. Pin the Snapshot
 
-Run from the repository; `<skill-dir>` is the directory that holds this file. The default revision is
-`HEAD`; pass `--rev <ref>` to map a branch, tag, or commit.
+Run from the repository (`<skill-dir>` holds this file):
 
 ```bash
 <skill-dir>/scripts/codebase-map target --repo . [--rev <ref>]
 ```
 
-It resolves the revision to its commit and writes that commit's blobs byte for byte to a source
-directory, with no export or checkout attributes applied. It refuses an `--out-dir` inside the
-repository (exit 2). It prints three lines: the map file, the exported source directory, and the
-snapshot line. Write the map to the map file and put the snapshot line directly under the title,
-unchanged. The script needs only `uv`.
+It prints the map path, an exported source directory for that commit (default `HEAD`), and the
+snapshot line. Write the map to that path and place the snapshot line verbatim directly under the
+title. Read code only from the exported source directory, never the working tree. Submodules are not
+exported; treat them as external parts. When two branches matter, run `target --rev` for each, map
+the first, and read the second from its own export.
 
-Read code only from the exported source directory, never from the working tree: the checkout may be on
-another branch or carry uncommitted changes, and the map must describe the commit its snapshot line
-names. Submodules are not exported; map them as parts outside the repository. When two branches matter,
-run `target --rev` for each, map the first, read the other from its own export, and compare them in the
-branch comparison section.
+## 2. Inspect Before Writing
 
-## Read Before Writing
+In the exported source directory, read repo docs first and treat them as claims to verify against
+code; surface contradictions instead of silently picking one side. Inspect:
 
-1. In the exported source directory, read the README, `AGENTS.md` or `CLAUDE.md`, and the
-   repository's own docs, then the code:
-   - each entry point's arguments, what it reads, what it writes, and where its artifacts go;
-   - the config system: which config files exist, what resolves them, which entries share them;
-   - processes that run elsewhere, such as workers, servers, devices, or other machines, and the
-     protocol between them;
-   - the actual imports, for every dependency arrow you will draw.
-2. Treat the docs as claims to verify against code. Surface contradictions to the user instead of
-   silently picking one side.
-3. Find the parts that live outside the repository: submodules, forks cloned during setup, other
-   repositories, services on other machines. When they are not available locally, describe them from
-   the imports and calls the repository makes into them, and say so next to the snapshot line.
+- Entry points: arguments, inputs, outputs, and artifact locations.
+- Config resolution and shared configs across entry points.
+- Remote or separate processes (workers, servers, devices) and their wire protocols.
+- Real imports backing every dependency arrow you draw.
 
-## Map Structure
+For parts outside the repository unavailable locally (submodules, external repos, remote services),
+describe them from the repository's imports and calls and note that next to the snapshot line.
 
-Write in the language the user reads and keep identifiers, paths, and interface names unchanged. Use
-this order. Drop a section that has nothing to show, and rename parts to fit the repository: a library
-has public modules where a service has processes.
+## 3. Map Structure
+
+Write in the language the user reads, keeping identifiers, paths, and interface names unchanged. Drop
+empty sections and adapt names to the repository (public modules for a library, processes for a
+service). Show structure only — omit plans, proposals, run results, and change history.
 
 0. **Title and snapshot line** from `target`.
-1. **Overview**: one mermaid `flowchart LR`. Use a `subgraph` per machine, process, or deployable,
-   entry points as nodes, artifacts such as datasets, builds, or checkpoints as labels on thin arrows,
-   and runtime connections as thick arrows (`<==>`). Follow it with a small table of connection types:
-   how each is started, who drives each step, request → reply.
-2. **Entry points**: one table, Purpose | Runs on | Command | Inputs | Outputs. Commands use
-   placeholders such as `<config>`; define path placeholders once below the table. Note missing
-   capabilities briefly, for example that no offline evaluation entry exists.
-3. **File map**: annotated trees in `text` blocks, one per area, such as entries and configs, the core
-   package, and each side that runs elsewhere. Give each file one line: its name, at least two spaces,
-   then its responsibility in a few words. Put minor siblings on one shared line as `a.py · b.py`. Leave
-   out tests, caches, generated files, function lists, and `__init__.py` files that define no public
-   interface. `check` reads the names before the two-space gap as paths.
-4. **Module interactions**: one diagram per flow, then input/output tables.
-   - Build, training, or data pipeline: a `flowchart` from inputs and config to the produced artifact.
-   - Each runtime loop, such as a request path, a job loop, or a device loop: a `sequenceDiagram` with
-     a `box` per machine or process, `actor` for humans, and messages that name the data being moved.
-   - Layering: a `flowchart TB` with one subgraph per layer, arrows meaning "imports", built from the
-     real imports.
-   - Input/output tables, Module | Inputs | Outputs, for the modules that appear in the diagrams.
-   - A protocol table, Request | Sender provides | Reply, wherever processes talk over a wire protocol.
-   Short shared conventions, such as a data layout or a transform chain, may sit in a small fenced
-   block without a language tag beside the diagram that uses them; `text` blocks are for file trees.
-5. **Branch comparison**: only when two branches matter, as Content | branch A | branch B.
-6. **Known couplings**: optional, as Interface | Current assumption | Location, for interfaces that
-   still carry one implementation's or one deployment's assumptions. State facts; leave decisions to
-   the user.
+1. **Overview**: one `flowchart LR` (`subgraph` per machine/process/deployable, entry points as
+   nodes, artifacts on thin arrows, runtime links as `<==>`) plus a compact connection table (how
+   started, who drives, request → reply).
+2. **Entry points**: `Purpose | Runs on | Command | Inputs | Outputs`, defining path placeholders
+   once below; note notable gaps (for example, no offline eval entry).
+3. **File map**: annotated `text` trees per area, one line per file (`name`, at least two spaces,
+   brief role; group minor siblings as `a.py · b.py`; omit tests, caches, generated files, and empty
+   `__init__.py`). `check` parses names before the two-space gap as paths.
+4. **Module interactions**: one diagram per flow (`flowchart` for pipelines, `sequenceDiagram` with
+   `box`/`actor` for runtime loops, `flowchart TB` built from real imports for layering), followed by
+   `Module | Inputs | Outputs` and (where applicable) wire-protocol `Request | Sender provides | Reply`
+   tables. Put short shared conventions in unlabeled fences; reserve `text` fences for file trees.
+5. **Branch comparison** (only when two branches matter): `Content | branch A | branch B`.
+6. **Known couplings** (optional): `Interface | Current assumption | Location` — state facts only.
 
-Keep out plans, proposals, method rules, run results, and change history; the map shows structure only.
+**Diagram layout**: quote labels in plain words rather than raw paths and keep edge labels to a few
+words (move paths and detail to the table below); put artifacts on edges, merge minor siblings
+(`a · b`), and note omissions in one line below. In `flowchart LR`, order edges left-to-right to
+match wiring, use subgraph IDs as endpoints to cut edge crossings, and reserve dashed arrows (`-.->`)
+for exceptions explained above the diagram. In `sequenceDiagram`, group participants per machine or
+process in `box ... end` and use `loop` / `opt` for repetition and branches.
 
-## Mermaid Conventions
+## 4. Verify and Hand Over
 
-These keep diagrams rendering the same in GitHub, Obsidian, and IDE previews.
-
-- Quote every label: `A["text"]` for nodes, `-- "text" -->` for edges. Use `<br/>` for line breaks.
-- Do not put `<` or `>` inside labels. Write `YAML under configs` rather than a placeholder path.
-- Keep raw paths and characters Mermaid may read as Markdown (`~`, `*`, `_`, backticks) out of labels.
-  Name the node in words, such as `global skills`, and give the path in the table under the diagram.
-- Keep edge labels to a few words; long ones are clipped. Move detail to the table under the diagram.
-- Draw artifacts as edge labels rather than nodes, and merge small modules into one node (`a · b`).
-  Keep a graph under roughly 25 edges, and name what was omitted in one line below it.
-- Edge direction decides placement: in `flowchart LR` the source sits left of the target. Write
-  `A <==> B` with `A` on the side you want it, and order machines the way they are wired. A `subgraph`
-  id can be an edge endpoint, which replaces one edge per member with a single edge.
-- Use dashed arrows (`-.->`) for the exceptions a reader should notice, such as reverse dependencies,
-  and say what the dashes mean above the diagram.
-- In a `sequenceDiagram`, wrap each machine's participants in `box <machine>` ... `end`, and use
-  `loop` and `opt` for repetition and conditions.
-
-## Verify Before Handing Over
-
-1. Check the map and extract its diagrams:
+1. Validate the map and export its diagrams (pass the same `--rev` values given to `target`, mapped
+   revision first):
 
    ```bash
    <skill-dir>/scripts/codebase-map check <map file> --repo . [--rev <rev>]... \
        --mermaid-json /tmp/codebase-map/mermaid.json
    ```
 
-   Pass the same `--rev` values given to `target`, the mapped one first. It fails when the map lies
-   inside the repository or when its snapshot line does not name the commit of the first `--rev`
-   (default `HEAD`). It then lists file-tree entries and backtick paths that match no file or directory
-   tracked at any given revision; a relative path passes when some tracked path ends with it. Fix real
-   misses. Expected noise: placeholders, branch, repository, and protocol names, untracked
-   environments, external checkouts, and output directories. Treat its warnings as defects: a `~` in a
-   diagram, or no diagram found.
-2. Render every diagram and look at it, following
-   [references/render-check.md](references/render-check.md). A diagram is not finished while it has
-   tangled crossing edges, clipped edge labels, or a node or edge label whose rendered text differs from
-   the source: simplify it and render again. If no browser is available, tell the user the diagrams
-   were not render-checked.
-3. Read the map as its reader would. Each of these should be answerable from a diagram or table
-   without reading paragraphs: which modules exist, which file does what, what each is responsible
-   for, how to start each part, and how the parts interact.
-4. Confirm `git status --short` in the repository shows nothing the map run created.
-
-Hand over the map's path and the snapshot line, and name anything not verified.
+   `codebase-map check` enforces snapshot, repository-boundary, path-audit, and Mermaid syntax/edge
+   limits. Fix all hard failures and real path misses (ignore expected noise: placeholders, branch,
+   repo, or protocol names, untracked envs, external checkouts, and output dirs).
+2. Render-check every diagram via [references/render-check.md](references/render-check.md). Simplify
+   and re-render any diagram with tangled crossings, clipped labels, or misrendered text; if no
+   browser is available, tell the user render-check was skipped.
+3. Read the map as its reader: modules, file roles, start commands, and interactions should be
+   answerable from diagrams and tables without reading prose. Confirm `git status --short` is clean,
+   then hand over the map path, snapshot line, and anything not verified.

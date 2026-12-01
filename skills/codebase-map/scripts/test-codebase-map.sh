@@ -153,6 +153,21 @@ cp "$doc" "$repo/map.md"
 expect_fail 'is inside the repository' "$map" check "$repo/map.md" --repo "$repo"
 rm "$repo/map.md"
 
+# mermaid hard checks
+head -4 "$doc" >"$tmp/no-diagram.md"
+expect_fail 'no mermaid block found' "$map" check "$tmp/no-diagram.md" --repo "$repo"
+expect_fail 'no mermaid block found' "$map" check "$tmp/no-diagram.md" --repo "$repo" --mermaid-json "$tmp/m.json"
+[[ ! -e "$tmp/m.json" ]] || fail "mermaid-json written despite check failure"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+```
+EOF
+} >"$tmp/empty-diagram.md"
+expect_fail "mermaid block #0 (line 6): empty mermaid block" "$map" check "$tmp/empty-diagram.md" --repo "$repo"
+
 {
   head -4 "$doc"
   cat <<'EOF'
@@ -162,10 +177,168 @@ flowchart LR
 ```
 EOF
 } >"$tmp/tilde.md"
-grep -q "contains '~'" <<<"$("$map" check "$tmp/tilde.md" --repo "$repo")" || fail "'~' in a label not warned"
-head -4 "$doc" >"$tmp/no-diagram.md"
-grep -q 'no mermaid block was found' <<<"$("$map" check "$tmp/no-diagram.md" --repo "$repo" --mermaid-json "$tmp/m.json")" ||
-  fail "missing diagrams not warned"
+expect_fail "mermaid block #0 (line 7): contains '~'" "$map" check "$tmp/tilde.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["`scripts/run.sh`"] --> B["x"]
+```
+EOF
+} >"$tmp/backtick.md"
+expect_fail "mermaid block #0 (line 7): contains backtick" "$map" check "$tmp/backtick.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["load <config>"] --> B["x"]
+```
+EOF
+} >"$tmp/angle.md"
+expect_fail "mermaid block #0 (line 7): quoted label \"load <config>\" contains raw '<' or '>'" \
+  "$map" check "$tmp/angle.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["a > b"] --> B["x"]
+```
+EOF
+} >"$tmp/gt.md"
+expect_fail "mermaid block #0 (line 7): quoted label \"a > b\" contains raw '<' or '>'" \
+  "$map" check "$tmp/gt.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["install-*.sh"] --> B["x"]
+```
+EOF
+} >"$tmp/star.md"
+expect_fail "mermaid block #0 (line 7): quoted label .* contains '\*'" \
+  "$map" check "$tmp/star.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["dispatch<br/>runner<br>loop"] --> B["checkpoint"]
+```
+EOF
+} >"$tmp/br.md"
+"$map" check "$tmp/br.md" --repo "$repo" >/dev/null || fail "<br/> or <br> in a label was rejected"
+
+{
+  head -4 "$doc"
+  echo '```mermaid'
+  echo 'flowchart LR'
+  echo '  subgraph core ["Core Flow"]'
+  echo '    N0["worker_srv<br/>entry"] -- "config YAML" --> N1["stage 1"]'
+  echo '    N1 -. "fallback" .-> N2["stage 2"]'
+  echo '    N2 <== "rpc stream" ==> N3["stage 3"]'
+  for i in $(seq 3 24); do
+    echo "    N$i --> N$((i + 1))"
+  done
+  echo '  end'
+  echo '```'
+} >"$tmp/edges-25.md"
+"$map" check "$tmp/edges-25.md" --repo "$repo" >/dev/null || fail "25-edge flowchart was rejected"
+
+{
+  head -4 "$doc"
+  echo '```mermaid'
+  echo 'flowchart LR'
+  for i in $(seq 1 26); do
+    echo "  N$i --> N$((i + 1))"
+  done
+  echo '```'
+} >"$tmp/edges-26.md"
+expect_fail "mermaid block #0 (line 6): flowchart has 26 edges (limit 25)" \
+  "$map" check "$tmp/edges-26.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  echo '```mermaid'
+  echo 'graph TD'
+  echo '  S1 & S2 & S3 --> T1 & T2'
+  for i in $(seq 1 20); do
+    echo "  M$i --> M$((i + 1))"
+  done
+  echo '```'
+} >"$tmp/graph-26.md"
+expect_fail "mermaid block #0 (line 6): flowchart has 26 edges (limit 25)" \
+  "$map" check "$tmp/graph-26.md" --repo "$repo"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  subgraph local ["Local CLI"]
+    A["cli_entry<br/>main"]
+  end
+  subgraph remote ["Remote Worker"]
+    B["worker_srv"]
+  end
+  A -- "config YAML" --> B
+  A <== "RPC stream" ==> B
+  B -. "fallback" .-> A
+```
+
+```mermaid
+sequenceDiagram
+  actor User
+  box Local Machine
+    participant cli as "cli_entry"
+  end
+  box Remote Server
+    participant srv as "worker_srv"
+  end
+  User->>cli: start run
+  cli<<-->>srv: handshake
+  loop each step
+EOF
+  for i in $(seq 1 13); do
+    echo "    cli->>srv: request $i"
+    echo "    srv-->>cli: reply $i"
+  done
+  cat <<'EOF'
+  end
+  opt on failure
+    srv--xcli: abort
+  end
+```
+EOF
+} >"$tmp/clean-multi.md"
+report="$("$map" check "$tmp/clean-multi.md" --repo "$repo" --mermaid-json "$tmp/multi.json")"
+grep -q "^2 mermaid block(s) written to $tmp/multi.json$" <<<"$report" ||
+  fail "clean multi-diagram map failed: $report"
+
+{
+  head -4 "$doc"
+  cat <<'EOF'
+```mermaid
+flowchart LR
+  A["ok"] --> B["also ok"]
+```
+
+```mermaid
+flowchart LR
+  C["bad <arg>"] --> D["x"]
+```
+EOF
+} >"$tmp/second-block.md"
+expect_fail "mermaid block #1 (line 12): quoted label \"bad <arg>\" contains raw '<' or '>'" \
+  "$map" check "$tmp/second-block.md" --repo "$repo"
 
 [[ -z "$(git -C "$repo" status --porcelain)" ]] || fail "the repository changed: $(git -C "$repo" status --porcelain)"
 echo "test-codebase-map: ok"

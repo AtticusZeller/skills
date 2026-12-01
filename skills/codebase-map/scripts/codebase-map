@@ -7,13 +7,15 @@
 ``target`` resolves a revision to its commit, writes that commit's blobs byte for byte to a
 source directory under the map directory, and prints the map file, the source directory, and the
 snapshot line the map must carry. ``check`` verifies a written map: it must live outside the
-repository, its snapshot line must name the checked commit, and its file-tree entries and backtick
-paths are compared with the files tracked at the given revisions. A relative path passes when some
-tracked path ends with it, because file trees and tables name paths relative to the area they
-describe. ``check`` can also write the map's mermaid blocks to a JSON array for a render check.
+repository, its snapshot line must name the checked commit, its mermaid blocks must pass syntax
+and edge-count limits, and its file-tree entries and backtick paths are compared with the files
+tracked at the given revisions. A relative path passes when some tracked path ends with it,
+because file trees and tables name paths relative to the area they describe. ``check`` can also
+write the map's mermaid blocks to a JSON array for a render check.
 """
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -21,10 +23,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_OUT_DIR = Path("/tmp/codebase-map")
 HEADER_LINES = 5
+MAX_FLOWCHART_EDGES = 25
 
 _SNAPSHOT = re.compile(r"^> Snapshot: ")
 _SNAPSHOT_COMMIT = re.compile(r"\bcommit `([0-9a-f]{40})`")
@@ -33,14 +37,39 @@ _INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _PATH_CHARS = re.compile(r"[\w.\-/]+")
 _TREE_PREFIX = re.compile(r"^[\s│├└─|`+\\-]*")
 _TREE_SPLIT = re.compile(r"\s+[·,]\s+|\s*;\s*")
+_QUOTED_LABEL = re.compile(r'"([^"\n]*)"')
+_BR_TAG = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_PIPE_LABEL = re.compile(r"\|[^|\n]*\|")
+_FLOWCHART_HEADER = re.compile(r"^(?:flowchart(?:-\w+)?|graph)(?:\s+(?:TB|TD|BT|RL|LR))?\s*;?$")
+_NON_EDGE_STATEMENT = re.compile(
+    r"^(?:style|classDef|class|linkStyle|click|subgraph|direction)\s|^end$|^acc(?:Title|Descr)\s*:"
+)
+_FLOWCHART_EDGE = re.compile(
+    r"(?:"
+    r"(?:<)?(?<!-)--\s+(?:(?!--|==|-\.)[^\n])+?\s+-{2,}(?:[>ox]|-)"
+    r"|(?:<)?-\.\s+(?:(?!--|==|-\.)[^\n])+?\s+\.+-+(?:[>ox])?"
+    r"|(?:<)?(?<!=)==\s+(?:(?!--|==|-\.)[^\n])+?\s+={2,}(?:[>ox]|=)"
+    r"|(?:[<ox])?-\.+-+(?:[>ox])?"
+    r"|(?:[<ox])?-\.+[>ox]"
+    r"|(?:[<ox])?={2,}(?:[>ox]|=)"
+    r"|(?:[<ox])?-{2,}(?:[>ox]|-)"
+    r")"
+)
 _FILE_SUFFIXES = (
     ".py", ".yaml", ".yml", ".md", ".toml", ".json", ".sh", ".txt", ".ipynb", ".html",
     ".js", ".mjs", ".ts", ".tsx", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".cfg",
 )
 
 
+@dataclass(frozen=True)
+class FencedBlock:
+    info: str
+    body: str
+    start_line: int
+
+
 def git(repo: Path, *args: str) -> str:
-    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f"error: git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout.strip()
@@ -53,7 +82,9 @@ def resolve_commit(repo: Path, revision: str) -> str:
 
 def repo_name(repo: Path) -> str:
     """The origin remote's repository name, else the checkout directory's name."""
-    result = subprocess.run(["git", "-C", str(repo), "remote", "get-url", "origin"], capture_output=True, text=True)
+    result = subprocess.run(
+        ["git", "-C", str(repo), "remote", "get-url", "origin"], check=False, capture_output=True, text=True
+    )
     if result.returncode != 0:
         return Path(git(repo, "rev-parse", "--show-toplevel")).name
     return result.stdout.strip().rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
@@ -137,25 +168,28 @@ def target(args: argparse.Namespace) -> None:
     print(snapshot)
 
 
-def split_fences(text: str) -> tuple[list[str], list[tuple[str, str]]]:
-    """Lines outside fenced blocks, and (info word, body) for each fenced block."""
+def split_fences(text: str) -> tuple[list[str], list[FencedBlock]]:
+    """Lines outside fenced blocks, and fenced blocks with their 1-based body start line."""
     prose: list[str] = []
-    blocks: list[tuple[str, str]] = []
-    fence = None
-    for line in text.splitlines():
+    blocks: list[FencedBlock] = []
+    fence: str | None = None
+    info = ""
+    body: list[str] = []
+    start_line = 0
+    for lineno, line in enumerate(text.splitlines(), start=1):
         if fence is None:
             opened = _OPEN_FENCE.match(line)
             if opened:
-                fence, info, body = opened.group(1), opened.group(2), []
+                fence, info, body, start_line = opened.group(1), opened.group(2), [], lineno + 1
             else:
                 prose.append(line)
         elif line.strip().startswith(fence[0] * len(fence)) and not line.strip().lstrip(fence[0]):
-            blocks.append((info, "\n".join(body) + "\n"))
+            blocks.append(FencedBlock(info=info, body="\n".join(body) + "\n", start_line=start_line))
             fence = None
         else:
             body.append(line)
     if fence is not None:
-        blocks.append((info, "\n".join(body) + "\n"))
+        blocks.append(FencedBlock(info=info, body="\n".join(body) + "\n", start_line=start_line))
     return prose, blocks
 
 
@@ -207,6 +241,101 @@ def snapshot_commit(text: str, doc: Path) -> str:
     return commit.group(1)
 
 
+def flowchart_header_offset(lines: list[str]) -> int | None:
+    index = 0
+    while index < len(lines) and not lines[index].strip():
+        index += 1
+    if index < len(lines) and lines[index].strip() == "---":
+        index += 1
+        while index < len(lines) and lines[index].strip() != "---":
+            index += 1
+        index += 1
+    while index < len(lines):
+        stripped = lines[index].strip()
+        if not stripped or stripped.startswith("%%"):
+            index += 1
+            continue
+        return index if _FLOWCHART_HEADER.match(stripped) else None
+    return None
+
+
+def endpoint_count(segment: str) -> int:
+    depth = 0
+    count = 1
+    for ch in segment:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}" and depth > 0:
+            depth -= 1
+        elif ch == "&" and depth == 0:
+            count += 1
+    return count
+
+
+def count_flowchart_edges(lines: list[str], start_offset: int) -> int:
+    edges = 0
+    for raw_line in lines[start_offset:]:
+        if raw_line.lstrip().startswith("%%"):
+            continue
+        masked = _PIPE_LABEL.sub("", _QUOTED_LABEL.sub('""', raw_line))
+        for raw_stmt in masked.split(";"):
+            stmt = raw_stmt.strip()
+            if not stmt or _NON_EDGE_STATEMENT.match(stmt):
+                continue
+            parts = _FLOWCHART_EDGE.split(stmt)
+            if len(parts) < 2:
+                continue
+            counts = [endpoint_count(part) for part in parts]
+            edges += sum(lhs * rhs for lhs, rhs in itertools.pairwise(counts))
+    return edges
+
+
+def validate_mermaid_blocks(blocks: list[FencedBlock], doc: Path) -> list[str]:
+    if not blocks:
+        return [f"no mermaid block found in {doc}; a map needs at least the overview diagram"]
+
+    errors: list[str] = []
+    for index, block in enumerate(blocks):
+        if not block.body.strip():
+            errors.append(f"mermaid block #{index} (line {block.start_line}): empty mermaid block")
+            continue
+        lines = block.body.splitlines()
+        for offset, line in enumerate(lines):
+            lineno = block.start_line + offset
+            if "~" in line:
+                errors.append(
+                    f"mermaid block #{index} (line {lineno}): contains '~', which Mermaid may render as strikethrough"
+                )
+            if "`" in line:
+                errors.append(
+                    f"mermaid block #{index} (line {lineno}): contains backtick '`', which Mermaid may read as Markdown"
+                )
+            if line.lstrip().startswith("%%"):
+                continue
+            for match in _QUOTED_LABEL.finditer(line):
+                label = match.group(1)
+                stripped = _BR_TAG.sub("", label)
+                if "<" in stripped or ">" in stripped:
+                    errors.append(
+                        f'mermaid block #{index} (line {lineno}): quoted label "{label}" contains raw \'<\' or \'>\' (only <br/> or <br> is allowed)'
+                    )
+                if "*" in label:
+                    errors.append(
+                        f'mermaid block #{index} (line {lineno}): quoted label "{label}" contains \'*\', which Mermaid may read as Markdown'
+                    )
+
+        header_offset = flowchart_header_offset(lines)
+        if header_offset is not None:
+            edges = count_flowchart_edges(lines, header_offset + 1)
+            if edges > MAX_FLOWCHART_EDGES:
+                header_line = block.start_line + header_offset
+                errors.append(
+                    f"mermaid block #{index} (line {header_line}): flowchart has {edges} edges (limit {MAX_FLOWCHART_EDGES})"
+                )
+
+    return errors
+
+
 def check(args: argparse.Namespace) -> None:
     repo = args.repo
     revisions = args.rev or ["HEAD"]
@@ -223,9 +352,9 @@ def check(args: argparse.Namespace) -> None:
 
     prose, blocks = split_fences(text)
     paths = inline_paths(prose)
-    for info, body in blocks:
-        if info == "text":
-            paths |= tree_entries(body)
+    for block in blocks:
+        if block.info == "text":
+            paths |= tree_entries(block.body)
     tracked = set().union(*(tracked_paths(repo, sha) for sha in shas))
     missing = unmatched(paths, tracked)
     pinned = ", ".join(f"{revision} ({sha[:12]})" for revision, sha in zip(revisions, shas))
@@ -233,15 +362,19 @@ def check(args: argparse.Namespace) -> None:
     for path in missing:
         print(f"  {path}")
 
-    mermaid = [body for info, body in blocks if info == "mermaid"]
-    for index, body in enumerate(mermaid):
-        if "~" in body:
-            print(f"warning: mermaid block #{index} contains '~', which Mermaid may render as strikethrough")
+    mermaid_blocks = [block for block in blocks if block.info == "mermaid"]
+    mermaid_errors = validate_mermaid_blocks(mermaid_blocks, doc)
+    if mermaid_errors:
+        for message in mermaid_errors:
+            print(f"error: {message}", file=sys.stderr)
+        sys.exit(1)
+
     if args.mermaid_json is not None:
-        args.mermaid_json.write_text(json.dumps(mermaid, ensure_ascii=False), encoding="utf-8")
-        print(f"{len(mermaid)} mermaid block(s) written to {args.mermaid_json}")
-        if not mermaid:
-            print("warning: no mermaid block was found; a map needs at least the overview diagram")
+        args.mermaid_json.write_text(
+            json.dumps([block.body for block in mermaid_blocks], ensure_ascii=False),
+            encoding="utf-8",
+        )
+        print(f"{len(mermaid_blocks)} mermaid block(s) written to {args.mermaid_json}")
 
 
 def main() -> None:
