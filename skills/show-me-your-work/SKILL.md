@@ -52,7 +52,7 @@ Before appending in a resumed turn, inspect the tail of the log to see whether a
 
 ## Storage and PR delivery
 
-Keep the log as a local working artifact by default — `decisions.tsv` in the work directory, or `.audit/<slug>.tsv` when running parallel streams — and keep it out of git. Commit the TSV only when explicitly requested.
+Keep the log as a local working artifact by default — `decisions.tsv` in the work directory, `$(git rev-parse --git-dir)/decisions.tsv` inside a git worktree, or `.audit/<slug>.tsv` when running parallel streams — and keep it out of git. Commit the TSV only when explicitly requested.
 
 When shipping a pull request (including `ship-issue` or `verify-pr` workflows), leave the raw TSV local and include two things in the PR description: a short summary of key decisions with their evidence pointers, and the cross-model `Attention` section below.
 
@@ -97,7 +97,7 @@ Put `reviewed by <model>` on its own first line using the reviewer's concrete mo
 
 ## Inspecting and composing
 
-Render a local trail in the terminal with `column -s$'\t' -t decisions.tsv`; committed TSVs render as tables on GitHub. Other workflows (such as `ship-issue`, `verify-pr`, or `develop-feature`) should reference `show-me-your-work` instead of redefining log columns.
+Render a local trail in the terminal with `column -s$'\t' -t decisions.tsv`; committed TSVs render as tables on GitHub. Other workflows (such as `ship-issue` or `verify-pr`) should reference `show-me-your-work` instead of redefining log columns.
 
 ---
 
