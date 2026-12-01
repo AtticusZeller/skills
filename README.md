@@ -81,24 +81,6 @@ On a configured Linux or macOS machine, `doctor.sh` reports which packages, conf
 bash ~/dev/skills/skills/bootstrap-dev-machine/scripts/doctor.sh
 ```
 
-Install the repository initialization skill globally (manual-only: `/init-repo-agents`):
-
-```bash
-npx skills add AtticusZeller/skills --skill init-repo-agents -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill creates a human-owned collaboration baseline: the human decides intent,
-scope, architecture, interfaces, task decomposition, and acceptance; the agent
-implements and verifies. Tasks use `Change + Observable Evidence`, `CLAUDE.md`
-imports the authoritative `AGENTS.md`, and project context is organized under
-area-level `plan.md`, `log.md`, and `overview.md` files. Reusable commands live
-in `docs/cmd.md`, never in a repository-root command notebook.
-
-The initializer is create-only and refuses to replace custom rule files. Existing
-repositories are updated through an inspected, user-confirmed patch rather than a
-managed block. Common Skills are recorded with explicit triggers and are never
-chained into an automatic lifecycle.
-
 Install the plan-driven feature development skill globally (manual-only: `/develop-feature`):
 
 ```bash
