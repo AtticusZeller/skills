@@ -28,6 +28,7 @@ Run in order on changed files and stop at the first failure:
 | L2 | Unit & integration tests | `uv run pytest` |
 | L2 | Lint & format (changed files) | `uv run ruff check <files> && uv run ruff format --check <files>` |
 | L2 | Type check | `uv run ty check <files>` |
+| L2 | Import boundaries | `uv run tach check` |
 | L2 | Allowlisted docs check | `bash ~/.agents/skills/repo-docs/scripts/check-docs.sh docs` |
 | L3 | Real runtime verification | Follow `.agents/skills/verify-<repo>/SKILL.md` (or smoke command) |
 
@@ -38,9 +39,10 @@ Run in order on changed files and stop at the first failure:
 - Independent verification: `/verify-pr` (Verifier, never the PR author).
 - Bug investigations: `principle-fix-root-causes` (reproduce and prove root cause before editing).
 - Repository documentation: `repo-docs` (sync allowlisted docs in the final commit before code-ready).
-- Repeated agent mistakes: `/correct` (promote rules below to L1-L3 checks, then delete the prose row).
+- Repeated agent mistakes: `/correct` (promote rules below to L1-L3 checks, delete L1 rows, and shrink L2 rows to pointers).
 
-| L4 Rule (judgment only) | Trigger | Graduation Target |
-|---|---|---|
-| Never mutate training YAML for serving overrides; derive configs in code | Editing serving configs | L2 import/config test |
+| Rule | Enforced by |
+|---|---|
+| Domain modules (`src/core/`) never import adapters or I/O | `uv run tach check` (L2) |
+| Derive serving configs from training configs rather than mutating YAML | judgment (L4) |
 ```

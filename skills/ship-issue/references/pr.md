@@ -41,16 +41,17 @@ $ <command>
 
 Not proven by automated checks: <fakes, skipped cases, or environments not exercised.>
 
-## Decisions & Attention
+## Decisions
 
-Attention (reviewed by `<model>`):
+| Phase | Decision | Why | Evidence | Result |
+|---|---|---|---|---|
+| <phase from decisions.tsv> | <decision> | <why> | <pointer> | <outcome> |
 
-- `<path:lines>` — <risky invariant, subtle edge case, or trade-off the Verifier and human should
-  scrutinize>
+## Attention
 
-| Topic | Choice | Rejected Alternative | Reason |
-|---|---|---|---|
-| <topic from decisions.tsv> | <choice> | <alternative> | <why> |
+reviewed by `<model>`
+
+- `<row ts or path:lines>`: <risky invariant, weak evidence, subtle edge case, or trade-off for Verifier and human; or `No flags`>
 
 ## Acceptance (L5)
 
@@ -73,7 +74,7 @@ Worktree: `~/worktrees/<repo>/issue-<N>`
 - **Refresh after every push.** Evidence applies only to the `Head SHA:` it names. After pushing
   fixes or rebasing, rerun affected gates and update `Head SHA:` before requesting re-verification.
 - **Keep `decisions.tsv` local.** Store it at `$(git rev-parse --git-dir)/decisions.tsv`; distil
-  only the signal into `## Decisions & Attention` with `reviewed by <model>` per
+  only the signal into `## Decisions` and `## Attention` (leading with `reviewed by <model>`) per
   `show-me-your-work`.
 - **L5 is not evidence until the human runs it.** Listing acceptance commands hands them to the
   human; do not mark L5 items complete yourself.

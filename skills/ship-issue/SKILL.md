@@ -56,9 +56,9 @@ draft pull request following [references/pr.md](references/pr.md). Start the bod
 ## 4. Implement and track local decisions
 
 - Implement every `Change` item strictly inside the confirmed issue scope.
-- Maintain a local, uncommitted `decisions.tsv` at `$(git rev-parse --git-dir)/decisions.tsv`
-  (columns: `topic`, `choice`, `alternatives`, `reason`, `files`) recording non-obvious trade-offs
-  and invariants as you work. Do not commit `decisions.tsv`.
+- Maintain a local, uncommitted decision trail at `$(git rev-parse --git-dir)/decisions.tsv`
+  following `show-me-your-work` (`scripts/log.sh`, columns `ts`, `phase`, `decision`, `why`,
+  `evidence`, `result`). Do not commit `decisions.tsv`.
 - **Stop the line when the issue is wrong.** If an assumption fails, a contract is undefined, or
   the base moved in a way that invalidates the plan, stop work on affected items and post an issue
   comment whose first line is `[STOP-THE-LINE]` with the observed evidence, options, and blocked
