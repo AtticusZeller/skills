@@ -97,6 +97,18 @@ head-SHA evidence, and babysits CI; `/verify-pr` (Independent Verifier, never th
 author) re-runs L2/L3 verification, checks rebase patch identity via `scripts/patch-id.sh`, and
 posts a machine-readable `PASS`, `PASS+NOTES`, or `FAIL` verdict for human merge.
 
+Install the skill evaluation skill globally (manual-only: `/eval`):
+
+```bash
+npx skills add AtticusZeller/skills --skill eval -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill verifies a new or changed skill in an isolated live sandbox before
+merging. `scripts/prepare-eval.sh` mounts only the candidate skill outside the
+repository (with `--blind` leak-word checks for optional Tier 2 A/B
+comparisons), and `scripts/inspect-transcript.py` audits Antigravity, Claude
+Code, Codex, and Pi transcripts to verify which files and scripts actually ran.
+
 Install the remote machines skill globally:
 
 ```bash
