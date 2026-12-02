@@ -1,0 +1,6 @@
+interface:
+  display_name: "Reflect"
+  short_description: "Write durable session lessons into skill sources through a pull request"
+  default_prompt: "Use $reflect to distil durable lessons from this session into the source of the skills it used, propose each edit for approval, and open a draft pull request in the skill's source repository."
+policy:
+  allow_implicit_invocation: false
