@@ -213,3 +213,108 @@ expect_err 'cannot create a temporary directory' 'temporary directory failure me
 cd - >/dev/null
 
 printf '[PASS] check-docs scan and staged modes, allowlist parsing, git ignores and setup errors\n'
+
+init_helper="${script_dir}/init-docs-check.sh"
+assets_dir="${script_dir}/../assets"
+[[ -x $init_helper ]] || fail 'init-docs-check.sh must be executable'
+
+run_init() {
+  set +e
+  bash "$init_helper" "$@" >"$tmp_dir/init-stdout" 2>"$tmp_dir/stderr"
+  status=$?
+  set -e
+  out="$(cat "$tmp_dir/init-stdout")"
+  err="$(cat "$tmp_dir/stderr")"
+}
+
+run_init --help
+expect_status 0 'init-docs-check --help exits 0'
+[[ $out == *'--print'* && $out == *'--install-allowlist'* && $out == *'--force'* ]] ||
+  fail 'init-docs-check --help lists all options'
+
+asset_pairs=(
+  'allowlist:docs-allowlist.template'
+  'pre-commit:pre-commit-hook.template.yaml'
+  'github-actions:github-actions.template.yml'
+  'spec:spec.template.md'
+  'experiments:experiments.template.md'
+)
+
+expected_assets=()
+for pair in "${asset_pairs[@]}"; do
+  name="${pair%%:*}"
+  asset="${pair#*:}"
+  expected_assets+=("$asset")
+  [[ -f $assets_dir/$asset ]] || fail "missing asset template: $asset"
+  run_init --print "$name"
+  expect_status 0 "init-docs-check --print $name exits 0"
+  [[ -z $err ]] || fail "init-docs-check --print $name wrote to stderr"
+  cmp -s "$assets_dir/$asset" "$tmp_dir/init-stdout" ||
+    fail "init-docs-check --print $name output does not match assets/$asset byte-for-byte"
+done
+
+actual_assets="$(find "$assets_dir" -maxdepth 1 -type f -exec basename {} \; | LC_ALL=C sort)"
+tested_assets="$(printf '%s\n' "${expected_assets[@]}" | LC_ALL=C sort)"
+[[ $actual_assets == "$tested_assets" ]] ||
+  fail "assets/ inventory mismatch (actual: $actual_assets; tested: $tested_assets)"
+
+init_docs="$tmp_dir/init-repo/docs"
+run_init --install-allowlist "$init_docs"
+expect_status 0 'init-docs-check --install-allowlist creates docs dir and allowlist'
+cmp -s "$assets_dir/docs-allowlist.template" "$init_docs/.docs-allowlist" ||
+  fail 'installed .docs-allowlist does not match assets/docs-allowlist.template'
+
+mkdir -p "$init_docs/method-a/figures"
+touch "$init_docs/AGENTS.md" \
+  "$init_docs/method-a/rlt-spec.md" \
+  "$init_docs/method-a/experiments.md" \
+  "$init_docs/method-a/figures/curve.png"
+run_check "$init_docs"
+expect_status 0 'starter allowlist installed by init-docs-check allows standard doc layout'
+touch "$init_docs/notes.md"
+run_check "$init_docs"
+expect_status 1 'starter allowlist installed by init-docs-check rejects unallowlisted file'
+
+printf 'custom-only.md       # custom rule\n' >"$tmp_dir/custom-allowlist"
+cp "$tmp_dir/custom-allowlist" "$init_docs/.docs-allowlist"
+run_init --install-allowlist "$init_docs"
+expect_status 0 'init-docs-check --install-allowlist is idempotent on rerun'
+[[ $out == *'kept existing'* ]] || fail 'idempotent rerun reports keeping existing allowlist'
+cmp -s "$tmp_dir/custom-allowlist" "$init_docs/.docs-allowlist" ||
+  fail 'idempotent rerun overwrote existing .docs-allowlist'
+
+run_init --install-allowlist "$init_docs" --force
+expect_status 0 'init-docs-check --install-allowlist --force overwrites existing allowlist'
+cmp -s "$assets_dir/docs-allowlist.template" "$init_docs/.docs-allowlist" ||
+  fail '--force did not restore exact assets/docs-allowlist.template'
+
+cp "$tmp_dir/custom-allowlist" "$init_docs/.docs-allowlist"
+run_init --force --install-allowlist "$init_docs/"
+expect_status 0 'init-docs-check --force before --install-allowlist with trailing slash succeeds'
+cmp -s "$assets_dir/docs-allowlist.template" "$init_docs/.docs-allowlist" ||
+  fail '--force before --install-allowlist did not restore exact template'
+
+run_init
+expect_status 2 'init-docs-check with no args is a usage error'
+run_init --print unknown-tpl
+expect_status 2 'init-docs-check --print unknown template is a usage error'
+expect_err 'unknown template' 'unknown template error message'
+run_init --print
+expect_status 2 'init-docs-check --print without name is a usage error'
+run_init --install-allowlist --force
+expect_status 2 'init-docs-check --install-allowlist with flag as dir is a usage error'
+run_init --print allowlist --install-allowlist "$init_docs"
+expect_status 2 'combining --print and --install-allowlist is a usage error'
+run_init --print allowlist --force
+expect_status 2 'combining --print and --force is a usage error'
+
+touch "$tmp_dir/not-a-dir"
+run_init --install-allowlist "$tmp_dir/not-a-dir"
+expect_status 2 'init-docs-check rejects existing non-directory target'
+expect_err 'not a directory' 'non-directory error message'
+
+run_init --install-allowlist $'docs\nbad'
+expect_status 2 'init-docs-check rejects control characters in DOCS_DIR'
+expect_err 'control characters' 'control character error message'
+
+printf '[PASS] init-docs-check template fidelity, idempotent install, --force, and error handling\n'

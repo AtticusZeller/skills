@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: check-docs
+        name: docs allowlist
+        entry: bash scripts/check-docs.sh --staged docs
+        language: system
+        pass_filenames: false
+        always_run: true

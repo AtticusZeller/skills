@@ -37,18 +37,15 @@ carries its source label per [references/judgment-attribution.md](references/jud
 - Terminal output, run transcripts, and debugging history: nowhere durable; distill only the
   relevant result into the issue, pull request, or experiment record that needs it.
 
-## Writing and Sync Rules
+## Sync and Allowlist Checks
 
 1. Read `docs/.docs-allowlist` and any docs-directory rules file before editing.
-2. Eliminate duplicate or paraphrased semantic expressions in repository Markdown documents: state
-   each fact, rule, or decision once in its authoritative spot and delete restatements across
-   sections or files; cross-reference instead of repeating.
-3. Write human-facing docs in the language the user reads while keeping identifiers, paths, and
-   established technical terms verbatim. State definitions, choices, and findings directly; put
-   specific uncertainties beside the claim they qualify instead of generic hedging.
-4. Update allowlisted docs in the same change before code-ready (when using `ship-issue`, as the
-   last commit before verification); record a run in `experiments.md` once its results are in.
-5. Run the allowlist checker before committing (modes, allowlist format, and hook/CI wiring are in
+2. Do not restate code/git or duplicate facts across docs; keep each fact in one authoritative doc
+   and cross-reference it.
+3. Update allowlisted docs in the same change as the final commit before code-ready / verification;
+   record a run in `experiments.md` once its results are in.
+4. Scaffold templates or starter allowlists with `scripts/init-docs-check.sh --help`, and run the
+   allowlist checker before committing (see `scripts/check-docs.sh --help` and
    [references/check-docs.md](references/check-docs.md)):
 
    ```bash
