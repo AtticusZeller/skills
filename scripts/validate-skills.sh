@@ -66,6 +66,7 @@ for skill_dir in "$repo_root"/skills/*; do
   fi
 done
 
+bash "$repo_root/scripts/test-skills-manifest.sh"
 bash "$repo_root/scripts/test-install-skills.sh"
 npx skills add "$repo_root" --list --full-depth
 bash "$repo_root/scripts/install-skills.sh" --dry-run

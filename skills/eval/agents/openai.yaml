@@ -1,0 +1,6 @@
+interface:
+  display_name: "Eval"
+  short_description: "Verify a candidate skill in an isolated live sandbox and audit its transcript."
+  default_prompt: "Use $eval to evaluate a candidate skill in a fresh sandbox and inspect its transcript and artifacts."
+policy:
+  allow_implicit_invocation: false
