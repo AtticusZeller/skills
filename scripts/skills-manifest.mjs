@@ -35,13 +35,107 @@ function installs(scope, groups) {
   for (const [key, names] of rows) console.log(`${key}\t${names.join(",")}`);
 }
 
-function frontmatter(file) {
-  const match = readFileSync(file, "utf8").match(/^---\n([\s\S]*?)\n---/);
+const DEFAULT_SKILL_WARN_LINES = 50;
+const DEFAULT_SKILL_MAX_LINES = 79;
+const LEGACY_SKILL_MAX_LINES = {
+  "bootstrap-dev-machine": 85,
+  "develop-feature": 89,
+  "remote-machines": 95,
+};
+const BUILTIN_SLASH_COMMANDS = new Set([
+  "goal",
+  "compact",
+  "schedule",
+  "browser",
+  "plan",
+  "grill-me",
+  "teamwork",
+  "learn",
+  "boost",
+  "swarm",
+  "artifact",
+  "loop",
+  "deslop",
+  "no-comments",
+  "plugin",
+  "add-plugin",
+  "memory",
+]);
+const POSIX_ROOT_DIRS = new Set([
+  "bin",
+  "boot",
+  "dev",
+  "etc",
+  "home",
+  "lib",
+  "lib64",
+  "media",
+  "mnt",
+  "opt",
+  "private",
+  "proc",
+  "root",
+  "run",
+  "sbin",
+  "srv",
+  "sys",
+  "tmp",
+  "usr",
+  "var",
+]);
+
+function frontmatterFromText(text) {
+  const match = text.match(/^---\n([\s\S]*?)\n---/);
   return match ? match[1] : "";
+}
+
+function countLines(text) {
+  const normalized = text.replace(/\r\n/g, "\n");
+  if (normalized.length === 0) return 0;
+  const trimmed = normalized.endsWith("\n") ? normalized.slice(0, -1) : normalized;
+  return trimmed.split("\n").length;
+}
+
+function findDanglingSlashRefs(text, validSkills) {
+  const findings = [];
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  let fenceChar = null;
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = line.match(/^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      const marker = fence[1];
+      if (fenceChar === null) {
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && !fence[2].trim()) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+    if (fenceChar !== null) continue;
+
+    const cleaned = line
+      .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, " ")
+      .replace(/\]\([^)]*\)/g, "]");
+    const pattern = /(^|[\s(`"'\[])\/([a-z][a-z0-9-]*[a-z0-9])(?![A-Za-z0-9_/-]|\.[A-Za-z0-9_-])/g;
+    for (const match of cleaned.matchAll(pattern)) {
+      const name = match[2];
+      if (POSIX_ROOT_DIRS.has(name) || validSkills.has(name) || BUILTIN_SLASH_COMMANDS.has(name)) {
+        continue;
+      }
+      findings.push({ line: i + 1, name });
+    }
+  }
+  return findings;
 }
 
 function check(root) {
   const errors = [];
+  const warnings = [];
   const seen = new Set();
   const groupsOf = { skillset: manifest.skillsets ?? {}, bundle: manifest.bundles ?? {} };
   for (const s of skills) {
@@ -69,12 +163,31 @@ function check(root) {
   }
   for (const s of skills.filter((s) => s.source === "personal")) {
     const dir = join(personalDir, s.name);
-    if (!existsSync(join(dir, "SKILL.md"))) {
-      errors.push(`${s.name}: personal skill has no skills/${s.name}/SKILL.md`);
+    const skillFile = join(dir, "SKILL.md");
+    const relSkillFile = `skills/${s.name}/SKILL.md`;
+    if (!existsSync(skillFile)) {
+      errors.push(`${s.name}: personal skill has no ${relSkillFile}`);
       continue;
     }
+    const content = readFileSync(skillFile, "utf8");
+    const legacyCeiling = LEGACY_SKILL_MAX_LINES[s.name];
+    const maxLines = legacyCeiling ?? DEFAULT_SKILL_MAX_LINES;
+    const lineCount = countLines(content);
+    if (lineCount > maxLines) {
+      if (legacyCeiling !== undefined) {
+        errors.push(`${relSkillFile}: ${lineCount} lines exceeds legacy ratchet ceiling of ${legacyCeiling}`);
+      } else {
+        errors.push(`${relSkillFile}: ${lineCount} lines must be strictly under 80 (max ${DEFAULT_SKILL_MAX_LINES})`);
+      }
+    } else if (lineCount > DEFAULT_SKILL_WARN_LINES) {
+      const limitLabel = legacyCeiling !== undefined ? `ratchet ceiling ${legacyCeiling}` : "hard limit < 80";
+      warnings.push(`${relSkillFile}: ${lineCount} lines exceeds target of ${DEFAULT_SKILL_WARN_LINES} (${limitLabel})`);
+    }
+    for (const ref of findDanglingSlashRefs(content, seen)) {
+      errors.push(`${relSkillFile}:${ref.line}: dangling slash-skill reference '/${ref.name}'`);
+    }
     // Manual-only needs both switches: Claude Code and Pi read the frontmatter, Codex reads openai.yaml.
-    const claudeManual = /^disable-model-invocation:\s*true\s*$/m.test(frontmatter(join(dir, "SKILL.md")));
+    const claudeManual = /^disable-model-invocation:\s*true\s*$/m.test(frontmatterFromText(content));
     const yaml = join(dir, "agents", "openai.yaml");
     const codexManual = existsSync(yaml) && /^\s+allow_implicit_invocation:\s*false\s*$/m.test(readFileSync(yaml, "utf8"));
     if (claudeManual !== codexManual) {
@@ -82,6 +195,7 @@ function check(root) {
     }
   }
 
+  for (const w of warnings) console.warn(`[WARN] ${w}`);
   for (const e of errors) console.error(`[FAIL] ${e}`);
   if (errors.length) process.exit(1);
   console.log(`[PASS] ${manifestPath}: ${skills.length} skills`);
