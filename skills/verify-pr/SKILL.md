@@ -24,7 +24,7 @@ Verify entry state: issue is `OPEN` and `[CONFIRMED]` with no open `[STOP-THE-LI
 
 ## 2. Check rebase patch identity
 
-Compute the stable patch-id on a local checkout with the PR head fetched (`--help` lists flags and exit codes):
+Compute the stable patch-id on a local checkout with both `<remote>/<base>` and the PR head fetched (`--help` lists flags and exit codes):
 
 ```bash
 bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --head <head-sha> [--compare <prior-patch-id>]
@@ -38,7 +38,7 @@ Read the confirmed issue first, then changed files in full (not only hunks) and 
 1. **Coverage & scope:** every `Change` and `Done` item maps to code and layer-matched evidence (`L1`–`L5`); flag unrelated edits or drive-by reformatting.
 2. **Correctness & ownership:** verify edge cases, error paths, reruns, cleanup, module ownership, and optional allowlisted `repo-docs` consistency when present. Fakes prove wiring, not runtime behavior.
 3. **Broken contract:** if code matches a wrong issue contract, post `[STOP-THE-LINE]` on the issue with evidence and post `[VERDICT: FAIL]` on the PR citing that comment.
-4. **Independent execution:** check out `headRefOid` and re-run target-repo `AGENTS.md` L2 gates (tests, lint, format, types, and `repo-docs` check if enabled) plus L3 runtime verification (repo smoke command or `verify-<repo>` if present). Never rely solely on output pasted in the PR.
+4. **Independent execution:** check out `headRefOid` and re-run target-repo `AGENTS.md` L2/L3 gates (bounded by confirmed issue scope; skip mutating dev-loop steps to preserve read-only verification). Never rely solely on output pasted in the PR.
 
 ## 4. Post machine-readable verdict
 

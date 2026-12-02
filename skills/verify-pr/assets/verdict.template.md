@@ -10,6 +10,7 @@
 
 ### Findings / Follow-ups
 
+- `None.` (for `PASS`; delete the lines below when passing)
 - Blocking (`FAIL` only): `<path:line>` — <input/state -> wrong result, failing command, or violated issue line>; Evidence: `<command + observed output or trace>`
 - Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)
 

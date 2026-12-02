@@ -26,7 +26,7 @@ From a checkout of that repo, create or reuse the worktree (`--help` lists flags
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
 ```
 
-Work strictly inside the printed `worktree`. After the first commit and push (`git push -u <remote> issue-<N>`), open a draft PR (`gh pr create --draft -R <owner/repo> --base <base> --head issue-<N>`) using the verbatim PR template:
+Work strictly inside the printed `worktree`. After the first commit and push (`git push -u <remote> issue-<N>`), open a draft PR (`gh pr create --draft -R <owner/repo> --base <base> --head issue-<N> --title "<title>" --body-file <file>`) using the verbatim PR template:
 
 ```bash
 bash <this-skill>/scripts/start-task.sh --template
@@ -39,13 +39,13 @@ bash <this-skill>/scripts/start-task.sh --template
 
 ## 3. Run gates and optional repo hooks
 
-Run target-repo `AGENTS.md` gates in order and stop at the first failure:
+Run target-repo `AGENTS.md` gates (or the confirmed issue's explicit verification scope when narrowed) in order and stop at the first failure:
 1. L2 automated tests, then lint/format/type checks scoped to changed files.
 2. L3 runtime verification: the repo's smoke command (or its `verify-<repo>` skill if present).
 
 Optional hooks (only when enabled in the target repo or environment — never block the core loop if absent):
 - **`repo-docs`**: sync allowlisted docs and run its check in the **final commit before marking ready** (no post-acceptance closeout SHA; code and docs share one verified head SHA).
-- **`show-me-your-work`**: keep uncommitted `$(git rev-parse --git-dir)/decisions.tsv` locally; distil `## Decisions` and cross-model `## Attention` (`reviewed by <model>`) into the PR body.
+- **`show-me-your-work`**: keep uncommitted `$(git rev-parse --absolute-git-dir)/decisions.tsv` locally; distil `## Decisions` and cross-model `## Attention` (`reviewed by <model>`) into the PR body.
 
 ## 4. Update PR evidence, babysit CI, and answer Verifier
 
