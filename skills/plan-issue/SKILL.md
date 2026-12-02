@@ -33,7 +33,7 @@ First non-empty line markers parsed by `issue-status.sh`:
 
 ## 3. Author or revise the issue
 
-Fetch the fixed skeleton verbatim — do not reconstruct it from memory:
+Use this contract only for implementation issues (keep idea/roadmap tracking issues lightweight); fetch the skeleton verbatim:
 
 ```bash
 bash <this-skill>/scripts/issue-status.sh --template
