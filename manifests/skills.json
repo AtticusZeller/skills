@@ -19,6 +19,7 @@
     { "name": "eval", "source": "personal", "scope": "global" },
     { "name": "show-me-your-work", "source": "personal", "scope": "global" },
     { "name": "repo-docs", "source": "personal", "scope": "global" },
+    { "name": "codebase-map", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
 
     { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },

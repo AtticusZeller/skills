@@ -1,0 +1,498 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# ///
+"""Pin, export, check, and preview a temporary codebase map of a git repository.
+
+``target`` resolves a revision to its commit, writes that commit's blobs byte for byte to a
+source directory under the map directory, initializes the map file from ``assets/map.template.md``
+if absent (without overwriting an existing file), and prints the map file, the source directory,
+and the snapshot line the map must carry. ``check`` verifies a written map: it must live outside
+the repository, its snapshot line must name the checked commit, its mermaid blocks must pass syntax
+and edge-count limits, and its file-tree entries and backtick paths are compared with the files
+tracked at the given revisions. A relative path passes when some tracked path ends with it,
+because file trees and tables name paths relative to the area they describe. ``check`` can also
+write the map's mermaid blocks to a JSON array, and ``render-html`` turns that JSON array into a
+standalone HTML preview page from ``assets/preview.template.html`` outside the repository.
+"""
+
+import argparse
+import html
+import itertools
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_OUT_DIR = Path("/tmp/codebase-map")
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+MAP_TEMPLATE = ASSETS_DIR / "map.template.md"
+PREVIEW_TEMPLATE = ASSETS_DIR / "preview.template.html"
+HEADER_LINES = 5
+MAX_FLOWCHART_EDGES = 25
+
+_SNAPSHOT = re.compile(r"^> Snapshot: ")
+_SNAPSHOT_COMMIT = re.compile(r"\bcommit `([0-9a-f]{40})`")
+_OPEN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)")
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+_PATH_CHARS = re.compile(r"[\w.\-/]+")
+_TREE_PREFIX = re.compile(r"^[\s│├└─|`+\\-]*")
+_TREE_SPLIT = re.compile(r"\s+[·,]\s+|\s*;\s*")
+_QUOTED_LABEL = re.compile(r'"([^"\n]*)"')
+_BR_TAG = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_PIPE_LABEL = re.compile(r"\|[^|\n]*\|")
+_FLOWCHART_HEADER = re.compile(r"^(?:flowchart(?:-\w+)?|graph)(?:\s+(?:TB|TD|BT|RL|LR))?\s*;?$")
+_NON_EDGE_STATEMENT = re.compile(
+    r"^(?:style|classDef|class|linkStyle|click|subgraph|direction)\s|^end$|^acc(?:Title|Descr)\s*:"
+)
+_FLOWCHART_EDGE = re.compile(
+    r"(?:"
+    r"(?:<)?(?<!-)--\s+(?:(?!--|==|-\.)[^\n])+?\s+-{2,}(?:[>ox]|-)"
+    r"|(?:<)?-\.\s+(?:(?!--|==|-\.)[^\n])+?\s+\.+-+(?:[>ox])?"
+    r"|(?:<)?(?<!=)==\s+(?:(?!--|==|-\.)[^\n])+?\s+={2,}(?:[>ox]|=)"
+    r"|(?:[<ox])?-\.+-+(?:[>ox])?"
+    r"|(?:[<ox])?-\.+[>ox]"
+    r"|(?:[<ox])?={2,}(?:[>ox]|=)"
+    r"|(?:[<ox])?-{2,}(?:[>ox]|-)"
+    r")"
+)
+_FILE_SUFFIXES = (
+    ".py", ".yaml", ".yml", ".md", ".toml", ".json", ".sh", ".txt", ".ipynb", ".html",
+    ".js", ".mjs", ".ts", ".tsx", ".go", ".rs", ".c", ".cc", ".cpp", ".h", ".hpp", ".java", ".cfg",
+)
+
+
+@dataclass(frozen=True)
+class FencedBlock:
+    info: str
+    body: str
+    start_line: int
+
+
+def git(repo: Path, *args: str) -> str:
+    result = subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"error: git {' '.join(args)}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def resolve_commit(repo: Path, revision: str) -> str:
+    """The full SHA of the commit ``revision`` points to, peeling annotated tags."""
+    return git(repo, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}")
+
+
+def repo_name(repo: Path) -> str:
+    """The origin remote's repository name, else the checkout directory's name."""
+    result = subprocess.run(
+        ["git", "-C", str(repo), "remote", "get-url", "origin"], check=False, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        return Path(git(repo, "rev-parse", "--show-toplevel")).name
+    return result.stdout.strip().rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+
+
+def write_blobs(repo: Path, sha: str, root: Path) -> None:
+    """Write every blob of the commit's tree under ``root`` byte for byte, without attributes or filters."""
+    listing = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "-z", "--full-tree", sha], check=True, capture_output=True
+    ).stdout
+    entries = []
+    for record in filter(None, listing.split(b"\0")):
+        meta, raw_path = record.split(b"\t", 1)
+        mode, kind, oid = meta.split(b" ")
+        path = root / os.fsdecode(raw_path)
+        if kind == b"commit":
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            entries.append((mode, oid, path))
+
+    batch = subprocess.Popen(["git", "-C", str(repo), "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    for mode, oid, path in entries:
+        batch.stdin.write(oid + b"\n")
+        batch.stdin.flush()
+        size = int(batch.stdout.readline().split()[2])
+        content = batch.stdout.read(size)
+        batch.stdout.read(1)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if mode == b"120000":
+            os.symlink(content, path)
+        else:
+            path.write_bytes(content)
+            if mode == b"100755":
+                path.chmod(0o755)
+    batch.stdin.close()
+    if batch.wait() != 0:
+        raise subprocess.CalledProcessError(batch.returncode, "git cat-file --batch")
+
+
+def export_commit(repo: Path, sha: str, destination: Path) -> None:
+    """Write the commit's blobs into ``destination`` unless an export already exists."""
+    if destination.is_dir():
+        return
+    staging = Path(tempfile.mkdtemp(prefix=destination.name + ".", dir=destination.parent))
+    try:
+        write_blobs(repo, sha, staging)
+    except (OSError, ValueError, IndexError, subprocess.CalledProcessError) as error:
+        shutil.rmtree(staging, ignore_errors=True)
+        sys.exit(f"error: could not export {sha} to {destination}: {error}")
+    staging.rename(destination)
+
+
+def render_template(path: Path, replacements: dict[str, str]) -> str:
+    template = path.read_text(encoding="utf-8")
+    pattern = re.compile("|".join(re.escape(key) for key in replacements))
+    return pattern.sub(lambda match: replacements[match.group(0)], template)
+
+
+def json_for_html_script(value: object) -> str:
+    raw = json.dumps(value, ensure_ascii=False)
+    return (
+        raw.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def detect_repo_toplevel(repo: Path | None) -> Path | None:
+    if repo is not None:
+        return Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
+    if result.returncode == 0 and result.stdout.strip():
+        return Path(result.stdout.strip()).resolve()
+    return None
+
+
+def target(args: argparse.Namespace) -> None:
+    repo = args.repo
+    toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    out_dir = args.out_dir.resolve()
+    if out_dir.is_relative_to(toplevel):
+        print(f"error: --out-dir {out_dir} is inside the repository {toplevel}", file=sys.stderr)
+        sys.exit(2)
+    args.out_dir = out_dir
+    sha = resolve_commit(repo, args.rev)
+    head = resolve_commit(repo, "HEAD")
+    if args.rev == "HEAD":
+        label = git(repo, "branch", "--show-current") or "detached HEAD"
+    else:
+        label = args.rev
+    date = git(repo, "show", "-s", "--format=%cs", sha)
+    name = repo_name(repo)
+    snapshot = f"> Snapshot: `{name}` ref `{label}`, commit `{sha}` ({date})."
+    if sha == head:
+        dirty = git(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
+        if dirty:
+            snapshot += f" Uncommitted changes in {len(dirty)} tracked file(s) are not described."
+
+    stem = f"{name}-{sha[:12]}"
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    source = args.out_dir / stem
+    export_commit(repo, sha, source)
+    map_file = args.out_dir / f"{stem}.md"
+    try:
+        with map_file.open("x", encoding="utf-8") as handle:
+            handle.write(
+                render_template(
+                    MAP_TEMPLATE,
+                    {"{{TITLE}}": f"{name} codebase map", "{{SNAPSHOT_LINE}}": snapshot},
+                )
+            )
+    except FileExistsError:
+        pass
+    print(map_file)
+    print(f"{source}/")
+    print(snapshot)
+
+
+def split_fences(text: str) -> tuple[list[str], list[FencedBlock]]:
+    """Lines outside fenced blocks, and fenced blocks with their 1-based body start line."""
+    prose: list[str] = []
+    blocks: list[FencedBlock] = []
+    fence: str | None = None
+    info = ""
+    body: list[str] = []
+    start_line = 0
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        if fence is None:
+            opened = _OPEN_FENCE.match(line)
+            if opened:
+                fence, info, body, start_line = opened.group(1), opened.group(2), [], lineno + 1
+            else:
+                prose.append(line)
+        elif line.strip().startswith(fence[0] * len(fence)) and not line.strip().lstrip(fence[0]):
+            blocks.append(FencedBlock(info=info, body="\n".join(body) + "\n", start_line=start_line))
+            fence = None
+        else:
+            body.append(line)
+    if fence is not None:
+        blocks.append(FencedBlock(info=info, body="\n".join(body) + "\n", start_line=start_line))
+    return prose, blocks
+
+
+def looks_like_path(token: str) -> bool:
+    if len(token) < 2 or not _PATH_CHARS.fullmatch(token):
+        return False
+    return "/" in token or token.endswith(_FILE_SUFFIXES)
+
+
+def inline_paths(prose: list[str]) -> set[str]:
+    spans = _INLINE_CODE.findall("\n".join(prose))
+    return {span.rstrip("/") for span in spans if looks_like_path(span)}
+
+
+def tree_entries(body: str) -> set[str]:
+    """Names at the start of each file-tree line, before the two-space gap that starts the note."""
+    entries = set()
+    for line in body.splitlines():
+        names = re.split(r"\s{2,}", _TREE_PREFIX.sub("", line), maxsplit=1)[0]
+        for name in _TREE_SPLIT.split(names):
+            name = name.strip().rstrip("/")
+            if name and not re.search(r"[*<>{}\s]|\.\.\.", name):
+                entries.add(name)
+    return entries
+
+
+def tracked_paths(repo: Path, sha: str) -> set[str]:
+    listing = git(repo, "ls-tree", "-r", "-z", "--name-only", sha).split("\0")
+    files = [path for path in listing if path]
+    directories = {"/".join(path.split("/")[:depth]) for path in files for depth in range(1, path.count("/") + 1)}
+    return set(files) | directories
+
+
+def unmatched(paths: set[str], tracked: set[str]) -> list[str]:
+    return sorted(
+        path
+        for path in paths
+        if path not in tracked and not any(candidate.endswith("/" + path) for candidate in tracked)
+    )
+
+
+def snapshot_commit(text: str, doc: Path) -> str:
+    lines = [line for line in text.splitlines()[:HEADER_LINES] if _SNAPSHOT.match(line)]
+    if len(lines) != 1:
+        sys.exit(f"error: the first {HEADER_LINES} lines of {doc} need exactly one '> Snapshot:' line from target")
+    commit = _SNAPSHOT_COMMIT.search(lines[0])
+    if commit is None:
+        sys.exit(f"error: the snapshot line of {doc} has no full commit SHA: {lines[0]}")
+    return commit.group(1)
+
+
+def flowchart_header_offset(lines: list[str]) -> int | None:
+    index = 0
+    while index < len(lines) and not lines[index].strip():
+        index += 1
+    if index < len(lines) and lines[index].strip() == "---":
+        index += 1
+        while index < len(lines) and lines[index].strip() != "---":
+            index += 1
+        index += 1
+    while index < len(lines):
+        stripped = lines[index].strip()
+        if not stripped or stripped.startswith("%%"):
+            index += 1
+            continue
+        return index if _FLOWCHART_HEADER.match(stripped) else None
+    return None
+
+
+def endpoint_count(segment: str) -> int:
+    depth = 0
+    count = 1
+    for ch in segment:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}" and depth > 0:
+            depth -= 1
+        elif ch == "&" and depth == 0:
+            count += 1
+    return count
+
+
+def count_flowchart_edges(lines: list[str], start_offset: int) -> int:
+    edges = 0
+    for raw_line in lines[start_offset:]:
+        if raw_line.lstrip().startswith("%%"):
+            continue
+        masked = _PIPE_LABEL.sub("", _QUOTED_LABEL.sub('""', raw_line))
+        for raw_stmt in masked.split(";"):
+            stmt = raw_stmt.strip()
+            if not stmt or _NON_EDGE_STATEMENT.match(stmt):
+                continue
+            parts = _FLOWCHART_EDGE.split(stmt)
+            if len(parts) < 2:
+                continue
+            counts = [endpoint_count(part) for part in parts]
+            edges += sum(lhs * rhs for lhs, rhs in itertools.pairwise(counts))
+    return edges
+
+
+def validate_mermaid_blocks(blocks: list[FencedBlock], doc: Path) -> list[str]:
+    if not blocks:
+        return [f"no mermaid block found in {doc}; a map needs at least the overview diagram"]
+
+    errors: list[str] = []
+    for index, block in enumerate(blocks):
+        if not block.body.strip():
+            errors.append(f"mermaid block #{index} (line {block.start_line}): empty mermaid block")
+            continue
+        lines = block.body.splitlines()
+        for offset, line in enumerate(lines):
+            lineno = block.start_line + offset
+            if "~" in line:
+                errors.append(
+                    f"mermaid block #{index} (line {lineno}): contains '~', which Mermaid may render as strikethrough"
+                )
+            if "`" in line:
+                errors.append(
+                    f"mermaid block #{index} (line {lineno}): contains backtick '`', which Mermaid may read as Markdown"
+                )
+            if line.lstrip().startswith("%%"):
+                continue
+            for match in _QUOTED_LABEL.finditer(line):
+                label = match.group(1)
+                stripped = _BR_TAG.sub("", label)
+                if "<" in stripped or ">" in stripped:
+                    errors.append(
+                        f'mermaid block #{index} (line {lineno}): quoted label "{label}" contains raw \'<\' or \'>\' (only <br/> or <br> is allowed)'
+                    )
+                if "*" in label:
+                    errors.append(
+                        f'mermaid block #{index} (line {lineno}): quoted label "{label}" contains \'*\', which Mermaid may read as Markdown'
+                    )
+
+        header_offset = flowchart_header_offset(lines)
+        if header_offset is not None:
+            edges = count_flowchart_edges(lines, header_offset + 1)
+            if edges > MAX_FLOWCHART_EDGES:
+                header_line = block.start_line + header_offset
+                errors.append(
+                    f"mermaid block #{index} (line {header_line}): flowchart has {edges} edges (limit {MAX_FLOWCHART_EDGES})"
+                )
+
+    return errors
+
+
+def check(args: argparse.Namespace) -> None:
+    repo = args.repo
+    revisions = args.rev or ["HEAD"]
+    shas = [resolve_commit(repo, revision) for revision in revisions]
+    toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    doc = args.doc.resolve()
+    if doc.is_relative_to(toplevel):
+        sys.exit(f"error: {doc} is inside the repository {toplevel}; write the map under {DEFAULT_OUT_DIR}")
+
+    text = doc.read_text(encoding="utf-8")
+    named = snapshot_commit(text, doc)
+    if named != shas[0]:
+        sys.exit(f"error: the snapshot line names commit {named}, but {revisions[0]} is {shas[0]}")
+
+    prose, blocks = split_fences(text)
+    paths = inline_paths(prose)
+    for block in blocks:
+        if block.info == "text":
+            paths |= tree_entries(block.body)
+    tracked = set().union(*(tracked_paths(repo, sha) for sha in shas))
+    missing = unmatched(paths, tracked)
+    pinned = ", ".join(f"{revision} ({sha[:12]})" for revision, sha in zip(revisions, shas))
+    print(f"{len(missing)} path(s) match nothing at {pinned}:")
+    for path in missing:
+        print(f"  {path}")
+
+    mermaid_blocks = [block for block in blocks if block.info == "mermaid"]
+    mermaid_errors = validate_mermaid_blocks(mermaid_blocks, doc)
+    if mermaid_errors:
+        for message in mermaid_errors:
+            print(f"error: {message}", file=sys.stderr)
+        sys.exit(1)
+
+    if args.mermaid_json is not None:
+        args.mermaid_json.write_text(
+            json.dumps([block.body for block in mermaid_blocks], ensure_ascii=False),
+            encoding="utf-8",
+        )
+        print(f"{len(mermaid_blocks)} mermaid block(s) written to {args.mermaid_json}")
+
+
+def render_html(args: argparse.Namespace) -> None:
+    mermaid_json = args.mermaid_json
+    out_path = (args.out if args.out is not None else mermaid_json.parent / "preview.html").resolve()
+    toplevel = detect_repo_toplevel(args.repo)
+    if toplevel is not None and out_path.is_relative_to(toplevel):
+        print(
+            f"error: --out {out_path} is inside the repository {toplevel}; write the preview outside the repository",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    if not mermaid_json.is_file():
+        sys.exit(f"error: mermaid JSON file not found: {mermaid_json}")
+    try:
+        raw_blocks = json.loads(mermaid_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        sys.exit(f"error: invalid JSON in {mermaid_json}: {error}")
+
+    if not isinstance(raw_blocks, list) or not all(isinstance(item, str) for item in raw_blocks):
+        sys.exit(f"error: {mermaid_json} must contain a JSON array of mermaid diagram strings")
+    if not raw_blocks:
+        sys.exit(f"error: no mermaid blocks in {mermaid_json}")
+    for index, block in enumerate(raw_blocks):
+        if not block.strip():
+            sys.exit(f"error: mermaid block #{index} in {mermaid_json} is empty")
+
+    title = f"Mermaid preview ({len(raw_blocks)} diagram{'s' if len(raw_blocks) != 1 else ''})"
+    rendered = render_template(
+        PREVIEW_TEMPLATE,
+        {
+            "{{TITLE}}": html.escape(title, quote=True),
+            "{{BLOCKS_JSON}}": json_for_html_script(raw_blocks),
+        },
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(rendered, encoding="utf-8")
+    print(out_path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    target_parser = commands.add_parser(
+        "target", help="export the commit, initialize the map skeleton if absent, and print paths and snapshot"
+    )
+    target_parser.add_argument("--repo", type=Path, default=Path("."), help="repository to map")
+    target_parser.add_argument("--rev", default="HEAD", help="revision the map describes")
+    target_parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="map directory")
+    target_parser.set_defaults(func=target)
+
+    check_parser = commands.add_parser("check", help="check a written map against the repository")
+    check_parser.add_argument("doc", type=Path, help="the map to check")
+    check_parser.add_argument("--repo", type=Path, default=Path("."), help="repository it describes")
+    check_parser.add_argument(
+        "--rev", action="append", help="revision the map describes (default HEAD); repeat for compared branches"
+    )
+    check_parser.add_argument("--mermaid-json", type=Path, help="write the mermaid blocks here as a JSON array")
+    check_parser.set_defaults(func=check)
+
+    render_parser = commands.add_parser(
+        "render-html", help="render a mermaid JSON array into a self-contained HTML preview page"
+    )
+    render_parser.add_argument("mermaid_json", type=Path, help="JSON array of mermaid blocks from check --mermaid-json")
+    render_parser.add_argument("--out", type=Path, help="output HTML file (default: preview.html next to mermaid_json)")
+    render_parser.add_argument(
+        "--repo", type=Path, help="repository boundary to refuse writing inside (default: detect git repo from cwd)"
+    )
+    render_parser.set_defaults(func=render_html)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
