@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: init-docs-check.sh --print <allowlist|pre-commit|github-actions|spec|experiments>
+Usage: init-docs-check.sh --print <allowlist|pre-commit|github-actions|spec|experiments|agents>
        init-docs-check.sh --install-allowlist <DOCS_DIR> [--force]
 
 Deterministic template helper for the repo-docs skill.
@@ -16,6 +16,7 @@ Actions:
                                  github-actions  assets/github-actions.template.yml
                                  spec            assets/spec.template.md
                                  experiments     assets/experiments.template.md
+                                 agents          assets/AGENTS.template.md
   --install-allowlist DOCS_DIR Write DOCS_DIR/.docs-allowlist from the starter
                                template. Idempotent: keeps an existing file
                                untouched unless --force is passed.
@@ -41,6 +42,7 @@ template_path() {
     github-actions) printf '%s/github-actions.template.yml' "$assets_dir" ;;
     spec) printf '%s/spec.template.md' "$assets_dir" ;;
     experiments) printf '%s/experiments.template.md' "$assets_dir" ;;
+    agents) printf '%s/AGENTS.template.md' "$assets_dir" ;;
     *) return 1 ;;
   esac
 }
@@ -94,7 +96,7 @@ done
 if [[ $action == 'print' ]]; then
   [[ $force == false ]] || die '--force cannot be used with --print'
   tpl="$(template_path "$print_name")" ||
-    die "unknown template: $print_name (expected: allowlist, pre-commit, github-actions, spec, experiments)"
+    die "unknown template: $print_name (expected: allowlist, pre-commit, github-actions, spec, experiments, agents)"
   [[ -f $tpl ]] || die "template file not found: $tpl"
   cat -- "$tpl"
   exit 0

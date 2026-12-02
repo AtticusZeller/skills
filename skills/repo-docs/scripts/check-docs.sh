@@ -2,20 +2,22 @@
 set -euo pipefail
 
 usage() {
-  printf '%s\n' 'Usage: check-docs.sh [--staged | --allowlist FILE] [DOCS_DIR] [--readme [FILE]]
-       check-docs.sh [--staged] --readme-only [FILE]
-       README options: --readme-warn N --readme-max N
+  printf '%s\n' 'Usage: check-docs.sh [--staged | --allowlist FILE] [DOCS_DIR] [--readme [FILE]] [--agents [FILE]]
+       check-docs.sh [--staged] --readme-only [FILE] [--agents [FILE]]
+       check-docs.sh [--staged] --agents-only [FILE] [--readme [FILE]]
+       Line limits: --readme-warn N --readme-max N (defaults: 100, 150)
+                    --agents-warn N --agents-max N (defaults: 60, 100)
 
 Checks files under DOCS_DIR (default: docs) against DOCS_DIR/.docs-allowlist.
 Scan mode checks the working tree: files git would track inside a git work
  tree, or every file outside git. --allowlist selects an external allowlist.
---staged reads the file list, allowlist and README from the git index.
+--staged reads the file list, allowlist, README, and AGENTS file from the git index.
 
---readme also checks a README; --readme-only skips the docs directory check.
-FILE defaults to README.md in the current directory. Put DOCS_DIR first to use
-that default in combined mode. The default warning and maximum are 100 and
-150 lines, respectively. A count above the warning prints [WARN]; a count
-above the maximum prints [FAIL] to stderr and fails.
+--readme and --agents also check root doc line counts; --readme-only and
+--agents-only skip the docs directory check. FILE defaults to README.md or
+AGENTS.md in the current directory. Put DOCS_DIR first to use a default path in
+combined mode. A count above warn prints [WARN]; a count above max prints [FAIL]
+to stderr and fails.
 
 Allowlist format: one pattern per line, relative to DOCS_DIR, optionally
 followed by "# description". Lines starting with "#" are comments.
@@ -78,23 +80,23 @@ above() {
   ((${#1} > ${#2})) || { ((${#1} == ${#2})) && [[ $1 > $2 ]]; }
 }
 
-check_readme() {
-  local path lines
+check_line_limit() {
+  local file=$1 label=$2 warn=$3 max=$4 path lines
   if [[ $staged == true ]]; then
-    path="$(index_relative "$readme" 'README path')" || exit 2
+    path="$(index_relative "$file" "$label path")" || exit 2
     lines="$(git -C "$top" cat-file blob ":$path" 2>/dev/null | awk 'END { print NR }')" ||
-      die "cannot read staged README: $path (stage it with git add)"
+      die "cannot read staged $label: $path (stage it with git add)"
   else
-    [[ -f $readme ]] || die "README not found: $readme"
-    lines="$(awk 'END { print NR }' <"$readme")" || die "cannot read README: $readme"
+    [[ -f $file ]] || die "$label not found: $file"
+    lines="$(awk 'END { print NR }' <"$file")" || die "cannot read $label: $file"
   fi
-  if above "$lines" "$readme_max"; then
-    printf '[FAIL] %s has %s lines; maximum is %s.\n' "$readme" "$lines" "$readme_max" >&2
+  if above "$lines" "$max"; then
+    printf '[FAIL] %s has %s lines; maximum is %s.\n' "$file" "$lines" "$max" >&2
     return 1
   fi
-  if above "$lines" "$readme_warn"; then
+  if above "$lines" "$warn"; then
     printf '[WARN] %s has %s lines; target is %s or fewer (maximum %s).\n' \
-      "$readme" "$lines" "$readme_warn" "$readme_max"
+      "$file" "$lines" "$warn" "$max"
   fi
 }
 
@@ -128,11 +130,15 @@ glob_to_ere() {
 docs_dir=''
 allowlist=''
 staged=false
+skip_docs=false
 readme=''
-readme_only=false
 readme_warn=100
 readme_max=150
-limit_set=false
+readme_limit_set=false
+agents=''
+agents_warn=60
+agents_max=100
+agents_limit_set=false
 while (($#)); do
   case $1 in
     --allowlist)
@@ -146,7 +152,7 @@ while (($#)); do
       ;;
     --readme | --readme-only)
       [[ -z $readme ]] || die 'use either --readme or --readme-only once'
-      [[ $1 != --readme-only ]] || readme_only=true
+      [[ $1 != --readme-only ]] || skip_docs=true
       shift
       readme=README.md
       if (($#)) && [[ $1 != -* ]]; then
@@ -162,7 +168,28 @@ while (($#)); do
       else
         readme_max="$(line_limit "$1" "$2")" || exit 2
       fi
-      limit_set=true
+      readme_limit_set=true
+      shift 2
+      ;;
+    --agents | --agents-only)
+      [[ -z $agents ]] || die 'use either --agents or --agents-only once'
+      [[ $1 != --agents-only ]] || skip_docs=true
+      shift
+      agents=AGENTS.md
+      if (($#)) && [[ $1 != -* ]]; then
+        [[ -n $1 ]] || die 'AGENTS path must not be empty'
+        agents=$1
+        shift
+      fi
+      ;;
+    --agents-warn | --agents-max)
+      (($# >= 2)) || die "$1 needs a non-negative integer"
+      if [[ $1 == --agents-warn ]]; then
+        agents_warn="$(line_limit "$1" "$2")" || exit 2
+      else
+        agents_max="$(line_limit "$1" "$2")" || exit 2
+      fi
+      agents_limit_set=true
       shift 2
       ;;
     -h | --help)
@@ -180,12 +207,17 @@ done
 [[ $docs_dir != *[[:cntrl:]]* ]] || die 'DOCS_DIR must not contain control characters such as newlines'
 [[ $allowlist != *[[:cntrl:]]* ]] || die '--allowlist path must not contain control characters such as newlines'
 [[ $readme != *[[:cntrl:]]* ]] || die 'README path must not contain control characters such as newlines'
-if [[ $readme_only == true && ( -n $docs_dir || -n $allowlist ) ]]; then
-  die '--readme-only does not accept DOCS_DIR or --allowlist'
+[[ $agents != *[[:cntrl:]]* ]] || die 'AGENTS path must not contain control characters such as newlines'
+if [[ $skip_docs == true && ( -n $docs_dir || -n $allowlist ) ]]; then
+  die '--readme-only and --agents-only do not accept DOCS_DIR or --allowlist'
 fi
-[[ $limit_set != true || -n $readme ]] || die 'README limits require --readme or --readme-only'
+[[ $readme_limit_set != true || -n $readme ]] || die 'README limits require --readme or --readme-only'
+[[ $agents_limit_set != true || -n $agents ]] || die 'AGENTS limits require --agents or --agents-only'
 if above "$readme_warn" "$readme_max"; then
   die '--readme-warn must not exceed --readme-max'
+fi
+if above "$agents_warn" "$agents_max"; then
+  die '--agents-warn must not exceed --agents-max'
 fi
 if [[ $staged == true ]]; then
   [[ -z $allowlist ]] || die '--staged reads the allowlist from the index; do not combine it with --allowlist'
@@ -193,11 +225,14 @@ if [[ $staged == true ]]; then
     die '--staged needs a git work tree; run it inside the repository'
 fi
 
-readme_status=0
+root_doc_status=0
 if [[ -n $readme ]]; then
-  check_readme || readme_status=$?
+  check_line_limit "$readme" 'README' "$readme_warn" "$readme_max" || root_doc_status=1
 fi
-[[ $readme_only != true ]] || exit "$readme_status"
+if [[ -n $agents ]]; then
+  check_line_limit "$agents" 'AGENTS' "$agents_warn" "$agents_max" || root_doc_status=1
+fi
+[[ $skip_docs != true ]] || exit "$root_doc_status"
 
 docs_dir=${docs_dir:-docs}
 docs_dir=${docs_dir%/}
@@ -275,7 +310,7 @@ done <"$file_list"
 
 if ((${#violations[@]} == 0)); then
   printf 'check-docs: %d file(s) under %s/ match %s\n' "$checked" "$docs_dir" "$allowlist"
-  exit "$readme_status"
+  exit "$root_doc_status"
 fi
 
 {

@@ -1,6 +1,6 @@
 ---
 name: repo-docs
-description: Separate human-facing README.md from agent-facing AGENTS.md, enforce README length, and keep repository docs limited to knowledge that code and git cannot reproduce. Use when creating, revising, or auditing repository documentation or setting up its checks.
+description: Separate human-facing README.md from agent-facing AGENTS.md, enforce README and AGENTS length, and keep repository docs limited to knowledge that code and git cannot reproduce. Use when creating, revising, or auditing repository documentation or setting up its checks.
 ---
 
 # Repo docs
@@ -8,7 +8,7 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 ## Root documents
 
 - `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
-- `AGENTS.md` is the permanent codebase entry point for agents. Write it in English, link to `README.md` without duplicating it, and include only brief `Boundaries`, one compact `Module Map`, deterministic `Gate Commands`, `Workflow Hooks`, and a `Rule | Enforced by` table. Omit temporary roadmaps, issue context, repeated rules, and ASCII diagrams that duplicate tables. Aim for at most 60 lines. The hard limit is 100 lines.
+- `AGENTS.md` is the permanent codebase entry point for agents. Write it in English, link to `README.md` without duplicating it, and include only brief `Boundaries`, one compact `Module Map`, deterministic `Gate Commands`, `Workflow Hooks`, and a `Rule | Enforced by` table. Omit temporary roadmaps, issue context, repeated rules, and ASCII diagrams that duplicate tables. Length (`60` target / `100` max) is enforced by `check-docs.sh --agents`.
 - For writing or revising docs and `README.md`, use `/technical-writing` and `/unslop` as needed. Repository L2 formatters override their prose formatting defaults.
 
 ## Allowed repository docs
@@ -33,5 +33,5 @@ Code, configuration, tests, and git history are the source of truth for facts th
 ## Checks
 
 1. Read `docs/.docs-allowlist` and any docs-directory rules before editing. Update allowlisted docs with the final code commit before verification. Record completed runs in `experiments.md` when applicable.
-2. Use `scripts/init-docs-check.sh --help` for starter allowlists and hook templates.
-3. Before committing, run `bash <this-skill>/scripts/check-docs.sh docs --readme` for both root README length and `docs/` policy. Use `--readme-only` if there is no `docs/`. See [checker usage](references/check-docs.md) for flags and hook setup.
+2. Use `scripts/init-docs-check.sh --help` for starter allowlists, `AGENTS.md` (`--print agents`), and hook templates.
+3. Before committing, run `bash <this-skill>/scripts/check-docs.sh docs --readme --agents` for root doc lengths and `docs/` policy (use `--readme-only` / `--agents-only` without `docs/`). See [checker usage](references/check-docs.md) for flags and hook setup.
