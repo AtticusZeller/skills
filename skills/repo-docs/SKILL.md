@@ -1,53 +1,37 @@
 ---
 name: repo-docs
-description: Rules for documentation stored in a repository. Docs hold only knowledge that code and git cannot reproduce (method specs, experiment results and who concluded what); plans, discussion, corrections and change summaries go to GitHub issues and pull requests. Use whenever you are about to create, rename, or edit a documentation file in a repository (docs/, *-spec.md, experiments.md, notes, plans, logs, overviews), record an experiment result, or set up the docs allowlist check.
+description: Separate human-facing README.md from agent-facing AGENTS.md, enforce README length, and keep repository docs limited to knowledge that code and git cannot reproduce. Use when creating, revising, or auditing repository documentation or setting up its checks.
 ---
 
-# Repo Docs
+# Repo docs
 
-Code, configuration, tests, and git history are the sole source of truth for anything they can
-determine; never restate them in documentation. Repository docs hold only knowledge nothing else
-can reproduce, and for that knowledge the doc is the sole source of truth.
+## Root documents
 
-## Allowed Repository Docs
+- `README.md` is for people. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
+- `AGENTS.md` is for agents. Write it in English. Keep module boundaries and the doc index brief. Add a table of deterministic gate commands, workflow hooks, and a `Rule | Enforced by` table. Link to the README without duplicating it.
+- For writing or revising docs and `README.md`, use `/technical-writing` and `/unslop` as needed. Repository L2 formatters override their prose formatting defaults.
+
+## Allowed repository docs
+
+Code, configuration, tests, and git history are the source of truth for facts they can establish. Store knowledge that only a document can preserve in one authoritative doc and link to it elsewhere.
 
 | Doc | Holds | Contract |
 |---|---|---|
-| `<topic>-spec.md` | Method definitions, formulas, implementation/reproduction choices, and rationale | [references/spec-contract.md](references/spec-contract.md) |
-| `experiments.md` | Run identity, configuration, primary metrics, observations, attributed judgments, and evidence gaps | [references/experiments-contract.md](references/experiments-contract.md) |
-| figures | Images linked from a spec or experiment record | Stored beside the linking doc |
+| `<topic>-spec.md` | Method definitions, formulas, implementation and reproduction choices, and rationale | [Spec contract](references/spec-contract.md) |
+| `experiments.md` | Run identity, configuration, primary metrics, observations, attributed judgments, and evidence gaps | [Experiment contract](references/experiments-contract.md) |
+| Figures | Images linked from a spec or experiment record | Store beside the linking doc |
 
-A repository's allowlist (`docs/.docs-allowlist`) is authoritative and may permit extra types (such
-as an agent rules file). Without an allowlist, use the table above. Every non-measured judgment
-carries its source label per [references/judgment-attribution.md](references/judgment-attribution.md).
+`docs/.docs-allowlist` is authoritative and may permit extra types such as an agent rules file. Without an allowlist, use the table above. Label every non-measured judgment by [source](references/judgment-attribution.md).
 
-## Where Everything Else Goes
+## Where other material goes
 
-- Plans, task lists, proposals, open questions, discussion, corrections, and deferred topics: a
-  GitHub issue and its comments (`gh issue create -R <owner>/<repo>`,
-  `gh issue comment <n> -R <owner>/<repo>`). Open the issue in the repository whose code the work
-  changes (which may differ from the docs repository, e.g., a method submodule); work spanning
-  several repositories gets one issue per repository, cross-linked. Always pass `-R` so `gh` never
-  targets the current directory's repo by mistake.
-- What changed, maintenance history, bug stories, and verification results: pull request
-  descriptions and commit messages.
-- Code maps, directory trees, module or function inventories: read the code; if a map is needed,
-  generate it outside the repository (e.g., `/tmp`) and never commit it.
-- Reusable commands: an executable script, task-runner target, or test.
-- Terminal output, run transcripts, and debugging history: nowhere durable; distill only the
-  relevant result into the issue, pull request, or experiment record that needs it.
+- Put plans, task lists, proposals, open questions, discussion, corrections, and deferred topics in GitHub issues and comments. Always pass `-R <owner>/<repo>` to `gh`. Use the repository whose code changes and cross-link issues when the work spans repositories.
+- Put change summaries, maintenance history, bug stories, and verification in pull requests and commit messages.
+- Inspect the source for code maps and inventories. Generate a map outside the repository if needed. Put reusable commands in an executable script, task-runner target, or test.
+- Keep transcripts, terminal output, and debugging history out of the repository. Record the relevant result in its issue, pull request, or experiment record.
 
-## Sync and Allowlist Checks
+## Checks
 
-1. Read `docs/.docs-allowlist` and any docs-directory rules file before editing.
-2. Do not restate code/git or duplicate facts across docs; keep each fact in one authoritative doc
-   and cross-reference it.
-3. Update allowlisted docs in the same change as the final commit before code-ready / verification;
-   record a run in `experiments.md` once its results are in.
-4. Scaffold templates or starter allowlists with `scripts/init-docs-check.sh --help`, and run the
-   allowlist checker before committing (see `scripts/check-docs.sh --help` and
-   [references/check-docs.md](references/check-docs.md)):
-
-   ```bash
-   bash <this-skill>/scripts/check-docs.sh docs
-   ```
+1. Read `docs/.docs-allowlist` and any docs-directory rules before editing. Update allowlisted docs with the final code commit before verification. Record completed runs in `experiments.md` when applicable.
+2. Use `scripts/init-docs-check.sh --help` for starter allowlists and hook templates.
+3. Before committing, run `bash <this-skill>/scripts/check-docs.sh docs --readme` for both root README length and `docs/` policy. Use `--readme-only` if there is no `docs/`. See [checker usage](references/check-docs.md) for flags and hook setup.

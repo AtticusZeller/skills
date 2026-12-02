@@ -1,232 +1,84 @@
 # AtticusZeller Skills
 
-Personal agent skills and bootstrap helpers for development machines.
+个人 Agent 技能与开发机初始化工具，适用于 Codex、Claude Code、Pi 和 Antigravity。
 
 ## Skill Scopes
 
-[`manifests/skills.json`](manifests/skills.json) lists every personal and third-party skill and gives each one a scope:
+以[技能清单](manifests/skills.json)中的 `scope` 为准。
 
-| Scope | Installed to | How it is used |
+| 作用域 | 安装位置 | 适用场景 |
 |---|---|---|
-| `global` | `~/.agents/skills` (Codex, Pi), `~/.claude/skills` (Claude Code) and `~/.gemini/config/skills` (Antigravity, the `agy` config directory) | Available in every session |
-| `skillset` | `~/skillsets/<group>/.agents/skills` and `.claude/skills`; set `SKILLSETS_DIR` to move the root | Start the agent inside `~/skillsets/<group>` for tasks that need no code repository |
-| `bundle` | Nowhere by default | `scripts/install-bundle.sh` installs it into a specific repository, which commits the skills and its `skills-lock.json` |
+| `global` | `~/.agents/skills`（Codex、Pi）、`~/.claude/skills`、`~/.gemini/config/skills`（Antigravity） | 所有会话 |
+| `skillset` | `~/skillsets/<group>` 下的 `.agents/skills` 和 `.claude/skills`；可用 `SKILLSETS_DIR` 改根目录 | 无代码仓库的任务，在对应分组目录启动 Agent |
+| `bundle` | 按需安装到目标仓库的 `.agents/skills` 和 `.claude/skills` | 为特定仓库安装一组技能 |
 
-Skills that `source: external-managed` marks are installed and updated by other tools (Orca, Context7) and only tracked here; the install scripts and doctor skip them, so each skill has one installer.
+Orca 和 Context7 的 `find-docs` 由各自的工具管理；安装脚本和 `doctor.sh` 会跳过它们。仅限手动调用的技能用 `/name` 或 `$name` 启动。Pi 加载项目级技能前需要信任对应目录，例如在该目录运行 `pi -a`。
 
-Personal skills that should run only on request are manual-only: `SKILL.md` sets `disable-model-invocation: true` (Claude Code, Pi, Antigravity) and `agents/openai.yaml` sets `policy.allow_implicit_invocation: false` (Codex). Their descriptions stay out of the model context; call them with `/name` or `$name`. Third-party skills keep their upstream frontmatter.
+## 安装与更新
 
-Install everything that is `global` or `skillset` from a checkout:
+克隆仓库并安装 `global` 和 `skillset` 技能。先用 `--dry-run` 查看将要安装或移除的内容。
 
 ```bash
 git clone https://github.com/AtticusZeller/skills.git ~/dev/skills
-bash ~/dev/skills/scripts/install-skills.sh --dry-run
-bash ~/dev/skills/scripts/install-skills.sh
+cd ~/dev/skills
+bash scripts/install-skills.sh --dry-run
+bash scripts/install-skills.sh
 ```
 
-The script also removes global copies of skills whose scope is not `global`, and skillset copies that are no longer in their group.
+更新时在同一目录执行 `git pull`，再运行 `bash scripts/install-skills.sh`。用 `npx skills update -g` 更新全局第三方技能。
 
-Pi loads project skills (skillsets and bundles) only after project trust: accept its prompt or run `/trust` once per directory, or start it with `pi -a`. Claude Code, Codex and Antigravity (`.agents/skills`) load them without a prompt.
-
-Install bundles into a repository (default: the current directory) or an empty directory:
+用下面的命令查看技能包，并把 `ml` 安装到指定仓库。省略 `--target` 时，目标是当前目录。
 
 ```bash
-bash ~/dev/skills/scripts/install-bundle.sh --list
-bash ~/dev/skills/scripts/install-bundle.sh ml --target ~/dev/my-model
+bash scripts/install-bundle.sh --list
+bash scripts/install-bundle.sh ml --target ~/dev/my-model
 ```
 
-The repository then holds `.agents/skills`, `.claude/skills` and `skills-lock.json`; commit them, and `npx skills install` restores them elsewhere. Personal skills in a bundle come from `AtticusZeller/skills`, so the lock file works on any machine.
+在目标仓库提交 `.agents/skills`、`.claude/skills` 和 `skills-lock.json`。其他机器运行 `npx skills install` 恢复，维护者运行 `npx skills update -p` 更新。
 
-## Install
+## 初始化开发机
 
-List available personal skills:
+没有本仓库副本时，先把初始化技能安装到 `machine` 技能组：
 
 ```bash
-npx skills add AtticusZeller/skills --list --full-depth
+mkdir -p ~/skillsets/machine && cd ~/skillsets/machine
+npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-On a fresh machine, install the development-machine bootstrap skill into the `machine` skillset:
+- 先读[开发机初始化指南](skills/bootstrap-dev-machine/SKILL.md)，再运行 [Linux 初始化脚本](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine.sh)或 [macOS 初始化脚本](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh)。先传入 `--dry-run` 查看改动。macOS 仅在传入 `--set-default-terminal` 时更改 Ghostty 的文件关联。
+- 初始化指南也链接到可单独查看的 [Herdr 预设](skills/bootstrap-dev-machine/assets/herdr-config.toml)。
+- 装好 Pi 后，可以运行 [Pi 配置安装脚本](skills/bootstrap-dev-machine/scripts/install-pi-config.sh)。它需要 Bash 和 `jq`，只补充缺失项，保留现有配置。重新启动 Pi 或执行 `/reload` 后生效。账号登录需单独完成。
+- 在已配置的 Linux 或 macOS 上，运行 [doctor.sh](skills/bootstrap-dev-machine/scripts/doctor.sh) 检查差异。默认只读；`--sync` 和 `--ignore` 会改动本机状态。
 
-```bash
-mkdir -p ~/skillsets/machine && cd ~/skillsets/machine &&
-  npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
+## 技能索引
 
-This skill provides an idempotent one-shot installer for the full machine baseline, including shared agent instructions, a Linux workstation `.zshrc`, ripgrep (`rg`) for agent-friendly code and document search, Oh My Zsh, Powerlevel10k, shell plugins, Oh my tmux, a Ghostty terminal baseline, a [Herdr TUI preset](skills/bootstrap-dev-machine/assets/herdr-config.toml), a Claude Code statusline, CUDA, uv, Miniforge/conda/mamba, and NVM.
+每个个人技能的入口和用法见下表。第三方技能按来源安装，完整名单与作用域见[技能清单](manifests/skills.json)。
 
-Global agent instructions live in `~/.codex/AGENTS.md`; `~/.claude/CLAUDE.md` imports that file with `@../.codex/AGENTS.md`. The installer creates the global file only when absent and preserves existing rules.
+| 技能 | 用途 |
+|---|---|
+| [remote-machines](skills/remote-machines/SKILL.md) | 通过私有机器清单连接远程主机、执行命令和管理任务 |
+| [plan-issue](skills/plan-issue/SKILL.md) | 调研需求，建立 GitHub Issue 合同并等待确认 |
+| [ship-issue](skills/ship-issue/SKILL.md) | 在独立工作树实现已确认的 Issue，并交付拉取请求 |
+| [verify-pr](skills/verify-pr/SKILL.md) | 独立验证拉取请求并记录结论 |
+| [eval](skills/eval/SKILL.md) | 在隔离沙盒中用真实 Agent 验证技能行为 |
+| [show-me-your-work](skills/show-me-your-work/SKILL.md) | 记录关键决策和证据，供交接时审查 |
+| [repo-docs](skills/repo-docs/SKILL.md) | 区分根目录文档职责，检查 README 行数和 `docs/` 允许清单 |
+| [codebase-map](skills/codebase-map/SKILL.md) | 根据指定提交在仓库外生成代码地图 |
+| [correct](skills/correct/SKILL.md) | 把反复出现的错误转为可验证的防护规则 |
+| [reflect](skills/reflect/SKILL.md) | 把会话中可复用的经验写入技能 |
+| [create-verification-skill](skills/create-verification-skill/SKILL.md) | 为项目定义独立的验证流程 |
+| [bootstrap-dev-machine](skills/bootstrap-dev-machine/SKILL.md) | 初始化 Linux 或 macOS 开发机 |
+| [第三方技能](manifests/skills.json) | 包含 `technical-writing`、`unslop`、`clean-comments`、`modern-python`、`gh-cli` 等；`ml` 包含 `hf-cli` 和 `wandb-primary` |
 
-After installing Pi, optionally apply the portable Pi profile from the checkout. The profile includes an append prompt, `tokyo-footer`, compact Bash display, and settings with npm package references. The installer requires Bash and `jq`:
-
-```bash
-bash skills/bootstrap-dev-machine/scripts/install-pi-config.sh --dry-run
-bash skills/bootstrap-dev-machine/scripts/install-pi-config.sh
-```
-
-This preserves existing files and settings (including package lists), backs up `settings.json` before filling missing defaults, and links Pi to shared Codex instructions if available. Restart Pi or run `/reload` to load the profile. Pi resolves configured packages on startup; log in separately. The footer's quota display needs a locally authenticated Codex CLI. Credentials, sessions, caches, Orca-managed extensions, and separately managed Trail of Bits hooks are excluded.
-
-On macOS / MacBook, use the Homebrew variant, including Mac-specific zsh and
-Ghostty settings, nvm/Node, uv/Python, Miniforge, and Oh my tmux. Linux CUDA
-setup is skipped. Add `--set-default-terminal` only when requesting
-Ghostty's executable and `.command` associations:
-
-```bash
-bash "$HOME/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh" --dry-run
-bash "$HOME/skillsets/machine/.agents/skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh"
-```
-
-On a configured Linux or macOS machine, `doctor.sh` reports which packages, configs, and skills (each checked at the location its manifest scope gives) differ from this repository. It is read-only unless you pass `--sync` or `--ignore`:
-
-```bash
-bash ~/dev/skills/skills/bootstrap-dev-machine/scripts/doctor.sh
-```
-
-Install the issue-driven workflow skills globally (manual-only: `/plan-issue`, `/ship-issue`, `/verify-pr`):
-
-```bash
-npx skills add AtticusZeller/skills --skill plan-issue --skill ship-issue --skill verify-pr -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-These three skills split feature and bug-fix delivery into separate roles with GitHub hand-off
-artifacts using only `git`, `gh`, and `jq`: `/plan-issue` (Coordinator) investigates the code,
-writes a contract issue with L1–L5 verification items, and waits for human `[CONFIRMED]`
-(with `scripts/issue-status.sh` to inspect hand-off state); `/ship-issue` (Owner, 1 issue = 1
-owner = 1 PR) creates or reuses branch `issue-<N>` and `~/worktrees/<repo>/issue-<N>` via
-`scripts/start-task.sh` without editing the issue body, runs repository gates, updates the PR with
-head-SHA evidence, and babysits CI; `/verify-pr` (Independent Verifier, never the PR
-author) re-runs L2/L3 verification, checks rebase patch identity via `scripts/patch-id.sh`, and
-posts a machine-readable `PASS`, `PASS+NOTES`, or `FAIL` verdict for human merge.
-
-Install the skill evaluation skill globally (manual-only: `/eval`):
-
-```bash
-npx skills add AtticusZeller/skills --skill eval -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill verifies a new or changed skill in an isolated live sandbox before
-merging. `scripts/prepare-eval.sh` mounts only the candidate skill outside the
-repository (with `--blind` leak-word checks for optional Tier 2 A/B
-comparisons), and `scripts/inspect-transcript.py` audits Antigravity, Claude
-Code, Codex, and Pi transcripts to verify which files and scripts actually ran.
-
-Install the decision-trail and audit skill globally (manual-only: `/show-me-your-work`):
-
-```bash
-npx skills add AtticusZeller/skills --skill show-me-your-work -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill maintains an append-only TSV decision trail (`$(git rev-parse --absolute-git-dir)/decisions.tsv` inside git repositories, `decisions.tsv` outside git, or `.audit/<slug>.tsv`)
-via `scripts/log.sh`, audits the trail against the active run's transcript across Claude Code,
-Codex, Pi, and Antigravity, and runs a cross-model review to produce an `Attention` section for
-handoffs and pull request descriptions. `scripts/test-log.sh` verifies header creation, cell
-sanitization, formula-prefix escaping, and argument validation.
-
-Install the remote machines skill globally:
-
-```bash
-npx skills add AtticusZeller/skills --skill remote-machines -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill treats every SSH host as an object. Static facts (hardware, tools, repos, envs,
-directories, sharing rules, risk level) live in a private local registry
-`~/.config/remote-machines/machines/<alias>.yaml`, which is never part of this repository. A single
-local CLI (`scripts/remote`) handles all operations over SSH using only `uv`: `probe` collects live
-state read-only, `run` executes foreground commands with the registered workdir and envs, `job`
-manages owner-tagged tmux background jobs, `git` ships local commits to your own work copy on a
-shared server without pushing to GitHub first, and `bootstrap` drafts registry YAML from
-`~/.ssh/config` plus one read-only probe per host.
-
-Work copies live at `~/worktrees/<owner>/<repo>/<task>` unless the registry sets `work_root`.
-When `run` or `job` uses one, it puts the repo's registered source dirs first on `PYTHONPATH`, so an
-editable install of the shared checkout cannot load in place of your code.
-`scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
-
-Install the repository documentation skill globally:
-
-```bash
-npx skills add AtticusZeller/skills --skill repo-docs -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill keeps repository docs to knowledge that code and git cannot reproduce: `<topic>-spec.md`
-method specs and `experiments.md` run records, with every non-measured judgment attributed to the
-human or the agent. Plans, discussion and change summaries go to GitHub issues and pull requests.
-`scripts/check-docs.sh` fails when a docs directory holds a file outside the repository's
-`docs/.docs-allowlist`; copy it into a repository and run it from pre-commit or CI.
-
-Install the codebase map skill globally (manual-only: `/codebase-map`):
-
-```bash
-npx skills add AtticusZeller/skills --skill codebase-map -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
-```
-
-This skill writes a one-off map of a repository (overview diagram, entry-point table, annotated file
-trees, module interaction diagrams) to `/tmp/codebase-map/<repo>-<commit>.md`, headed by the commit
-it describes. `scripts/codebase-map target` exports that commit's blobs outside the repository and
-initializes the map from `assets/map.template.md` when absent (without overwriting an existing file);
-`check` rejects a map inside the repository, a mismatched snapshot commit, or Mermaid syntax and
-edge-limit defects, and lists paths that match no tracked file; `render-html` turns the exported
-Mermaid JSON into a standalone HTML preview from `assets/preview.template.html` for browser visual
-inspection. The map is never committed; generate a new one when the code changes. Use `/how` for a
-single "how does X work" question.
-
-Three manual-only global skills are adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT): `/correct` turns repeated agent mistakes into a guardrail issue (`plan-issue` -> `ship-issue` -> `verify-pr`) that stops each class at the strongest layer; `/reflect` distils durable lessons from the current conversation into skill sources through a draft pull request; `/create-verification-skill` generates a repository's `verify-<repo>` skill in `.agents/skills` (discovered natively by Codex, Pi and Antigravity) with a `.claude/skills` symlink for Claude Code.
-
-These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
-
-## Update Installed Skills
-
-After `git pull` in the checkout, rerun the installer; it reinstalls personal skills from the checkout and applies scope changes:
-
-```bash
-bash ~/dev/skills/scripts/install-skills.sh
-```
-
-Refresh global third-party skills from their recorded sources with `npx skills update -g`, and a bundle repository's skills with `npx skills update -p` inside it.
-
-## Third-Party Skills
-
-Third-party skills are referenced, not vendored, through `manifests/skills.json`; `scripts/install-skills.sh` installs the `global` ones with `npx skills add <repo> --skill <skill> -g -a codex -a claude-code -a pi -a antigravity -y`, and the `ml` bundle holds `hf-cli` and `wandb-primary`.
-
-The [no-comments](https://github.com/AtticusZeller/no-comments) repository provides `clean-comments`, which cleans up existing code comments and docstrings. It needs `uv` on the machine and runs the `no-comments` CLI of the same release through `uvx`, so no separate CLI install is needed.
-
-The [pstack](https://github.com/cursor/plugins/tree/main/pstack) collection (`cursor/plugins`) provides `how`, `why`, `unslop`, `technical-writing`, and four principle skills installed directly from upstream as `global` skills: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-test-behavior-not-implementation`, and `principle-encode-lessons-in-structure`.
-
-The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`, and Antigravity gets links in `~/.gemini/config/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
-
-For Context7, it also runs `scripts/setup-context7.sh`. The script runs `npx ctx7 setup --cli --claude --codex -y`, then removes the rules that setup writes: the block it appends to `~/.codex/AGENTS.md` and `~/.claude/rules/context7.md`. The `find-docs` skill carries the same instructions, and the shared `AGENTS.md` says when to use it. Run the script instead of `ctx7 setup` directly:
-
-```bash
-bash ~/dev/skills/scripts/setup-context7.sh
-```
-
-If Context7 requires authentication, complete its login flow; no token is stored in this repository.
+配置 Context7 时，运行 [setup-context7.sh](scripts/setup-context7.sh)，避免 `ctx7 setup` 重复写入 `find-docs` 已覆盖的规则。需要登录时，请完成其认证流程。
 
 ## OfficeCLI
 
-[OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) is intentionally **not** part
-of the manifest or `scripts/install-skills.sh`. It ships its own installer
-that places the binary and the `officecli` skill together, so the Skills CLI path
-would only duplicate it. Install it directly from upstream:
+[OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 自带二进制文件和 `officecli` 技能，独立于本仓库安装。按上游文档安装后，用 `officecli install` 注册到探测到的 Agent。只装技能时运行 `officecli skills install`；没有二进制文件时也可以直接阅读[技能说明](https://officecli.ai/SKILL.md)。
 
-```bash
-curl -fsSL https://d.officecli.ai/install.sh | bash
-```
+## 维护
 
-Then run the upstream one-step setup, which copies the binary onto `PATH` and
-registers the skill with every AI coding agent it detects:
-
-```bash
-officecli install                      # binary + skills + MCP for all detected agents
-officecli install claude               # or target one agent
-officecli skills install               # skills only, no MCP
-```
-
-Agents can also read the skill body directly from `https://officecli.ai/SKILL.md`
-when the binary is missing.
-
-## Repository Maintenance
-
-Validate before committing:
+提交前，在仓库根目录检查校验结果、技能发现与安装范围：
 
 ```bash
 bash scripts/validate-skills.sh
@@ -234,15 +86,8 @@ npx skills add . --list --full-depth
 bash scripts/install-skills.sh --dry-run
 ```
 
-Publish updates:
+发布后，用 `npx skills add AtticusZeller/skills --list --full-depth` 检查远端是否能发现技能。
 
-```bash
-git status --short
-git add .
-git commit -m "Update personal skills"
-git push
-```
+## 安全边界
 
-## Safety
-
-Do not commit secrets, tokens, PATs, private subscriptions, SSH keys, node credentials, API keys, or private machine config.
+不要提交令牌、私有订阅、SSH 密钥、软件包仓库凭据、API 密钥或本机私有配置。

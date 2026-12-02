@@ -215,6 +215,84 @@ cd - >/dev/null
 
 printf '[PASS] check-docs scan and staged modes, allowlist parsing, git ignores and setup errors\n'
 
+readme_repo="$tmp_dir/readme-repo"
+mkdir "$readme_repo"
+git -C "$readme_repo" -c init.defaultBranch=main init -q
+cd "$readme_repo"
+
+seq 100 >README.md
+run_check --readme-only
+expect_status 0 '100 lines pass silently without a docs directory'
+[[ -z $out && -z $err ]] || fail 'README pass must be silent'
+for lines in 101 150; do
+  seq "$lines" >README.md
+  run_check --readme-only README.md
+  expect_status 0 "$lines lines warn without failing"
+  [[ $out == *"[WARN] README.md has $lines lines"* && -z $err ]] || fail "missing warning at $lines lines"
+done
+seq 151 >README.md
+run_check --readme-only
+expect_status 1 '151 lines exceed the maximum'
+expect_err '[FAIL] README.md has 151 lines; maximum is 150' 'hard limit diagnostic'
+[[ -z $out ]] || fail 'hard limit failure must not warn'
+
+git add README.md
+seq 100 >README.md
+run_check --staged --readme-only
+expect_status 1 'staged mode reads the index despite the shorter working-tree README'
+expect_err '[FAIL] README.md has 151 lines' 'staged README diagnostic'
+mkdir sub
+cd sub
+run_check --staged --readme-only ../README.md
+expect_status 1 'staged README path is relative to the calling directory'
+cd ..
+git add README.md
+seq 151 >README.md
+run_check --staged --readme-only "$readme_repo/README.md"
+expect_status 0 'staged mode accepts absolute in-repo paths and ignores a longer working-tree README'
+[[ -z $out && -z $err ]] || fail 'staged README pass must be silent'
+run_check --staged --readme-only MISSING.md
+expect_status 2 'missing staged README is a setup error'
+expect_err 'cannot read staged README' 'missing staged README message'
+run_check --readme-only MISSING.md
+expect_status 2 'missing working-tree README is a setup error'
+expect_err 'README not found' 'missing working-tree README message'
+
+printf 'first\nsecond' >'Guide File.md'
+run_check --readme-warn 01 --readme-max 2 --readme-only 'Guide File.md'
+expect_status 0 'custom limits count an unterminated final line'
+[[ $out == *'[WARN] Guide File.md has 2 lines; target is 1 or fewer'* ]] || fail 'custom warning not reported'
+git add 'Guide File.md'
+run_check --staged --readme-only 'Guide File.md' --readme-warn 0 --readme-max 1
+expect_status 1 'custom staged maximum rejects a spaced path'
+expect_err '[FAIL] Guide File.md has 2 lines; maximum is 1' 'custom staged maximum diagnostic'
+run_check --readme-only --readme-warn -1
+expect_status 2 'negative thresholds are usage errors'
+run_check --readme-only --readme-max 99
+expect_status 2 'maximum below the warning threshold is a usage error'
+
+mkdir docs
+printf '%s\n' '*-spec.md' >docs/.docs-allowlist
+touch docs/a-spec.md
+run_check docs --readme
+expect_status 1 'combined check fails for a long README even with valid docs'
+[[ $out == *'1 file(s)'* ]] || fail 'combined check still verifies allowed docs'
+expect_err '[FAIL] README.md' 'combined check reports README failure'
+touch docs/notes.md
+run_check docs --readme README.md
+expect_status 1 'combined check reports both policy failures'
+expect_err '[FAIL] README.md' 'combined check reports the long README'
+expect_err 'docs/notes.md' 'combined check reports the unallowlisted file'
+seq 101 >README.md
+git add docs README.md
+run_check --staged docs --readme
+expect_status 1 'staged docs failure is not masked by a README warning'
+[[ $out == *'[WARN] README.md has 101 lines'* ]] || fail 'staged combined check reports README warning'
+expect_err 'docs/notes.md' 'staged combined check reports docs failure'
+cd "$tmp_dir"
+
+printf '[PASS] README 100/101/150/151 boundaries, index snapshots, custom limits, and combined docs checks\n'
+
 init_helper="${script_dir}/init-docs-check.sh"
 assets_dir="${script_dir}/../assets"
 [[ -x $init_helper ]] || fail 'init-docs-check.sh must be executable'

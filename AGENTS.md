@@ -9,8 +9,7 @@ npx skills add AtticusZeller/skills --list --full-depth
 ## Repository Rules
 
 - Personal skills live under `skills/<skill-name>/`. Agents on any machine are pointed here (`~/dev/skills`) when a reusable workflow is worth keeping as a skill.
-- Every skill must contain a valid `SKILL.md` with `name` and `description` frontmatter.
-- Skill names use lowercase letters, digits, and hyphens only.
+- Run `scripts/validate-skills.sh` to check skill frontmatter and names.
 - Keep root `README.md` human-facing and this `AGENTS.md` agent-facing.
 - Do not copy third-party skill source into this repository.
 - Every personal and third-party skill is listed in `manifests/skills.json` with a scope: `global`, `skillset` or `bundle`. `scripts/install-skills.sh` installs global and skillset skills; `scripts/install-bundle.sh` installs bundles into a target repository.
