@@ -13,7 +13,9 @@
   },
   "skills": [
     { "name": "remote-machines", "source": "personal", "scope": "global" },
-    { "name": "develop-feature", "source": "personal", "scope": "global" },
+    { "name": "plan-issue", "source": "personal", "scope": "global" },
+    { "name": "ship-issue", "source": "personal", "scope": "global" },
+    { "name": "verify-pr", "source": "personal", "scope": "global" },
     { "name": "eval", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
 

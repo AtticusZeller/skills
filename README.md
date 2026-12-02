@@ -81,15 +81,21 @@ On a configured Linux or macOS machine, `doctor.sh` reports which packages, conf
 bash ~/dev/skills/skills/bootstrap-dev-machine/scripts/doctor.sh
 ```
 
-Install the plan-driven feature development skill globally (manual-only: `/develop-feature`):
+Install the issue-driven workflow skills globally (manual-only: `/plan-issue`, `/ship-issue`, `/verify-pr`):
 
 ```bash
-npx skills add AtticusZeller/skills --skill develop-feature -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+npx skills add AtticusZeller/skills --skill plan-issue --skill ship-issue --skill verify-pr -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill agrees a plan with the human first, then lets that plan govern
-implementation, an external code review, static checks, documentation sync, and
-closeout into `docs/<area>/log.md`.
+These three skills split feature and bug-fix delivery into separate roles with GitHub hand-off
+artifacts using only `git`, `gh`, and `jq`: `/plan-issue` (Coordinator) investigates the code,
+writes a contract issue with L1–L5 verification items, and waits for human `[CONFIRMED]`
+(with `scripts/issue-status.sh` to inspect hand-off state); `/ship-issue` (Owner, 1 issue = 1
+owner = 1 PR) creates or reuses branch `issue-<N>` and `~/worktrees/<repo>/issue-<N>` via
+`scripts/start-task.sh` without editing the issue body, runs repository gates, updates the PR with
+head-SHA evidence, and babysits CI; `/verify-pr` (Independent Verifier, never the PR
+author) re-runs L2/L3 verification, checks rebase patch identity via `scripts/patch-id.sh`, and
+posts a machine-readable `PASS`, `PASS+NOTES`, or `FAIL` verdict for human merge.
 
 Install the skill evaluation skill globally (manual-only: `/eval`):
 
