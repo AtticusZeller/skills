@@ -17,6 +17,7 @@
     { "name": "ship-issue", "source": "personal", "scope": "global" },
     { "name": "verify-pr", "source": "personal", "scope": "global" },
     { "name": "eval", "source": "personal", "scope": "global" },
+    { "name": "show-me-your-work", "source": "personal", "scope": "global" },
     { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },
 
     { "name": "modern-python", "source": "trailofbits/skills", "scope": "global" },
