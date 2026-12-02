@@ -293,6 +293,94 @@ cd "$tmp_dir"
 
 printf '[PASS] README 100/101/150/151 boundaries, index snapshots, custom limits, and combined docs checks\n'
 
+agents_repo="$tmp_dir/agents-repo"
+mkdir "$agents_repo"
+git -C "$agents_repo" -c init.defaultBranch=main init -q
+cd "$agents_repo"
+
+seq 60 >AGENTS.md
+run_check --agents-only
+expect_status 0 '60 AGENTS lines pass silently without a docs directory'
+[[ -z $out && -z $err ]] || fail 'AGENTS pass must be silent'
+for lines in 61 100; do
+  seq "$lines" >AGENTS.md
+  run_check --agents-only AGENTS.md
+  expect_status 0 "$lines AGENTS lines warn without failing"
+  [[ $out == *"[WARN] AGENTS.md has $lines lines"* && -z $err ]] || fail "missing AGENTS warning at $lines lines"
+done
+seq 101 >AGENTS.md
+run_check --agents-only
+expect_status 1 '101 AGENTS lines exceed the maximum'
+expect_err '[FAIL] AGENTS.md has 101 lines; maximum is 100' 'AGENTS hard limit diagnostic'
+[[ -z $out ]] || fail 'AGENTS hard limit failure must not warn'
+
+git add AGENTS.md
+seq 60 >AGENTS.md
+run_check --staged --agents-only
+expect_status 1 'staged mode reads indexed AGENTS.md despite shorter working-tree file'
+expect_err '[FAIL] AGENTS.md has 101 lines' 'staged AGENTS diagnostic'
+mkdir sub
+cd sub
+run_check --staged --agents-only ../AGENTS.md
+expect_status 1 'staged AGENTS path is relative to the calling directory'
+cd ..
+git add AGENTS.md
+seq 101 >AGENTS.md
+run_check --staged --agents-only "$agents_repo/AGENTS.md"
+expect_status 0 'staged mode accepts absolute in-repo AGENTS path and ignores longer working-tree file'
+[[ -z $out && -z $err ]] || fail 'staged AGENTS pass must be silent'
+run_check --staged --agents-only MISSING.md
+expect_status 2 'missing staged AGENTS is a setup error'
+expect_err 'cannot read staged AGENTS' 'missing staged AGENTS message'
+run_check --agents-only MISSING.md
+expect_status 2 'missing working-tree AGENTS is a setup error'
+expect_err 'AGENTS not found' 'missing working-tree AGENTS message'
+
+printf 'first\nsecond' >'Agent Guide.md'
+run_check --agents-warn 01 --agents-max 2 --agents-only 'Agent Guide.md'
+expect_status 0 'custom AGENTS limits count an unterminated final line'
+[[ $out == *'[WARN] Agent Guide.md has 2 lines; target is 1 or fewer'* ]] || fail 'custom AGENTS warning not reported'
+git add 'Agent Guide.md'
+run_check --staged --agents-only 'Agent Guide.md' --agents-warn 0 --agents-max 1
+expect_status 1 'custom staged AGENTS maximum rejects a spaced path'
+expect_err '[FAIL] Agent Guide.md has 2 lines; maximum is 1' 'custom staged AGENTS maximum diagnostic'
+run_check --agents-only --agents-warn -1
+expect_status 2 'negative AGENTS thresholds are usage errors'
+run_check --agents-only --agents-max 59
+expect_status 2 'AGENTS maximum below warning threshold is a usage error'
+run_check --readme-only --agents-warn 50
+expect_status 2 'AGENTS limits without --agents are usage errors'
+run_check --agents-only $'AGENTS\nbad.md'
+expect_status 2 'AGENTS path with a newline is rejected'
+expect_err 'control characters' 'newline AGENTS path message'
+
+seq 151 >README.md
+run_check --readme-only --agents
+expect_status 1 'combined --readme-only --agents reports both root doc failures without docs dir'
+expect_err '[FAIL] README.md has 151 lines' 'combined root check reports README failure'
+expect_err '[FAIL] AGENTS.md has 101 lines' 'combined root check reports AGENTS failure'
+seq 100 >README.md
+seq 60 >AGENTS.md
+run_check --agents-only --readme
+expect_status 0 'combined --agents-only --readme passes silently when both are within target'
+[[ -z $out && -z $err ]] || fail 'combined root doc pass must be silent'
+run_check --agents-only docs
+expect_status 2 '--agents-only rejects DOCS_DIR'
+
+mkdir docs
+printf '%s\n' '*-spec.md' >docs/.docs-allowlist
+touch docs/a-spec.md docs/notes.md
+seq 61 >AGENTS.md
+seq 151 >README.md
+run_check docs --readme --agents
+expect_status 1 'combined docs --readme --agents reports all failures and warnings'
+[[ $out == *'[WARN] AGENTS.md has 61 lines'* ]] || fail 'combined check reports AGENTS warning'
+expect_err '[FAIL] README.md has 151 lines' 'combined check reports README failure'
+expect_err 'docs/notes.md' 'combined check reports unallowlisted doc'
+cd "$tmp_dir"
+
+printf '[PASS] AGENTS 60/61/100/101 boundaries, index snapshots, custom limits, and combined root/docs checks\n'
+
 init_helper="${script_dir}/init-docs-check.sh"
 assets_dir="${script_dir}/../assets"
 [[ -x $init_helper ]] || fail 'init-docs-check.sh must be executable'
@@ -317,6 +405,7 @@ asset_pairs=(
   'github-actions:github-actions.template.yml'
   'spec:spec.template.md'
   'experiments:experiments.template.md'
+  'agents:AGENTS.template.md'
 )
 
 expected_assets=()
@@ -336,6 +425,10 @@ actual_assets="$(find "$assets_dir" -maxdepth 1 -type f -exec basename {} \; | L
 tested_assets="$(printf '%s\n' "${expected_assets[@]}" | LC_ALL=C sort)"
 [[ $actual_assets == "$tested_assets" ]] ||
   fail "assets/ inventory mismatch (actual: $actual_assets; tested: $tested_assets)"
+
+run_check --agents-only "$assets_dir/AGENTS.template.md"
+expect_status 0 'AGENTS starter template stays within the default 60-line target'
+[[ -z $out && -z $err ]] || fail 'AGENTS starter template must pass without warnings'
 
 init_docs="$tmp_dir/init-repo/docs"
 run_init --install-allowlist "$init_docs"
