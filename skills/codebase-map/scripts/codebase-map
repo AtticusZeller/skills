@@ -2,19 +2,22 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""Pin, export, and check a temporary codebase map of a git repository.
+"""Pin, export, check, and preview a temporary codebase map of a git repository.
 
 ``target`` resolves a revision to its commit, writes that commit's blobs byte for byte to a
-source directory under the map directory, and prints the map file, the source directory, and the
-snapshot line the map must carry. ``check`` verifies a written map: it must live outside the
-repository, its snapshot line must name the checked commit, its mermaid blocks must pass syntax
+source directory under the map directory, initializes the map file from ``assets/map.template.md``
+if absent (without overwriting an existing file), and prints the map file, the source directory,
+and the snapshot line the map must carry. ``check`` verifies a written map: it must live outside
+the repository, its snapshot line must name the checked commit, its mermaid blocks must pass syntax
 and edge-count limits, and its file-tree entries and backtick paths are compared with the files
 tracked at the given revisions. A relative path passes when some tracked path ends with it,
 because file trees and tables name paths relative to the area they describe. ``check`` can also
-write the map's mermaid blocks to a JSON array for a render check.
+write the map's mermaid blocks to a JSON array, and ``render-html`` turns that JSON array into a
+standalone HTML preview page from ``assets/preview.template.html`` outside the repository.
 """
 
 import argparse
+import html
 import itertools
 import json
 import os
@@ -27,6 +30,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_OUT_DIR = Path("/tmp/codebase-map")
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+MAP_TEMPLATE = ASSETS_DIR / "map.template.md"
+PREVIEW_TEMPLATE = ASSETS_DIR / "preview.template.html"
 HEADER_LINES = 5
 MAX_FLOWCHART_EDGES = 25
 
@@ -137,6 +143,32 @@ def export_commit(repo: Path, sha: str, destination: Path) -> None:
     staging.rename(destination)
 
 
+def render_template(path: Path, replacements: dict[str, str]) -> str:
+    template = path.read_text(encoding="utf-8")
+    pattern = re.compile("|".join(re.escape(key) for key in replacements))
+    return pattern.sub(lambda match: replacements[match.group(0)], template)
+
+
+def json_for_html_script(value: object) -> str:
+    raw = json.dumps(value, ensure_ascii=False)
+    return (
+        raw.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def detect_repo_toplevel(repo: Path | None) -> Path | None:
+    if repo is not None:
+        return Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
+    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
+    if result.returncode == 0 and result.stdout.strip():
+        return Path(result.stdout.strip()).resolve()
+    return None
+
+
 def target(args: argparse.Namespace) -> None:
     repo = args.repo
     toplevel = Path(git(repo, "rev-parse", "--show-toplevel")).resolve()
@@ -163,7 +195,18 @@ def target(args: argparse.Namespace) -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     source = args.out_dir / stem
     export_commit(repo, sha, source)
-    print(args.out_dir / f"{stem}.md")
+    map_file = args.out_dir / f"{stem}.md"
+    try:
+        with map_file.open("x", encoding="utf-8") as handle:
+            handle.write(
+                render_template(
+                    MAP_TEMPLATE,
+                    {"{{TITLE}}": f"{name} codebase map", "{{SNAPSHOT_LINE}}": snapshot},
+                )
+            )
+    except FileExistsError:
+        pass
+    print(map_file)
     print(f"{source}/")
     print(snapshot)
 
@@ -377,11 +420,52 @@ def check(args: argparse.Namespace) -> None:
         print(f"{len(mermaid_blocks)} mermaid block(s) written to {args.mermaid_json}")
 
 
+def render_html(args: argparse.Namespace) -> None:
+    mermaid_json = args.mermaid_json
+    out_path = (args.out if args.out is not None else mermaid_json.parent / "preview.html").resolve()
+    toplevel = detect_repo_toplevel(args.repo)
+    if toplevel is not None and out_path.is_relative_to(toplevel):
+        print(
+            f"error: --out {out_path} is inside the repository {toplevel}; write the preview outside the repository",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    if not mermaid_json.is_file():
+        sys.exit(f"error: mermaid JSON file not found: {mermaid_json}")
+    try:
+        raw_blocks = json.loads(mermaid_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        sys.exit(f"error: invalid JSON in {mermaid_json}: {error}")
+
+    if not isinstance(raw_blocks, list) or not all(isinstance(item, str) for item in raw_blocks):
+        sys.exit(f"error: {mermaid_json} must contain a JSON array of mermaid diagram strings")
+    if not raw_blocks:
+        sys.exit(f"error: no mermaid blocks in {mermaid_json}")
+    for index, block in enumerate(raw_blocks):
+        if not block.strip():
+            sys.exit(f"error: mermaid block #{index} in {mermaid_json} is empty")
+
+    title = f"Mermaid preview ({len(raw_blocks)} diagram{'s' if len(raw_blocks) != 1 else ''})"
+    rendered = render_template(
+        PREVIEW_TEMPLATE,
+        {
+            "{{TITLE}}": html.escape(title, quote=True),
+            "{{BLOCKS_JSON}}": json_for_html_script(raw_blocks),
+        },
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(rendered, encoding="utf-8")
+    print(out_path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    target_parser = commands.add_parser("target", help="export the commit and print the map file, source dir, and snapshot line")
+    target_parser = commands.add_parser(
+        "target", help="export the commit, initialize the map skeleton if absent, and print paths and snapshot"
+    )
     target_parser.add_argument("--repo", type=Path, default=Path("."), help="repository to map")
     target_parser.add_argument("--rev", default="HEAD", help="revision the map describes")
     target_parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="map directory")
@@ -395,6 +479,16 @@ def main() -> None:
     )
     check_parser.add_argument("--mermaid-json", type=Path, help="write the mermaid blocks here as a JSON array")
     check_parser.set_defaults(func=check)
+
+    render_parser = commands.add_parser(
+        "render-html", help="render a mermaid JSON array into a self-contained HTML preview page"
+    )
+    render_parser.add_argument("mermaid_json", type=Path, help="JSON array of mermaid blocks from check --mermaid-json")
+    render_parser.add_argument("--out", type=Path, help="output HTML file (default: preview.html next to mermaid_json)")
+    render_parser.add_argument(
+        "--repo", type=Path, help="repository boundary to refuse writing inside (default: detect git repo from cwd)"
+    )
+    render_parser.set_defaults(func=render_html)
 
     args = parser.parse_args()
     args.func(args)
