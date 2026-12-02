@@ -8,9 +8,7 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 ## Root documents
 
 - `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
-- `AGENTS.md` is the permanent codebase entry point for agents. Write it in English and link to `README.md` without duplicating it. Aim for at most 60 lines; the hard limit is 100 lines.
-  - Include brief `Boundaries` for durable invariants and judgments, a single compact `Module Map` table, deterministic `Gate Commands`, `Workflow Hooks`, and a `Rule | Enforced by` table.
-  - Keep temporary roadmaps, experiment tracks, and active issue context in GitHub issues. Do not repeat rules across sections or add ASCII diagrams that duplicate the module table.
+- `AGENTS.md` is the permanent codebase entry point for agents. Write it in English, link to `README.md` without duplicating it, and include only brief `Boundaries`, one compact `Module Map`, deterministic `Gate Commands`, `Workflow Hooks`, and a `Rule | Enforced by` table. Omit temporary roadmaps, issue context, repeated rules, and ASCII diagrams that duplicate tables. Aim for at most 60 lines. The hard limit is 100 lines.
 - For writing or revising docs and `README.md`, use `/technical-writing` and `/unslop` as needed. Repository L2 formatters override their prose formatting defaults.
 
 ## Allowed repository docs

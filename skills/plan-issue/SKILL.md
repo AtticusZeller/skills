@@ -33,7 +33,7 @@ First non-empty line markers parsed by `issue-status.sh`:
 
 ## 3. Author or revise the issue
 
-Keep high-level idea and roadmap tracking issues lightweight, without L1–L5 checklists. Follow the contract workflow below only when scoping a concrete implementation issue; fetch the template verbatim:
+Use this contract only for implementation issues (keep idea/roadmap tracking issues lightweight); fetch the skeleton verbatim:
 
 ```bash
 bash <this-skill>/scripts/issue-status.sh --template
