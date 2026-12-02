@@ -408,4 +408,22 @@ if bash "$script" abc >/dev/null 2>"$tmp_dir/err"; then
 fi
 grep -q "issue number is required" "$tmp_dir/err" || fail "unexpected error for non-numeric issue"
 
+bash "$script" --help >"$tmp_dir/help" 2>"$tmp_dir/err" ||
+  fail "--help exited non-zero: $(cat "$tmp_dir/err")"
+grep -q -- "--template" "$tmp_dir/help" || fail "--help missing --template"
+grep -q -- "next_role" "$tmp_dir/help" || fail "--help missing output fields"
+
+template_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/issue.template.md"
+bash "$script" --template >"$tmp_dir/tpl1" 2>"$tmp_dir/err" ||
+  fail "--template failed: $(cat "$tmp_dir/err")"
+bash "$script" --template >"$tmp_dir/tpl2" 2>"$tmp_dir/err" ||
+  fail "--template second run failed: $(cat "$tmp_dir/err")"
+diff -u "$template_file" "$tmp_dir/tpl1" || fail "--template output differs from assets/issue.template.md"
+diff -u "$tmp_dir/tpl1" "$tmp_dir/tpl2" || fail "--template output not idempotent"
+
+if bash "$script" --template 1 >/dev/null 2>"$tmp_dir/err"; then
+  fail "--template with issue number should fail"
+fi
+grep -q "cannot be combined" "$tmp_dir/err" || fail "unexpected error for --template with extra arg"
+
 echo "[OK] issue-status.sh"

@@ -92,8 +92,8 @@ artifacts using only `git`, `gh`, and `jq`: `/plan-issue` (Coordinator) investig
 writes a contract issue with L1–L5 verification items, and waits for human `[CONFIRMED]`
 (with `scripts/issue-status.sh` to inspect hand-off state); `/ship-issue` (Owner, 1 issue = 1
 owner = 1 PR) creates or reuses branch `issue-<N>` and `~/worktrees/<repo>/issue-<N>` via
-`scripts/start-task.sh` without editing the issue body, runs repository gates, syncs allowlisted
-`repo-docs` before marking ready, and babysits CI; `/verify-pr` (Independent Verifier, never the PR
+`scripts/start-task.sh` without editing the issue body, runs repository gates, updates the PR with
+head-SHA evidence, and babysits CI; `/verify-pr` (Independent Verifier, never the PR
 author) re-runs L2/L3 verification, checks rebase patch identity via `scripts/patch-id.sh`, and
 posts a machine-readable `PASS`, `PASS+NOTES`, or `FAIL` verdict for human merge.
 

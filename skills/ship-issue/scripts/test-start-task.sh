@@ -186,4 +186,19 @@ expect_fail "wrong branch in existing worktree" "expected 'issue-23'" 23 --repo 
 edit_calls="$(grep -c '^issue edit' "$FAKE_GH/calls" 2>/dev/null || true)"
 [[ "$edit_calls" == 0 ]] || fail "gh issue edit was called $edit_calls times"
 
+bash "$script" --help >"$tmp_dir/help" 2>"$tmp_dir/err" ||
+  fail "--help exited non-zero: $(cat "$tmp_dir/err")"
+grep -q -- "--template" "$tmp_dir/help" || fail "--help missing --template"
+grep -q -- "merge_base" "$tmp_dir/help" || fail "--help missing output metadata"
+
+template_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/pr.template.md"
+(cd "$tmp_dir" && bash "$script" --template) >"$tmp_dir/tpl1" 2>"$tmp_dir/err" ||
+  fail "--template failed outside git repo: $(cat "$tmp_dir/err")"
+(cd "$tmp_dir" && bash "$script" --template) >"$tmp_dir/tpl2" 2>"$tmp_dir/err" ||
+  fail "--template second run failed: $(cat "$tmp_dir/err")"
+diff -u "$template_file" "$tmp_dir/tpl1" || fail "--template output differs from assets/pr.template.md"
+diff -u "$tmp_dir/tpl1" "$tmp_dir/tpl2" || fail "--template output not idempotent"
+
+expect_fail "--template with issue number" "cannot be combined" --template 7
+
 echo "[OK] start-task.sh"

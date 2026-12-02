@@ -4,15 +4,23 @@ set -Eeuo pipefail
 usage() {
   cat <<'EOF'
 Usage: issue-status.sh <issue> [--repo owner/repo] [--pr number]
+       issue-status.sh --template
 
 Inspect a GitHub issue and its linked pull request (head branch issue-<N> by default)
 read-only and print key=value handoff fields, including next_role=.
+
+Output fields:
+  repo, issue, issue_state, confirmation (unconfirmed|confirmed|stop-the-line),
+  stop_the_line (none|open), pr_number, pr_state, pr_draft, pr_head_sha,
+  ci (none|pending|fail|pass), verdict, verdict_sha, verdict_patch_id,
+  verdict_matches_head (yes|no),
+  next_role (coordinator|human-confirm|owner|verifier|human-merge|done)
 
 Marker conventions (first non-empty line of non-minimized comments):
   Issue comments:
     [READY-FOR-CONFIRM]  Coordinator finished drafting/revising; awaiting human confirmation
     [CONFIRMED]          Human confirmed the issue contract
-    [STOP-THE-LINE]      Open blocker/correction; returns control to coordinator
+    [STOP-THE-LINE]      Open blocker or plan correction; returns control to coordinator
   PR comments or reviews:
     [VERDICT: PASS] | [VERDICT: PASS+NOTES] | [VERDICT: FAIL]
     accompanied by metadata lines:
@@ -22,6 +30,7 @@ Marker conventions (first non-empty line of non-minimized comments):
 Options:
   --repo <owner/name>  Repository of the issue (default: resolved by gh in current repo)
   --pr <number>        Explicit pull request number instead of matching head issue-<N>
+  --template           Print the contract issue template verbatim and exit
   -h, --help           Show this help
 EOF
 }
@@ -31,9 +40,13 @@ die() {
   exit 1
 }
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+template_file="$script_dir/../assets/issue.template.md"
+
 issue=""
 repo=""
 opt_pr=""
+opt_template=false
 
 while (($#)); do
   case "$1" in
@@ -44,6 +57,10 @@ while (($#)); do
         --pr) opt_pr="$2" ;;
       esac
       shift 2
+      ;;
+    --template)
+      opt_template=true
+      shift
       ;;
     -h | --help)
       usage
@@ -60,6 +77,14 @@ while (($#)); do
       ;;
   esac
 done
+
+if [[ "$opt_template" == true ]]; then
+  [[ -z "$issue" && -z "$repo" && -z "$opt_pr" ]] ||
+    die "--template cannot be combined with other arguments"
+  [[ -f "$template_file" ]] || die "missing template: $template_file"
+  cat "$template_file"
+  exit 0
+fi
 
 [[ "$issue" =~ ^[0-9]+$ ]] || {
   usage >&2

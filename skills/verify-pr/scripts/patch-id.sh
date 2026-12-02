@@ -4,6 +4,7 @@ set -Eeuo pipefail
 usage() {
   cat <<'EOF'
 Usage: patch-id.sh [--repo path] [--base ref] [--head ref] [--compare expected-id]
+       patch-id.sh --template
 
 Compute the stable git patch-id for the diff between merge-base(<base>, <head>) and <head>.
 Prints the 40-character lowercase hex patch-id to stdout.
@@ -13,10 +14,11 @@ Options:
   --base <ref>           Base ref (default: origin/HEAD, origin/main, main, or master)
   --head <ref>           Head ref (default: HEAD)
   --compare <patch-id>   Compare computed patch-id against a 40-char hex expected value
+  --template             Print the verdict comment template verbatim and exit
   -h, --help             Show this help
 
 Exit codes:
-  0  Patch-id computed (and matches --compare when provided)
+  0  Patch-id computed (and matches --compare when provided), or template/help printed
   1  Computed patch-id does not match --compare
   2  Invalid usage, bad ref, empty diff, or git error
 EOF
@@ -27,15 +29,21 @@ die() {
   exit 2
 }
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+template_file="$script_dir/../assets/verdict.template.md"
+
 repo_path="."
 base_ref=""
 head_ref="HEAD"
 opt_compare=""
+opt_template=false
+has_other_opts=false
 
 while (($#)); do
   case "$1" in
     --repo | --base | --head | --compare)
       (($# >= 2)) || die "$1 requires a value"
+      has_other_opts=true
       case "$1" in
         --repo) repo_path="$2" ;;
         --base) base_ref="$2" ;;
@@ -43,6 +51,10 @@ while (($#)); do
         --compare) opt_compare="$2" ;;
       esac
       shift 2
+      ;;
+    --template)
+      opt_template=true
+      shift
       ;;
     -h | --help)
       usage
@@ -54,6 +66,14 @@ while (($#)); do
       ;;
   esac
 done
+
+if [[ "$opt_template" == true ]]; then
+  [[ "$has_other_opts" == false ]] ||
+    die "--template cannot be combined with other arguments"
+  [[ -f "$template_file" ]] || die "missing template: $template_file"
+  cat "$template_file"
+  exit 0
+fi
 
 expected=""
 if [[ -n "$opt_compare" ]]; then

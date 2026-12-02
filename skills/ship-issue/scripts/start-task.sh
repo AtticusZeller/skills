@@ -3,17 +3,20 @@ set -Eeuo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: start-task.sh <issue> [options]
+Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
+       start-task.sh --template
 
 Run inside a checkout of the repository the issue belongs to (main checkout or any of
-its worktrees). Creates or reuses fixed branch issue-<N> and worktree
-~/worktrees/<repo>/issue-<N> (or --dir) from the matched remote's base branch, prints
-resolved metadata, and never modifies the GitHub issue body. Safe to rerun.
+its worktrees). Matches the remote for <owner/repo>, fetches it, refuses to overwrite
+a behind or diverged local branch, creates or reuses fixed branch issue-<N> and worktree
+~/worktrees/<repo>/issue-<N> (or --dir), prints resolved metadata (repo, remote, base,
+merge_base, branch, worktree), and never modifies the GitHub issue body. Safe to rerun.
 
 Options:
   --repo <owner/name>  Repository of the issue and code (default: resolved by gh here)
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
   --dir <path>         Worktree path (default: ~/worktrees/<repo>/issue-<N>)
+  --template           Print the pull request body template verbatim and exit
   -h, --help           Show this help
 EOF
 }
@@ -27,10 +30,14 @@ info() {
   printf '[INFO] %s\n' "$*" >&2
 }
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+template_file="$script_dir/../assets/pr.template.md"
+
 issue=""
 repo=""
 opt_base=""
 opt_dir=""
+opt_template=false
 
 while (($#)); do
   case "$1" in
@@ -42,6 +49,10 @@ while (($#)); do
         --dir) opt_dir="$2" ;;
       esac
       shift 2
+      ;;
+    --template)
+      opt_template=true
+      shift
       ;;
     -h | --help)
       usage
@@ -58,6 +69,14 @@ while (($#)); do
       ;;
   esac
 done
+
+if [[ "$opt_template" == true ]]; then
+  [[ -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
+    die "--template cannot be combined with other arguments"
+  [[ -f "$template_file" ]] || die "missing template: $template_file"
+  cat "$template_file"
+  exit 0
+fi
 
 [[ "$issue" =~ ^[0-9]+$ ]] || {
   usage >&2

@@ -100,4 +100,22 @@ rc=0
 bash "$script" --repo "$tmp_dir/not-a-repo" --base main >/dev/null 2>"$tmp_dir/err" || rc=$?
 [[ "$rc" == 2 ]] || fail "non-git repo expected exit 2, got $rc"
 
+bash "$script" --help >"$tmp_dir/help" 2>"$tmp_dir/err" ||
+  fail "--help exited non-zero: $(cat "$tmp_dir/err")"
+grep -q -- "--template" "$tmp_dir/help" || fail "--help missing --template"
+grep -q -- "Exit codes:" "$tmp_dir/help" || fail "--help missing exit codes"
+
+template_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/verdict.template.md"
+(cd "$tmp_dir/not-a-repo" && bash "$script" --template) >"$tmp_dir/tpl1" 2>"$tmp_dir/err" ||
+  fail "--template failed outside git repo: $(cat "$tmp_dir/err")"
+(cd "$tmp_dir/not-a-repo" && bash "$script" --template) >"$tmp_dir/tpl2" 2>"$tmp_dir/err" ||
+  fail "--template second run failed: $(cat "$tmp_dir/err")"
+diff -u "$template_file" "$tmp_dir/tpl1" || fail "--template output differs from assets/verdict.template.md"
+diff -u "$tmp_dir/tpl1" "$tmp_dir/tpl2" || fail "--template output not idempotent"
+
+rc=0
+bash "$script" --template --base main >/dev/null 2>"$tmp_dir/err" || rc=$?
+[[ "$rc" == 2 ]] || fail "--template with --base expected exit 2, got $rc"
+grep -q "cannot be combined" "$tmp_dir/err" || fail "--template conflict missing diagnostic"
+
 echo "[OK] patch-id.sh"
