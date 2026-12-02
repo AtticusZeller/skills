@@ -151,9 +151,10 @@ prepare_templates() {
     echo "[WARN] Could not render handoff templates" >&2
   if [[ -x "${skill_dir}/scripts/install-claude-statusline.sh" ]] && command -v jq >/dev/null 2>&1; then
     # An empty or failed result must read as "template missing", never as an empty value.
-    bash "${skill_dir}/scripts/install-claude-statusline.sh" --print-setting >"${tmp_dir}/statusline.json" 2>/dev/null &&
-      jq -e 'type == "object"' "${tmp_dir}/statusline.json" >/dev/null 2>&1 ||
+    if ! bash "${skill_dir}/scripts/install-claude-statusline.sh" --print-setting >"${tmp_dir}/statusline.json" 2>/dev/null ||
+      ! jq -e 'type == "object"' "${tmp_dir}/statusline.json" >/dev/null 2>&1; then
       rm -f "${tmp_dir}/statusline.json"
+    fi
   fi
 }
 
@@ -413,6 +414,37 @@ report() {   # status section id note
   printf '%-8s %-9s %-30s %s\n' "$status" "$2" "$3" "$4"
 }
 
+check_claude_agents() {
+  local shared="${HOME}/.codex/AGENTS.md" rules="${claude_dir}/CLAUDE.md" duplicates
+  local note=""
+  if [[ ! -f "$rules" ]] || ! grep -Fxq -e '@../.codex/AGENTS.md' -e '@~/.codex/AGENTS.md' -e "@${shared}" "$rules"; then
+    note="Add @../.codex/AGENTS.md to ${rules} (or use @~/.codex/AGENTS.md)."
+  fi
+  if [[ -f "$shared" && -f "$rules" ]]; then
+    duplicates="$(awk '
+      FNR == 1 { fence = 0 }
+      /^```/ { fence = !fence; next }
+      fence { next }
+      /^<!-- [^[:space:]]+ begin -->$/ { open[FILENAME, $2] = 1 }
+      /^<!-- [^[:space:]]+ end -->$/ && ((FILENAME, $2) in open) {
+        delete open[FILENAME, $2]
+        if (FILENAME == ARGV[1]) shared[$2] = 1
+        else if ($2 in shared) { print $2; delete shared[$2] }
+      }
+    ' "$shared" "$rules" | paste -sd ',' -)"
+    if [[ -n "$duplicates" ]]; then
+      note+="${note:+ }Remove duplicate tool-managed block(s) (${duplicates//,/, }) from ${rules}; keep them in ${shared}."
+    fi
+  fi
+  if [[ -n "$note" ]]; then
+    report DRIFT config claude-agents "$note"
+  elif [[ ! -f "$shared" ]]; then
+    report MISSING config claude-agents "import target missing: ${shared}"
+  else
+    report OK config claude-agents ""
+  fi
+}
+
 echo "repo: ${repo:-<none: read-only checks against ${skill_dir}>}"
 echo "platform: ${platform}"
 
@@ -518,6 +550,7 @@ for entry in "${items[@]}"; do
   check_item "$it_id" "$it_type" "$it_tpl" "$it_loc"
   report "${item_status}" config "$it_id" "${item_note}"
 done
+check_claude_agents
 
 echo
 summary=""

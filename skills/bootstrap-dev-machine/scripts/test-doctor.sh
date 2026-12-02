@@ -103,6 +103,29 @@ expect ghostty OK
 expect tmux-local OK
 expect zshrc DRIFT
 expect codex-agents OK
+expect claude-agents OK
+
+claude_rules="$home/.claude/CLAUDE.md"
+for import in '@~/.codex/AGENTS.md' "@$home/.codex/AGENTS.md"; do
+  printf '%s\n' "$import" >"$claude_rules"
+  run >"$tmp_dir/out" || true
+  expect claude-agents OK
+done
+printf 'Claude-only rules\n' >"$claude_rules"
+run >"$tmp_dir/out" || true
+expect claude-agents DRIFT
+grep -Eq '^DRIFT .*claude-agents .*Add @\.\./\.codex/AGENTS\.md' "$tmp_dir/out" || fail "missing import repair note"
+printf '%s\n' '@../.codex/AGENTS.md' '<!-- claude:wrapper begin -->' '<!-- tool:notes begin -->' 'Different content' \
+  '<!-- tool:notes end -->' '<!-- claude:wrapper end -->' >"$claude_rules"
+before="$(snapshot)"
+run >"$tmp_dir/out" || true
+expect claude-agents DRIFT
+grep -Eq '^DRIFT .*claude-agents .*Remove duplicate tool-managed block\(s\) \(tool:notes\)' "$tmp_dir/out" ||
+  fail "duplicate block repair note"
+[[ "$before" == "$(snapshot)" ]] || fail "report modified duplicated rules"
+printf '@../.codex/AGENTS.md\n## Claude-only rules\n<!-- claude:notes begin -->\nCustom content\n<!-- claude:notes end -->\n' >"$claude_rules"
+run >"$tmp_dir/out" || true
+expect claude-agents OK
 
 # The herdr statusline wrapper is OK around the installer command, drift around another.
 settings="$home/.claude/settings.json"
@@ -136,7 +159,7 @@ if PATH="$tmp_dir/bin" bash "$doctor" --repo "$repo" >"$tmp_dir/out"; then
 fi
 expect command:pi MISSING
 grep -Fq 'curl -fsSL https://pi.dev/install.sh | sh' "$tmp_dir/out" || fail "missing Pi install hint"
-printf '#!/bin/bash\n[[ "$1" == --version ]] && echo 1.2.3\n' >"$tmp_dir/bin/pi"
+printf '%s\n' '#!/bin/bash' "[[ \"\$1\" == --version ]] && echo 1.2.3" >"$tmp_dir/bin/pi"
 chmod +x "$tmp_dir/bin/pi"
 PATH="$tmp_dir/bin" bash "$repo/skills/bootstrap-dev-machine/scripts/check-dev-machine.sh" >"$tmp_dir/out"
 grep -Eq '^INFO pi +1\.2\.3$' "$tmp_dir/out" || fail "missing Pi version"
@@ -218,6 +241,7 @@ HOME="$mac" bash "$doctor" --repo "$repo" --platform macos >"$tmp_dir/out" || tr
 expect ghostty OK
 expect zshrc OK
 expect codex-agents OK
+expect claude-agents OK
 expect statusline-script OK
 expect command:jq MISSING
 expect manual:GitHub WARN
@@ -229,3 +253,4 @@ expect check:exit WARN
 if bash "$doctor" --platform windows 2>/dev/null; then fail "unknown platform accepted"; fi
 
 printf '[PASS] doctor statuses, read-only report, diff, ignore and sync\n'
+printf '[PASS] claude-agents accepts all three import paths and Claude-only content, flags missing imports and shared blocks without writing files\n'
