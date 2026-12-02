@@ -35,7 +35,8 @@ function installs(scope, groups) {
   for (const [key, names] of rows) console.log(`${key}\t${names.join(",")}`);
 }
 
-const DEFAULT_SKILL_MAX_LINES = 80;
+const DEFAULT_SKILL_WARN_LINES = 50;
+const DEFAULT_SKILL_MAX_LINES = 79;
 const LEGACY_SKILL_MAX_LINES = {
   "bootstrap-dev-machine": 85,
   "develop-feature": 89,
@@ -134,6 +135,7 @@ function findDanglingSlashRefs(text, validSkills) {
 
 function check(root) {
   const errors = [];
+  const warnings = [];
   const seen = new Set();
   const groupsOf = { skillset: manifest.skillsets ?? {}, bundle: manifest.bundles ?? {} };
   for (const s of skills) {
@@ -168,10 +170,18 @@ function check(root) {
       continue;
     }
     const content = readFileSync(skillFile, "utf8");
-    const maxLines = LEGACY_SKILL_MAX_LINES[s.name] ?? DEFAULT_SKILL_MAX_LINES;
+    const legacyCeiling = LEGACY_SKILL_MAX_LINES[s.name];
+    const maxLines = legacyCeiling ?? DEFAULT_SKILL_MAX_LINES;
     const lineCount = countLines(content);
     if (lineCount > maxLines) {
-      errors.push(`${relSkillFile}: ${lineCount} lines exceeds ceiling of ${maxLines}`);
+      if (legacyCeiling !== undefined) {
+        errors.push(`${relSkillFile}: ${lineCount} lines exceeds legacy ratchet ceiling of ${legacyCeiling}`);
+      } else {
+        errors.push(`${relSkillFile}: ${lineCount} lines must be strictly under 80 (max ${DEFAULT_SKILL_MAX_LINES})`);
+      }
+    } else if (lineCount > DEFAULT_SKILL_WARN_LINES) {
+      const limitLabel = legacyCeiling !== undefined ? `ratchet ceiling ${legacyCeiling}` : "hard limit < 80";
+      warnings.push(`${relSkillFile}: ${lineCount} lines exceeds target of ${DEFAULT_SKILL_WARN_LINES} (${limitLabel})`);
     }
     for (const ref of findDanglingSlashRefs(content, seen)) {
       errors.push(`${relSkillFile}:${ref.line}: dangling slash-skill reference '/${ref.name}'`);
@@ -185,6 +195,7 @@ function check(root) {
     }
   }
 
+  for (const w of warnings) console.warn(`[WARN] ${w}`);
   for (const e of errors) console.error(`[FAIL] ${e}`);
   if (errors.length) process.exit(1);
   console.log(`[PASS] ${manifestPath}: ${skills.length} skills`);

@@ -91,10 +91,10 @@ This skill agrees a plan with the human first, then lets that plan govern
 implementation, an external code review, static checks, documentation sync, and
 closeout into `docs/<area>/log.md`.
 
-Install the skill evaluation skill globally (manual-only: `/eval-skill`):
+Install the skill evaluation skill globally (manual-only: `/eval`):
 
 ```bash
-npx skills add AtticusZeller/skills --skill eval-skill -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+npx skills add AtticusZeller/skills --skill eval -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
 This skill verifies a new or changed skill in an isolated live sandbox before

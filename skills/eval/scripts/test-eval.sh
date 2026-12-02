@@ -157,4 +157,4 @@ expect_contains "pi read app.py" "$pi_out" "/tmp/ws/src/app.py"
 expect_contains "pi cmd" "$pi_out" "ls .agents/skills/alpha-skill"
 expect_contains "pi error" "$pi_out" "bash: permission denied"
 
-printf '[PASS] eval-skill prepare-eval.sh and inspect-transcript.py\n'
+printf '[PASS] eval prepare-eval.sh and inspect-transcript.py\n'

@@ -45,19 +45,30 @@ cat >"$f_valid/manifests/skills.json" <<'EOF'
   ]
 }
 EOF
-make_skill_body "new-skill" 80 >"$f_valid/skills/new-skill/SKILL.md"
-run_check "$f_valid" >/dev/null || fail "valid 80-line skill should pass"
+make_skill_body "new-skill" 50 >"$f_valid/skills/new-skill/SKILL.md"
+out="$(run_check "$f_valid" 2>&1)" || fail "valid 50-line skill should pass"
+if grep -qF "[WARN]" <<<"$out"; then
+  fail "50-line skill should not warn: $out"
+fi
+
+make_skill_body "new-skill" 51 >"$f_valid/skills/new-skill/SKILL.md"
+out="$(run_check "$f_valid" 2>&1)" || fail "51-line skill should pass with warning"
+grep -qF "[WARN] skills/new-skill/SKILL.md: 51 lines" <<<"$out" || fail "missing [WARN] for 51-line skill: $out"
+
+make_skill_body "new-skill" 79 >"$f_valid/skills/new-skill/SKILL.md"
+out="$(run_check "$f_valid" 2>&1)" || fail "79-line skill should pass with warning"
+grep -qF "[WARN] skills/new-skill/SKILL.md: 79 lines" <<<"$out" || fail "missing [WARN] for 79-line skill: $out"
 
 f_over="$tmp_dir/over-default"
 mkdir -p "$f_over/manifests" "$f_over/skills/new-skill"
 cp "$f_valid/manifests/skills.json" "$f_over/manifests/skills.json"
-make_skill_body "new-skill" 81 >"$f_over/skills/new-skill/SKILL.md"
+make_skill_body "new-skill" 80 >"$f_over/skills/new-skill/SKILL.md"
 if out="$(run_check "$f_over" 2>&1)"; then
-  fail "81-line new skill must fail"
+  fail "80-line new skill must fail (strictly < 80)"
 fi
-grep -qF "skills/new-skill/SKILL.md" <<<"$out" || fail "missing path in 81-line error: $out"
-grep -q "81" <<<"$out" || fail "missing line count in 81-line error: $out"
-grep -q "80" <<<"$out" || fail "missing ceiling in 81-line error: $out"
+grep -qF "skills/new-skill/SKILL.md" <<<"$out" || fail "missing path in 80-line error: $out"
+grep -q "80" <<<"$out" || fail "missing line count in 80-line error: $out"
+grep -q "79" <<<"$out" || fail "missing max in 80-line error: $out"
 
 f_legacy="$tmp_dir/legacy-ratchet"
 mkdir -p "$f_legacy/manifests" "$f_legacy/skills/develop-feature"
