@@ -26,3 +26,4 @@ Scaffold structure with `scripts/init-docs-check.sh --print spec`.
 - **Verify conventions and surface conflicts:** Check formulas against tensor shapes, reductions,
   units, masks, transforms, and update timing—current code alone does not prove intended behavior.
   Surface contradictions and unresolved choices explicitly rather than resolving them silently.
+  Omit template sections that do not apply to the repository's domain.

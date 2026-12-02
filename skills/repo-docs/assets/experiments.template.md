@@ -31,7 +31,7 @@ Each run section (newest-first) follows three parts: **1. Raw Record**, **2. Ana
 
 - **Observation:** <direct reading or computation from part 1>
 - **Inference:** <observation + code semantics citing `path:line`> (`Agent 推断`)
-- **Conjecture:** **未验证**：<unseparated explanation; settling measurement recorded in part 3>
+- **Conjecture:** `Agent 推断（未验证）`：<unseparated explanation; settling measurement recorded in part 3>
 
 ### 3. Evidence Gaps and Follow-Up
 

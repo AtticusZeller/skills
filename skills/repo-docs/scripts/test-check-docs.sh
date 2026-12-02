@@ -73,7 +73,8 @@ rm "$repo/docs/.docs-allowlist"
 run_check "$repo/docs"
 expect_status 2 'missing allowlist is a setup error'
 expect_err 'allowlist not found' 'missing allowlist message'
-expect_err 'references/check-docs.md' 'missing allowlist points to the format'
+expect_err 'init-docs-check.sh --print allowlist' 'missing allowlist points to the starter helper'
+expect_err '*/*-spec.md' 'missing allowlist hint matches starter allowlist layout'
 
 plain="$tmp_dir/plain"
 mkdir -p "$plain/docs/sub"
