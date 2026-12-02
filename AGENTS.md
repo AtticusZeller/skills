@@ -43,13 +43,15 @@ npx skills add AtticusZeller/skills --list --full-depth
 1. Create `skills/<skill-name>/SKILL.md` and `agents/openai.yaml`, following the existing skills.
 2. Add it to `manifests/skills.json` with a scope: `global` if it helps in any session, `skillset` if it is used by starting an agent in `~/skillsets/<group>` without a code repository, `bundle` if it belongs to specific repositories.
 3. Decide auto or manual-only; make it manual-only unless it should trigger on its own.
-4. Validate, then run `bash scripts/install-skills.sh` to install it on this machine.
+4. Run a real single-run sandbox eval via `/eval` for any new or substantially changed skill before merging.
+5. Validate, then run `bash scripts/install-skills.sh` to install it on this machine.
 
 A third-party skill gets a manifest entry with its GitHub repository as `source`.
 
 ## Skill Maintenance
 
-- Keep `SKILL.md` concise; move detailed workflows into `references/`.
+- Keep personal `SKILL.md` strictly under 80 lines (target `<= 50` lines; `> 50` warns, `>= 80` fails; pre-existing skills are ratcheted at their current ceiling and cannot grow); move detailed workflows into `references/`.
+- Require a real single-run sandbox eval via `eval` before merging any new or substantially changed skill; PR Verification must state what behaviors and invariants each check verified rather than bare command names and `exit 0`.
 - Use `scripts/` only for deterministic helpers that are useful to run directly.
 - Give repeatable multi-step setup workflows one idempotent executable entry point; keep Markdown focused on inputs, boundaries, and recovery.
 - Fixed or long generated files must live in `assets/` or explicit templates and be deployed by a deterministic script. Never instruct an agent to reconstruct, summarize, or copy executable output from a Markdown fence.

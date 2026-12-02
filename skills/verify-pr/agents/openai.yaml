@@ -1,0 +1,6 @@
+interface:
+  display_name: "Verify PR"
+  short_description: "Independent Verifier: audit PR against issue, re-run L2/L3 checks, check rebase patch-id, and post verdict."
+  default_prompt: "Use $verify-pr to independently verify this pull request against its confirmed issue, re-run L2/L3 gates, check patch-id, and post a machine-readable verdict."
+policy:
+  allow_implicit_invocation: false

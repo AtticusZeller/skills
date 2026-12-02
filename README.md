@@ -81,15 +81,45 @@ On a configured Linux or macOS machine, `doctor.sh` reports which packages, conf
 bash ~/dev/skills/skills/bootstrap-dev-machine/scripts/doctor.sh
 ```
 
-Install the plan-driven feature development skill globally (manual-only: `/develop-feature`):
+Install the issue-driven workflow skills globally (manual-only: `/plan-issue`, `/ship-issue`, `/verify-pr`):
 
 ```bash
-npx skills add AtticusZeller/skills --skill develop-feature -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+npx skills add AtticusZeller/skills --skill plan-issue --skill ship-issue --skill verify-pr -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill agrees a plan with the human first, then lets that plan govern
-implementation, an external code review, static checks, documentation sync, and
-closeout into `docs/<area>/log.md`.
+These three skills split feature and bug-fix delivery into separate roles with GitHub hand-off
+artifacts using only `git`, `gh`, and `jq`: `/plan-issue` (Coordinator) investigates the code,
+writes a contract issue with L1–L5 verification items, and waits for human `[CONFIRMED]`
+(with `scripts/issue-status.sh` to inspect hand-off state); `/ship-issue` (Owner, 1 issue = 1
+owner = 1 PR) creates or reuses branch `issue-<N>` and `~/worktrees/<repo>/issue-<N>` via
+`scripts/start-task.sh` without editing the issue body, runs repository gates, updates the PR with
+head-SHA evidence, and babysits CI; `/verify-pr` (Independent Verifier, never the PR
+author) re-runs L2/L3 verification, checks rebase patch identity via `scripts/patch-id.sh`, and
+posts a machine-readable `PASS`, `PASS+NOTES`, or `FAIL` verdict for human merge.
+
+Install the skill evaluation skill globally (manual-only: `/eval`):
+
+```bash
+npx skills add AtticusZeller/skills --skill eval -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill verifies a new or changed skill in an isolated live sandbox before
+merging. `scripts/prepare-eval.sh` mounts only the candidate skill outside the
+repository (with `--blind` leak-word checks for optional Tier 2 A/B
+comparisons), and `scripts/inspect-transcript.py` audits Antigravity, Claude
+Code, Codex, and Pi transcripts to verify which files and scripts actually ran.
+
+Install the decision-trail and audit skill globally (manual-only: `/show-me-your-work`):
+
+```bash
+npx skills add AtticusZeller/skills --skill show-me-your-work -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill maintains an append-only TSV decision trail (`decisions.tsv` or `.audit/<slug>.tsv`)
+via `scripts/log.sh`, audits the trail against the active run's transcript across Claude Code,
+Codex, Pi, and Antigravity, and runs a cross-model review to produce an `Attention` section for
+handoffs and pull request descriptions. `scripts/test-log.sh` verifies header creation, cell
+sanitization, formula-prefix escaping, and argument validation.
 
 Install the remote machines skill globally:
 
@@ -110,6 +140,18 @@ Work copies live at `~/worktrees/<owner>/<repo>/<task>` unless the registry sets
 When `run` or `job` uses one, it puts the repo's registered source dirs first on `PYTHONPATH`, so an
 editable install of the shared checkout cannot load in place of your code.
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
+
+Install the repository documentation skill globally:
+
+```bash
+npx skills add AtticusZeller/skills --skill repo-docs -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill keeps repository docs to knowledge that code and git cannot reproduce: `<topic>-spec.md`
+method specs and `experiments.md` run records, with every non-measured judgment attributed to the
+human or the agent. Plans, discussion and change summaries go to GitHub issues and pull requests.
+`scripts/check-docs.sh` fails when a docs directory holds a file outside the repository's
+`docs/.docs-allowlist`; copy it into a repository and run it from pre-commit or CI.
 
 Install the codebase map skill globally (manual-only: `/codebase-map`):
 
