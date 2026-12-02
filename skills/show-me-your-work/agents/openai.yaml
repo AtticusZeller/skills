@@ -1,0 +1,6 @@
+interface:
+  display_name: "Show Me Your Work"
+  short_description: "Keep an append-only TSV decision trail, audit it against the session transcript, and run a cross-model Attention review."
+  default_prompt: "Use $show-me-your-work to maintain a verifiable decision trail, self-audit against the current transcript, and produce a cross-model Attention review."
+policy:
+  allow_implicit_invocation: false
