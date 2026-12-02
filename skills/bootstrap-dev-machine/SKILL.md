@@ -25,13 +25,11 @@ On macOS, read `references/macos-bootstrap.md` and run `bash scripts/bootstrap-d
 To check an already configured Linux or macOS machine against the repo, run `bash scripts/doctor.sh` from the git checkout of the skills repo. The installed copy in `~/skillsets/machine` also works: it finds the checkout through that skillset's `skills-lock.json`. Then:
 
 1. Show the user the report. Relay the printed install commands for missing tools or skills; do not install them unprompted. `EXTRA` is informational only.
-2. For each `DRIFT` or `STALE` item, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
+2. For `claude-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
 3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
    - A `STALE` skill is fixed by rerunning `scripts/install-skills.sh` from the checkout: it reinstalls personal skills and removes skillset or bundle skills still installed globally.
 4. Repo changes follow the repository's `AGENTS.md`: validate, then commit and push only after the user confirms.
-
-Consistency rules:
 
 | Items | Rule |
 | --- | --- |
@@ -39,6 +37,7 @@ Consistency rules:
 | `ghostty`, `zshrc` | The repo's non-comment lines must be the start of the local file; extra lines after them are fine. On macOS the Mac assets and the Application Support Ghostty path are compared. |
 | `tmux-local` | The repo's defaults block must appear in order somewhere in the file, since the upstream part is not repo-owned. |
 | `codex-agents` | Every `##` section of the rendered template must appear unchanged; extra local sections are allowed anywhere. Blocks other tools manage between `<!-- NAME begin -->` and `<!-- NAME end -->` are left out. |
+| `claude-agents` | Read-only: `~/.claude/CLAUDE.md` must import `~/.codex/AGENTS.md` without repeating its tool-managed blocks. |
 
 ## Rules
 

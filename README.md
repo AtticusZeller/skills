@@ -189,7 +189,7 @@ Third-party skills are referenced, not vendored, through `manifests/skills.json`
 
 The [no-comments](https://github.com/AtticusZeller/no-comments) repository provides `clean-comments`, which cleans up existing code comments and docstrings. It needs `uv` on the machine and runs the `no-comments` CLI of the same release through `uvx`, so no separate CLI install is needed.
 
-The [pstack](https://github.com/cursor/plugins/tree/main/pstack) collection (`cursor/plugins`) provides `how`, `why`, and four pure principle skills installed directly from upstream as `global` skills: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-test-behavior-not-implementation`, and `principle-encode-lessons-in-structure`.
+The [pstack](https://github.com/cursor/plugins/tree/main/pstack) collection (`cursor/plugins`) provides `how`, `why`, `unslop`, `technical-writing`, and four principle skills installed directly from upstream as `global` skills: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-test-behavior-not-implementation`, and `principle-encode-lessons-in-structure`.
 
 The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`, and Antigravity gets links in `~/.gemini/config/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
 
