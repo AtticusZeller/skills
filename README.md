@@ -1,22 +1,23 @@
 # AtticusZeller Skills
 
-个人 Agent 技能与开发机初始化工具，适用于 Codex、Claude Code、Pi 和 Antigravity。
+Personal skills and developer machine setup tools for Codex, Claude Code, Pi, and Antigravity.
 
-## Skill Scopes
+## Skill scopes
 
-以[技能清单](manifests/skills.json)中的 `scope` 为准。
+The [skill manifest](manifests/skills.json) lists each skill and its scope.
 
-| 作用域 | 安装位置 | 适用场景 |
+| Scope | Where skills install | When to use them |
 |---|---|---|
-| `global` | `~/.agents/skills`（Codex、Pi）、`~/.claude/skills`、`~/.gemini/config/skills`（Antigravity） | 所有会话 |
-| `skillset` | `~/skillsets/<group>` 下的 `.agents/skills` 和 `.claude/skills`；可用 `SKILLSETS_DIR` 改根目录 | 无代码仓库的任务，在对应分组目录启动 Agent |
-| `bundle` | 按需安装到目标仓库的 `.agents/skills` 和 `.claude/skills` | 为特定仓库安装一组技能 |
+| `global` | `~/.agents/skills` for Codex and Pi, `~/.claude/skills` for Claude Code, and `~/.gemini/config/skills` for Antigravity | In any session |
+| `skillset` | `.agents/skills` and `.claude/skills` under `~/skillsets/<group>`. Set `SKILLSETS_DIR` to change the root. | Start your agent in the group directory for work outside a code repository. |
+| `bundle` | `.agents/skills` and `.claude/skills` in a target repository | Install a set of skills for a specific project. |
 
-Orca 和 Context7 的 `find-docs` 由各自的工具管理；安装脚本和 `doctor.sh` 会跳过它们。仅限手动调用的技能用 `/name` 或 `$name` 启动。Pi 加载项目级技能前需要信任对应目录，例如在该目录运行 `pi -a`。
+Orca and Context7 manage their own skills. The installer and `doctor.sh` skip them.
+Call manual skills with `/name` or `$name`. For Pi to load project skills, trust the directory or start Pi there with `pi -a`.
 
-## 安装与更新
+## Install and update
 
-克隆仓库并安装 `global` 和 `skillset` 技能。先用 `--dry-run` 查看将要安装或移除的内容。
+Clone the repository and install its global and skillset skills. Preview additions and removals with `--dry-run`.
 
 ```bash
 git clone https://github.com/AtticusZeller/skills.git ~/dev/skills
@@ -25,60 +26,58 @@ bash scripts/install-skills.sh --dry-run
 bash scripts/install-skills.sh
 ```
 
-更新时在同一目录执行 `git pull`，再运行 `bash scripts/install-skills.sh`。用 `npx skills update -g` 更新全局第三方技能。
+To update, run `git pull` and `bash scripts/install-skills.sh` in the checkout. Run `npx skills update -g` to update global third-party skills.
 
-用下面的命令查看技能包，并把 `ml` 安装到指定仓库。省略 `--target` 时，目标是当前目录。
+List the bundles or install `ml` in a project. Without `--target`, the installer uses the current directory.
 
 ```bash
 bash scripts/install-bundle.sh --list
 bash scripts/install-bundle.sh ml --target ~/dev/my-model
 ```
 
-在目标仓库提交 `.agents/skills`、`.claude/skills` 和 `skills-lock.json`。其他机器运行 `npx skills install` 恢复，维护者运行 `npx skills update -p` 更新。
+Commit `.agents/skills`, `.claude/skills`, and `skills-lock.json` in the target repository. Run `npx skills install` there to restore the skills on another machine, or `npx skills update -p` to update them.
 
-## 初始化开发机
+## Set up a developer machine
 
-没有本仓库副本时，先把初始化技能安装到 `machine` 技能组：
+If you do not have a checkout, install the machine setup skill first:
 
 ```bash
 mkdir -p ~/skillsets/machine && cd ~/skillsets/machine
 npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-- 先读[开发机初始化指南](skills/bootstrap-dev-machine/SKILL.md)，再运行 [Linux 初始化脚本](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine.sh)或 [macOS 初始化脚本](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh)。先传入 `--dry-run` 查看改动。macOS 仅在传入 `--set-default-terminal` 时更改 Ghostty 的文件关联。
-- 初始化指南也链接到可单独查看的 [Herdr 预设](skills/bootstrap-dev-machine/assets/herdr-config.toml)。
-- 装好 Pi 后，可以运行 [Pi 配置安装脚本](skills/bootstrap-dev-machine/scripts/install-pi-config.sh)。它需要 Bash 和 `jq`，只补充缺失项，保留现有配置。重新启动 Pi 或执行 `/reload` 后生效。账号登录需单独完成。
-- 在已配置的 Linux 或 macOS 上，运行 [doctor.sh](skills/bootstrap-dev-machine/scripts/doctor.sh) 检查差异。默认只读；`--sync` 和 `--ignore` 会改动本机状态。
+- Read the [machine setup guide](skills/bootstrap-dev-machine/SKILL.md). Preview the [Linux setup script](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine.sh) or [macOS setup script](skills/bootstrap-dev-machine/scripts/bootstrap-dev-machine-macos.sh) with `--dry-run`. On macOS, pass `--set-default-terminal` only to change Ghostty's file associations.
+- The guide also covers the [Herdr preset](skills/bootstrap-dev-machine/assets/herdr-config.toml).
+- After installing Pi, use the optional [Pi profile installer](skills/bootstrap-dev-machine/scripts/install-pi-config.sh). It requires Bash and `jq` and preserves existing settings. Restart Pi or run `/reload`. Sign in separately.
+- On a configured machine, run [doctor.sh](skills/bootstrap-dev-machine/scripts/doctor.sh) to check for differences. It is read-only unless you pass `--sync` or `--ignore`.
 
-## 技能索引
+## Skill index
 
-每个个人技能的入口和用法见下表。第三方技能按来源安装，完整名单与作用域见[技能清单](manifests/skills.json)。
-
-| 技能 | 用途 |
+| Skill | Use it to |
 |---|---|
-| [remote-machines](skills/remote-machines/SKILL.md) | 通过私有机器清单连接远程主机、执行命令和管理任务 |
-| [plan-issue](skills/plan-issue/SKILL.md) | 调研需求，建立 GitHub Issue 合同并等待确认 |
-| [ship-issue](skills/ship-issue/SKILL.md) | 在独立工作树实现已确认的 Issue，并交付拉取请求 |
-| [verify-pr](skills/verify-pr/SKILL.md) | 独立验证拉取请求并记录结论 |
-| [eval](skills/eval/SKILL.md) | 在隔离沙盒中用真实 Agent 验证技能行为 |
-| [show-me-your-work](skills/show-me-your-work/SKILL.md) | 记录关键决策和证据，供交接时审查 |
-| [repo-docs](skills/repo-docs/SKILL.md) | 区分根目录文档职责，检查 README 行数和 `docs/` 允许清单 |
-| [codebase-map](skills/codebase-map/SKILL.md) | 根据指定提交在仓库外生成代码地图 |
-| [correct](skills/correct/SKILL.md) | 把反复出现的错误转为可验证的防护规则 |
-| [reflect](skills/reflect/SKILL.md) | 把会话中可复用的经验写入技能 |
-| [create-verification-skill](skills/create-verification-skill/SKILL.md) | 为项目定义独立的验证流程 |
-| [bootstrap-dev-machine](skills/bootstrap-dev-machine/SKILL.md) | 初始化 Linux 或 macOS 开发机 |
-| [第三方技能](manifests/skills.json) | 包含 `technical-writing`、`unslop`、`clean-comments`、`modern-python`、`gh-cli` 等；`ml` 包含 `hf-cli` 和 `wandb-primary` |
+| [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
+| [plan-issue](skills/plan-issue/SKILL.md) | Write an issue contract and get it confirmed. |
+| [ship-issue](skills/ship-issue/SKILL.md) | Implement a confirmed issue in a dedicated worktree and prepare a pull request. |
+| [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
+| [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
+| [show-me-your-work](skills/show-me-your-work/SKILL.md) | Record decisions and evidence for a handoff. |
+| [repo-docs](skills/repo-docs/SKILL.md) | Give the README and AGENTS guide distinct roles and check repository docs. |
+| [codebase-map](skills/codebase-map/SKILL.md) | Map the source at a specific commit without adding files to the repository. |
+| [correct](skills/correct/SKILL.md) | Turn recurring mistakes into enforceable checks. |
+| [reflect](skills/reflect/SKILL.md) | Propose skill updates based on lessons from a session. |
+| [create-verification-skill](skills/create-verification-skill/SKILL.md) | Define a project's independent verification workflow. |
+| [bootstrap-dev-machine](skills/bootstrap-dev-machine/SKILL.md) | Set up a Linux or macOS developer machine. |
+| [Third-party skills](manifests/skills.json) | Find sources and scopes for skills such as `technical-writing`, `unslop`, and `clean-comments`. The `ml` bundle includes `hf-cli` and `wandb-primary`. |
 
-配置 Context7 时，运行 [setup-context7.sh](scripts/setup-context7.sh)，避免 `ctx7 setup` 重复写入 `find-docs` 已覆盖的规则。需要登录时，请完成其认证流程。
+For Context7, run [setup-context7.sh](scripts/setup-context7.sh) instead of `ctx7 setup`. The script removes rules that `find-docs` already covers. Sign in if Context7 asks you to.
 
 ## OfficeCLI
 
-[OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 自带二进制文件和 `officecli` 技能，独立于本仓库安装。按上游文档安装后，用 `officecli install` 注册到探测到的 Agent。只装技能时运行 `officecli skills install`；没有二进制文件时也可以直接阅读[技能说明](https://officecli.ai/SKILL.md)。
+Follow the [OfficeCLI installation guide](https://github.com/iOfficeAI/OfficeCLI). Run `officecli install` to register it with detected agents, or `officecli skills install` to install only the skill. You can read the [skill instructions](https://officecli.ai/SKILL.md) without the binary.
 
-## 维护
+## Maintenance
 
-提交前，在仓库根目录检查校验结果、技能发现与安装范围：
+Before you commit, run these commands from the checkout:
 
 ```bash
 bash scripts/validate-skills.sh
@@ -86,8 +85,8 @@ npx skills add . --list --full-depth
 bash scripts/install-skills.sh --dry-run
 ```
 
-发布后，用 `npx skills add AtticusZeller/skills --list --full-depth` 检查远端是否能发现技能。
+After publishing, verify that `npx skills add AtticusZeller/skills --list --full-depth` lists the skills.
 
-## 安全边界
+## Safety
 
-不要提交令牌、私有订阅、SSH 密钥、软件包仓库凭据、API 密钥或本机私有配置。
+Do not commit tokens, private subscriptions, SSH keys, package registry credentials, API keys, or private machine configuration.

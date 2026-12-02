@@ -7,7 +7,7 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 
 ## Root documents
 
-- `README.md` is for people. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
+- `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
 - `AGENTS.md` is for agents. Write it in English. Keep module boundaries and the doc index brief. Add a table of deterministic gate commands, workflow hooks, and a `Rule | Enforced by` table. Link to the README without duplicating it.
 - For writing or revising docs and `README.md`, use `/technical-writing` and `/unslop` as needed. Repository L2 formatters override their prose formatting defaults.
 
