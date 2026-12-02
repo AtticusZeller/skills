@@ -279,12 +279,9 @@ find_item() {   # id -> sets it_type it_tpl it_loc
 
 manifest="${repo:+${repo}/manifests/skills.json}"
 skillsets_dir="${SKILLSETS_DIR:-${HOME}/skillsets}"
-skill_present() {   # base name -> "agents claude" presence words
-  local where=""
-  [[ -f "$1/.agents/skills/$2/SKILL.md" ]] && where+="agents "
-  [[ -e "$1/.claude/skills/$2/SKILL.md" ]] && where+="claude"
-  printf '%s' "$where"
-}
+project_skill_dirs=(.agents/skills .claude/skills)
+global_skill_dirs=("${project_skill_dirs[@]}" .gemini/config/skills)
+skill_present() { [[ -f "$1/$2/SKILL.md" ]]; }
 skill_base() {   # name -> directory that install-skills.sh installs it under
   local scope group
   IFS=$'\t' read -r scope group < <(jq -r --arg n "$1" \
@@ -496,22 +493,32 @@ else
   while IFS=$'\t' read -r name src scope group; do
     known[$name]=1
     [[ "$src" != external-managed ]] || continue
-    if [[ "$scope" != global && -n "$(skill_present "${HOME}" "$name")" ]]; then
-      report STALE skills "skill:${name}" "${scope} ${group} skill still installed globally; ${install_hint}"
-      continue
+    if [[ "$scope" != global ]]; then
+      for dir in "${global_skill_dirs[@]}"; do
+        if skill_present "${HOME}/${dir}" "$name"; then
+          report STALE skills "skill:${name}" "${scope} ${group} skill still installed globally; ${install_hint}"
+          continue 2
+        fi
+      done
     fi
     if [[ "$scope" == bundle ]]; then
       report OK skills "skill:${name}" "bundle ${group}: scripts/install-bundle.sh ${group} --target <repo>"
       continue
     fi
     base="$(skill_base "$name")"
-    where="$(skill_present "$base" "$name")"
-    label="${scope}"
-    [[ "$scope" == global ]] || label+=" ${group}"
-    if [[ -z "$where" ]]; then
-      report MISSING skills "skill:${name}" "${label}; ${install_hint}"
-    elif [[ "$where" != "agents claude" ]]; then
-      report MISSING skills "skill:${name}" "only in ${base/#${HOME}/~}/.${where% }/skills; ${install_hint}"
+    if [[ "$scope" == global ]]; then
+      label=global
+      skill_dirs=("${global_skill_dirs[@]}")
+    else
+      label="${scope} ${group}"
+      skill_dirs=("${project_skill_dirs[@]}")
+    fi
+    missing=()
+    for dir in "${skill_dirs[@]}"; do
+      skill_present "${base}/${dir}" "$name" || missing+=("${base/#"${HOME}"/\~}/${dir}")
+    done
+    if ((${#missing[@]})); then
+      report MISSING skills "skill:${name}" "missing from ${missing[*]}; ${install_hint}"
     elif [[ "$src" == personal ]]; then
       if diff -rq "${base}/.agents/skills/${name}" "${repo}/skills/${name}" >/dev/null 2>&1; then
         report OK skills "skill:${name}" "${label}"
@@ -531,12 +538,14 @@ else
   done < <(jq -r '.skills[] | [.name, .source, (.scope // "-"), (.group // "-")] | @tsv' "${manifest}")
 fi
 extras=()
-for path in "${HOME}"/.agents/skills/*/SKILL.md "${HOME}"/.claude/skills/*/SKILL.md; do
-  [[ -e "$path" ]] || continue
-  name="$(basename "$(dirname "$path")")"
-  [[ -n "${known[$name]:-}" ]] && continue
-  known[$name]=1
-  extras+=("$name")
+for dir in "${global_skill_dirs[@]}"; do
+  for path in "${HOME}/${dir}"/*/SKILL.md; do
+    [[ -f "$path" ]] || continue
+    name="$(basename "$(dirname "$path")")"
+    [[ -n "${known[$name]:-}" ]] && continue
+    known[$name]=1
+    extras+=("$name")
+  done
 done
 if ((${#extras[@]})); then
   report EXTRA skills "-" "not in manifest: ${extras[*]}"

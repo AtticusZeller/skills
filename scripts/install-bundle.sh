@@ -14,7 +14,7 @@ Usage: install-bundle.sh [--target <dir>] [--dry-run] <bundle>...
 
 Installs each bundle's skills into <dir> (default: the current directory) as
 project skills: .agents/skills (Codex, Pi, Antigravity), .claude/skills (Claude Code) and
-skills-lock.json. Commit them with the repository; `npx skills install` restores
+skills-lock.json. Commit them with the repository; `npx -y skills install` restores
 them from skills-lock.json. Personal skills are taken from AtticusZeller/skills
 so the lock file stays portable.
 EOF
@@ -73,9 +73,9 @@ while IFS=$'\t' read -r _ source names; do
   done
   if [[ "$dry_run" == true ]]; then
     printf '+ (cd %q &&' "$target"
-    printf ' %q' npx skills add "${args[@]}" "${agent_args[@]}" -y
+    printf ' %q' npx -y skills add "${args[@]}" "${agent_args[@]}" -y
     printf ')\n'
   else
-    (cd "$target" && npx skills add "${args[@]}" "${agent_args[@]}" -y </dev/null)
+    (cd "$target" && npx -y skills add "${args[@]}" "${agent_args[@]}" -y </dev/null)
   fi
 done < <("${manifest_cli[@]}" installs bundle "${bundles[@]}")

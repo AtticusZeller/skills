@@ -155,6 +155,9 @@ function check(root) {
 
   const personalDir = join(root, "skills");
   const dirs = readdirSync(personalDir).filter((d) => statSync(join(personalDir, d)).isDirectory());
+  for (const name of Object.keys(LEGACY_SKILL_MAX_LINES)) {
+    if (!dirs.includes(name)) errors.push(`orphan legacy ratchet: ${name} has no skill directory under skills/`);
+  }
   for (const d of dirs) {
     const entry = skills.find((s) => s.name === d);
     if (!entry) errors.push(`skills/${d} is not listed in ${manifestPath}`);
