@@ -36,7 +36,8 @@ Fill the generated skeleton in the user's language (keep identifiers, paths, and
 unchanged). Drop empty optional sections, adapt headings to the repo, and show current structure
 only (no plans, proposals, run results, or history).
 
-- Diagrams show relationships; paths and details go in tables; prose explains only what pictures cannot.
+- Diagrams show relationships (max 25 flowchart edges; keep `~`, backticks, `*`, and raw `<`/`>`
+  other than `<br/>` out of labels); paths and details go in tables.
 - Use `text` fences only for file trees (`name`, >=2 spaces, role) and unlabeled fences for short notes.
 
 ## 3. Verify and Hand Over
