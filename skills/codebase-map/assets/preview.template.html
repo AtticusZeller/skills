@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #ffffff;
+      color: #1f2328;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    #status {
+      margin: 0 0 16px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: 1px solid #d0d7de;
+      background: #f6f8fa;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    #status.ok {
+      border-color: #1a7f37;
+      background: #dafbe1;
+      color: #116329;
+    }
+    #status.error {
+      border-color: #cf222e;
+      background: #ffebe9;
+      color: #82071e;
+    }
+    .diagram {
+      margin: 0 0 24px;
+      padding: 16px;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+    .diagram.error {
+      border-color: #cf222e;
+      background: #fff5f5;
+    }
+    .diagram-header {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .diagram-svg {
+      overflow-x: auto;
+    }
+    .diagram-svg svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+    .diagram-error {
+      margin: 8px 0 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #ffebe9;
+      color: #82071e;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    details {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #57606a;
+    }
+    pre.diagram-source {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #f6f8fa;
+      color: #1f2328;
+      overflow-x: auto;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="status" role="status">Loading Mermaid…</div>
+  <main id="diagrams"></main>
+  <script id="mermaid-blocks" type="application/json">{{BLOCKS_JSON}}</script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+  <script>
+    (async () => {
+      const statusEl = document.getElementById("status");
+      const container = document.getElementById("diagrams");
+
+      function setStatus(ok, message) {
+        statusEl.className = ok ? "ok" : "error";
+        statusEl.textContent = message;
+        document.documentElement.dataset.renderState = ok ? "ok" : "error";
+      }
+
+      function diagramLabel(index, source) {
+        const lines = source.split(/\r?\n/);
+        let i = 0;
+        while (i < lines.length && !lines[i].trim()) i += 1;
+        if (i < lines.length && lines[i].trim() === "---") {
+          i += 1;
+          while (i < lines.length && lines[i].trim() !== "---") i += 1;
+          i += 1;
+        }
+        while (i < lines.length) {
+          const line = lines[i].trim();
+          if (line && !line.startsWith("%%")) {
+            return `#${index} — ${line}`;
+          }
+          i += 1;
+        }
+        return `#${index}`;
+      }
+
+      let blocks;
+      try {
+        blocks = JSON.parse(document.getElementById("mermaid-blocks").textContent);
+      } catch (err) {
+        setStatus(false, `Failed to parse embedded diagram JSON: ${err.message || err}`);
+        return;
+      }
+
+      if (!window.mermaid) {
+        setStatus(false, "Mermaid library failed to load from CDN (https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js).");
+        return;
+      }
+
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+      const results = [];
+      let failed = 0;
+
+      for (let i = 0; i < blocks.length; i += 1) {
+        const source = blocks[i];
+        const section = document.createElement("section");
+        section.id = `d${i}`;
+        section.className = "diagram";
+
+        const heading = document.createElement("h2");
+        heading.className = "diagram-header";
+        heading.textContent = diagramLabel(i, source);
+        section.appendChild(heading);
+
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Mermaid source";
+        const pre = document.createElement("pre");
+        pre.className = "diagram-source";
+        pre.textContent = source;
+        details.appendChild(summary);
+        details.appendChild(pre);
+
+        try {
+          const { svg, bindFunctions } = await window.mermaid.render(`m${i}`, source);
+          const svgWrap = document.createElement("div");
+          svgWrap.className = "diagram-svg";
+          svgWrap.innerHTML = svg;
+          const svgEl = svgWrap.querySelector("svg");
+          if (svgEl) {
+            const inlineMax = parseFloat(svgEl.style.maxWidth);
+            svgEl.style.maxWidth = Number.isFinite(inlineMax) && inlineMax > 0
+              ? `min(${inlineMax}px, 100%)`
+              : "100%";
+            svgEl.style.height = "auto";
+          }
+          if (typeof bindFunctions === "function") {
+            bindFunctions(svgWrap);
+          }
+          section.appendChild(svgWrap);
+          results.push({ index: i, ok: true });
+        } catch (err) {
+          failed += 1;
+          section.classList.add("error");
+          const orphan = document.getElementById(`dm${i}`) || document.getElementById(`m${i}`);
+          if (orphan) orphan.remove();
+          const msg = String((err && err.message) || err);
+          const errBox = document.createElement("pre");
+          errBox.className = "diagram-error";
+          errBox.textContent = `Render error: ${msg}`;
+          section.appendChild(errBox);
+          details.open = true;
+          results.push({ index: i, ok: false, error: msg });
+        }
+
+        section.appendChild(details);
+        container.appendChild(section);
+      }
+
+      window.__renderResults = results;
+      if (failed > 0) {
+        setStatus(false, `${failed} of ${blocks.length} diagram(s) failed to render.`);
+      } else {
+        setStatus(true, `Rendered ${blocks.length} of ${blocks.length} diagram(s).`);
+      }
+    })();
+  </script>
+</body>
+</html>
