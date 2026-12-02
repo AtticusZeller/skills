@@ -1,14 +1,35 @@
-# Docs Allowlist Wiring and Migration
+# Check repository docs
 
-Run `scripts/check-docs.sh --help` for scan/staged modes, allowlist glob syntax, and exit codes.
-Run `scripts/init-docs-check.sh --help` to install the starter allowlist or print hook/CI templates.
+Run these commands from the repository root after you copy `check-docs.sh` into `scripts/`:
 
-## Wiring Into a Repository
+```bash
+bash scripts/check-docs.sh docs
+bash scripts/check-docs.sh docs --readme
+bash scripts/check-docs.sh --readme-only
+bash scripts/check-docs.sh --staged docs --readme
+bash scripts/check-docs.sh --staged --readme-only README.md
+```
 
-- Copy `scripts/check-docs.sh` into the target repository so hooks and CI do not depend on a local skill install, then run `scripts/init-docs-check.sh --install-allowlist docs` and extend `docs/.docs-allowlist` only for content that satisfies `SKILL.md`.
-- Print ready-to-use snippets with `scripts/init-docs-check.sh --print pre-commit` or `--print github-actions`.
-- For plain git hooks, resolve the path with `git rev-parse --git-path hooks/pre-commit` (linked worktrees share main-repo hooks and `core.hooksPath` may relocate them). Inspect before editing; insert the `--staged` check before any final `exec`/`exit` without overwriting, or configure pre-commit/husky/lefthook directly.
+`check-docs.sh docs` and `check-docs.sh --staged docs` check only the docs allowlist. Add `--readme` to check both the allowlist and the README. Use `--readme-only` to skip the allowlist. Either flag takes an optional file path and defaults to `README.md` in the current directory. Put `DOCS_DIR` before `--readme` to use the default README path in combined mode.
 
-## Migrating an Existing Docs Directory
+By default, the checker reads the working tree. `--staged` reads the Git index and ignores unstaged changes. The README must exist in the index. Pass a path relative to the current directory or an absolute path inside the repository.
 
-Audit first with `scripts/check-docs.sh --allowlist <target-allowlist> docs` without modifying the repo, move surviving knowledge into allowlisted docs, relocate process content per `SKILL.md`, delete the rest, then commit the allowlist and enable the hook.
+Use `--readme-warn N` and `--readme-max N` to override the defaults of 100 and 150 lines. Both values must be non-negative integers, and the warning threshold cannot exceed the maximum. The count includes blank lines and a final line without a newline.
+
+| README length | Output | Exit status |
+|---|---|---|
+| At or below the warning threshold | None | 0 |
+| Above the warning threshold, at or below the maximum | `[WARN]` on standard output | 0 |
+| Above the maximum | `[FAIL]` on standard error | 1 |
+
+In combined mode, either policy violation results in exit status 1. Invalid arguments or unreadable inputs result in exit status 2. Run `scripts/check-docs.sh --help` for allowlist glob syntax.
+
+## Run the check in a hook or CI
+
+- Copy `scripts/check-docs.sh` into the target repository so hooks and CI can run without a local skill install. Use `scripts/init-docs-check.sh --install-allowlist docs` to create the starter allowlist. Adjust it within the policy in [`SKILL.md`](../SKILL.md).
+- Run `scripts/init-docs-check.sh --print pre-commit` or `--print github-actions` for a configuration template. Append `--readme` to the check command, or replace `docs` with `--readme-only` if the repository has no docs directory.
+- For a plain Git hook, locate it with `git rev-parse --git-path hooks/pre-commit`. Read the existing hook. Insert the `--staged` check before any final `exec` or `exit`. Preserve the existing commands. You can also configure pre-commit, Husky, or Lefthook.
+
+## Migrate an existing docs directory
+
+Run `scripts/check-docs.sh --allowlist <target-allowlist> docs` to audit without changing the repository. Move the knowledge you need to keep into allowed documents. Move plans and discussions to the places specified in [`SKILL.md`](../SKILL.md). Commit the allowlist, then enable the hook.

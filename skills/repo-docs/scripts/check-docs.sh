@@ -1,24 +1,21 @@
 #!/usr/bin/env bash
-# Fail when a documentation directory holds a file that its allowlist does not permit.
 set -euo pipefail
 
 usage() {
-  cat <<'EOF'
-Usage: check-docs.sh [--allowlist FILE] [DOCS_DIR]
-       check-docs.sh --staged [DOCS_DIR]
+  printf '%s\n' 'Usage: check-docs.sh [--staged | --allowlist FILE] [DOCS_DIR] [--readme [FILE]]
+       check-docs.sh [--staged] --readme-only [FILE]
+       README options: --readme-warn N --readme-max N
 
-Checks every file under DOCS_DIR (default: docs) against the glob patterns in
-the allowlist (default: DOCS_DIR/.docs-allowlist).
+Checks files under DOCS_DIR (default: docs) against DOCS_DIR/.docs-allowlist.
+Scan mode checks the working tree: files git would track inside a git work
+ tree, or every file outside git. --allowlist selects an external allowlist.
+--staged reads the file list, allowlist and README from the git index.
 
-Default (scan) mode reads the working tree. Inside a git work tree it checks
-files git would track (tracked, or untracked and not ignored); outside git it
-checks every file. --allowlist reads an allowlist from elsewhere, which audits
-a repository without writing to it.
-
---staged (index mode, for pre-commit hooks) resolves DOCS_DIR to a path in the
-repository and reads both the file list and the allowlist from the git index,
-so it checks exactly the snapshot being committed; the working-tree directory
-is never read and need not exist.
+--readme also checks a README; --readme-only skips the docs directory check.
+FILE defaults to README.md in the current directory. Put DOCS_DIR first to use
+that default in combined mode. The default warning and maximum are 100 and
+150 lines, respectively. A count above the warning prints [WARN]; a count
+above the maximum prints [FAIL] to stderr and fails.
 
 Allowlist format: one pattern per line, relative to DOCS_DIR, optionally
 followed by "# description". Lines starting with "#" are comments.
@@ -26,8 +23,7 @@ followed by "# description". Lines starting with "#" are comments.
   **/   matches zero or more directories
   ?     matches one character other than "/"
 
-Exit status: 0 all files allowed, 1 disallowed files found, 2 usage or setup error.
-EOF
+Exit status: 0 passed (including warnings), 1 check failed, 2 usage or setup error.'
 }
 
 die() {
@@ -56,6 +52,50 @@ repo_relative() {
     esac
   done
   printf '%s' "${kept[*]+"${kept[*]}"}"
+}
+
+index_relative() {
+  local path=$1 label=$2 raw_path cwd_prefix
+  if [[ $path == /* ]]; then
+    [[ $path == "$top" || $path == "$top"/* ]] ||
+      die "$label is outside the repository: $path"
+    raw_path=${path#"$top"}
+  else
+    cwd_prefix="$(git rev-parse --show-prefix)" || die 'cannot resolve the current directory in the repository'
+    raw_path="$cwd_prefix/$path"
+  fi
+  repo_relative "$raw_path" || die "$label leaves the repository: $path"
+}
+
+line_limit() {
+  [[ $2 =~ ^[0123456789]+$ ]] || die "$1 needs a non-negative integer"
+  local value=${2#"${2%%[!0]*}"}
+  printf '%s' "${value:-0}"
+}
+
+above() {
+  local LC_ALL=C
+  ((${#1} > ${#2})) || { ((${#1} == ${#2})) && [[ $1 > $2 ]]; }
+}
+
+check_readme() {
+  local path lines
+  if [[ $staged == true ]]; then
+    path="$(index_relative "$readme" 'README path')" || exit 2
+    lines="$(git -C "$top" cat-file blob ":$path" 2>/dev/null | awk 'END { print NR }')" ||
+      die "cannot read staged README: $path (stage it with git add)"
+  else
+    [[ -f $readme ]] || die "README not found: $readme"
+    lines="$(awk 'END { print NR }' <"$readme")" || die "cannot read README: $readme"
+  fi
+  if above "$lines" "$readme_max"; then
+    printf '[FAIL] %s has %s lines; maximum is %s.\n' "$readme" "$lines" "$readme_max" >&2
+    return 1
+  fi
+  if above "$lines" "$readme_warn"; then
+    printf '[WARN] %s has %s lines; target is %s or fewer (maximum %s).\n' \
+      "$readme" "$lines" "$readme_warn" "$readme_max"
+  fi
 }
 
 glob_to_ere() {
@@ -88,6 +128,11 @@ glob_to_ere() {
 docs_dir=''
 allowlist=''
 staged=false
+readme=''
+readme_only=false
+readme_warn=100
+readme_max=150
+limit_set=false
 while (($#)); do
   case $1 in
     --allowlist)
@@ -98,6 +143,27 @@ while (($#)); do
     --staged)
       staged=true
       shift
+      ;;
+    --readme | --readme-only)
+      [[ -z $readme ]] || die 'use either --readme or --readme-only once'
+      [[ $1 != --readme-only ]] || readme_only=true
+      shift
+      readme=README.md
+      if (($#)) && [[ $1 != -* ]]; then
+        [[ -n $1 ]] || die 'README path must not be empty'
+        readme=$1
+        shift
+      fi
+      ;;
+    --readme-warn | --readme-max)
+      (($# >= 2)) || die "$1 needs a non-negative integer"
+      if [[ $1 == --readme-warn ]]; then
+        readme_warn="$(line_limit "$1" "$2")" || exit 2
+      else
+        readme_max="$(line_limit "$1" "$2")" || exit 2
+      fi
+      limit_set=true
+      shift 2
       ;;
     -h | --help)
       usage
@@ -113,6 +179,26 @@ while (($#)); do
 done
 [[ $docs_dir != *[[:cntrl:]]* ]] || die 'DOCS_DIR must not contain control characters such as newlines'
 [[ $allowlist != *[[:cntrl:]]* ]] || die '--allowlist path must not contain control characters such as newlines'
+[[ $readme != *[[:cntrl:]]* ]] || die 'README path must not contain control characters such as newlines'
+if [[ $readme_only == true && ( -n $docs_dir || -n $allowlist ) ]]; then
+  die '--readme-only does not accept DOCS_DIR or --allowlist'
+fi
+[[ $limit_set != true || -n $readme ]] || die 'README limits require --readme or --readme-only'
+if above "$readme_warn" "$readme_max"; then
+  die '--readme-warn must not exceed --readme-max'
+fi
+if [[ $staged == true ]]; then
+  [[ -z $allowlist ]] || die '--staged reads the allowlist from the index; do not combine it with --allowlist'
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" ||
+    die '--staged needs a git work tree; run it inside the repository'
+fi
+
+readme_status=0
+if [[ -n $readme ]]; then
+  check_readme || readme_status=$?
+fi
+[[ $readme_only != true ]] || exit "$readme_status"
+
 docs_dir=${docs_dir:-docs}
 docs_dir=${docs_dir%/}
 
@@ -129,18 +215,7 @@ See the repo-docs skill or init-docs-check.sh --print allowlist."
 
 index_prefix=''
 if [[ $staged == true ]]; then
-  [[ -z $allowlist ]] || die '--staged reads the allowlist from the index; do not combine it with --allowlist'
-  top="$(git rev-parse --show-toplevel 2>/dev/null)" ||
-    die '--staged needs a git work tree; run it inside the repository'
-  if [[ $docs_dir == /* ]]; then
-    [[ $docs_dir == "$top" || $docs_dir == "$top"/* ]] ||
-      die "docs directory is outside the repository: $docs_dir"
-    raw_path=${docs_dir#"$top"}
-  else
-    cwd_prefix="$(git rev-parse --show-prefix)" || die 'cannot resolve the current directory in the repository'
-    raw_path="$cwd_prefix/$docs_dir"
-  fi
-  repo_rel="$(repo_relative "$raw_path")" || die "docs directory leaves the repository: $docs_dir"
+  repo_rel="$(index_relative "$docs_dir" 'docs directory')" || exit 2
   index_prefix=${repo_rel:+$repo_rel/}
   git --literal-pathspecs -C "$top" ls-files -z --cached -- "${repo_rel:-.}" >"$file_list" ||
     die "cannot list staged files under $docs_dir"
@@ -200,7 +275,7 @@ done <"$file_list"
 
 if ((${#violations[@]} == 0)); then
   printf 'check-docs: %d file(s) under %s/ match %s\n' "$checked" "$docs_dir" "$allowlist"
-  exit 0
+  exit "$readme_status"
 fi
 
 {

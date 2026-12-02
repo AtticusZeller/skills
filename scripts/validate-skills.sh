@@ -7,6 +7,7 @@ if [[ -s "$HOME/.nvm/nvm.sh" ]]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" --readme-only "$repo_root/README.md"
 codex_root="${CODEX_HOME:-$HOME/.codex}"
 validator="$codex_root/skills/.system/skill-creator/scripts/quick_validate.py"
 
