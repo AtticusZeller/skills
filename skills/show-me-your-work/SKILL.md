@@ -35,7 +35,7 @@ A run is one agent conversation across its turns; a handoff, replacement agent, 
 
 ## Storage and PR delivery
 
-Keep the log local and untracked by default — `decisions.tsv` in the work directory, `$(git rev-parse --git-dir)/decisions.tsv` in a git worktree, or `.audit/<slug>.tsv` for parallel streams — and commit it only when explicitly asked. Render locally with `column -s$'\t' -t decisions.tsv` (committed TSVs render as tables on GitHub).
+Keep the log local and untracked by default — `$(git rev-parse --absolute-git-dir)/decisions.tsv` inside any git repo (keeps `git status` clean across checkouts and worktrees), `decisions.tsv` in a non-git directory, or `.audit/<slug>.tsv` for parallel streams — and commit it only when explicitly asked. Render locally with `column -s$'\t' -t decisions.tsv` (committed TSVs render as tables on GitHub).
 
 In PR workflows, reference `show-me-your-work` instead of redefining log columns, leave the raw TSV local, and include two items in the PR description: a short summary of key decisions with evidence pointers, and the `## Attention` section below.
 
@@ -46,7 +46,7 @@ Before handing back, audit only this run's stretches (from log creation or each 
 - Claude Code: `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl`
 - Codex: `~/.codex/sessions/<yyyy>/<mm>/<dd>/*.jsonl`
 - Pi: `~/.pi/agent/sessions/<encoded-cwd>/*.jsonl`
-- Antigravity: `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`
+- Antigravity: `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (read specific lines of sibling `transcript_full.jsonl` when `truncated_fields` hides audited output)
 
 Privacy rule: inspect ONLY the current run's transcript file; never glob across unrelated sessions, projects, or private conversations.
 
@@ -58,7 +58,7 @@ Before handing back or opening a PR, spawn a read-only reviewer on a **different
 
 Give the reviewer the decision log and active run's transcript for a targeted risk scan (not a redo of the work): weak, stale, or absent evidence; skipped or unproven verification; risky choices in hindsight (premature scope, hidden assumptions, papering over a symptom); and material gaps a human would miss on a skim.
 
-End handoffs and PR descriptions with `## Attention`, putting `reviewed by <model>` (the reviewer's concrete model identifier) on its own first line and `No flags` when nothing warrants escalation (never omit the model line):
+End handoffs and PR descriptions with `## Attention`, putting `reviewed by <model>` (the reviewer's concrete model identifier) on its own first line and `No flags` when nothing warrants escalation. If no different-vendor model is available in the runtime, write `reviewed by none (cross-model reviewer unavailable: <reason>)` instead of self-reviewing or omitting the line:
 
 ```markdown
 ## Attention
