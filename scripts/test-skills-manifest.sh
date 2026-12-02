@@ -35,16 +35,29 @@ run_check() {
     node "$manifest_cli" check "$fixture_dir"
 }
 
-f_valid="$tmp_dir/valid"
-mkdir -p "$f_valid/manifests" "$f_valid/skills/new-skill"
-cat >"$f_valid/manifests/skills.json" <<'EOF'
-{
-  "version": 2,
-  "skills": [
-    { "name": "new-skill", "source": "personal", "scope": "global" }
-  ]
+make_fixture() {
+  local fixture_dir="$1" name entry
+  shift
+  mkdir -p "$fixture_dir/manifests"
+  for name in bootstrap-dev-machine remote-machines; do
+    mkdir -p "$fixture_dir/skills/$name"
+    make_skill_body "$name" 5 >"$fixture_dir/skills/$name/SKILL.md"
+  done
+  {
+    printf '%s\n' '{' '  "version": 2,' '  "skillsets": { "machine": { "description": "m" } },' '  "skills": [' \
+      '    { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" },'
+    printf '%s' '    { "name": "remote-machines", "source": "personal", "scope": "global" }'
+    for entry in "$@"; do
+      printf ',\n    %s' "$entry"
+    done
+    printf '\n  ]\n}\n'
+  } >"$fixture_dir/manifests/skills.json"
 }
-EOF
+
+f_valid="$tmp_dir/valid"
+new_skill='{ "name": "new-skill", "source": "personal", "scope": "global" }'
+make_fixture "$f_valid" "$new_skill"
+mkdir -p "$f_valid/skills/new-skill"
 make_skill_body "new-skill" 50 >"$f_valid/skills/new-skill/SKILL.md"
 out="$(run_check "$f_valid" 2>&1)" || fail "valid 50-line skill should pass"
 if grep -qF "[WARN]" <<<"$out"; then
@@ -60,8 +73,8 @@ out="$(run_check "$f_valid" 2>&1)" || fail "79-line skill should pass with warni
 grep -qF "[WARN] skills/new-skill/SKILL.md: 79 lines" <<<"$out" || fail "missing [WARN] for 79-line skill: $out"
 
 f_over="$tmp_dir/over-default"
-mkdir -p "$f_over/manifests" "$f_over/skills/new-skill"
-cp "$f_valid/manifests/skills.json" "$f_over/manifests/skills.json"
+make_fixture "$f_over" "$new_skill"
+mkdir -p "$f_over/skills/new-skill"
 make_skill_body "new-skill" 80 >"$f_over/skills/new-skill/SKILL.md"
 if out="$(run_check "$f_over" 2>&1)"; then
   fail "80-line new skill must fail (strictly < 80)"
@@ -71,20 +84,17 @@ grep -q "80" <<<"$out" || fail "missing line count in 80-line error: $out"
 grep -q "79" <<<"$out" || fail "missing max in 80-line error: $out"
 
 f_legacy="$tmp_dir/legacy-ratchet"
-mkdir -p "$f_legacy/manifests" "$f_legacy/skills/bootstrap-dev-machine"
-cat >"$f_legacy/manifests/skills.json" <<'EOF'
-{
-  "version": 2,
-  "skills": [
-    { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" }
-  ],
-  "skillsets": {
-    "machine": { "description": "m" }
-  }
-}
-EOF
+make_fixture "$f_legacy"
 make_skill_body "bootstrap-dev-machine" 85 >"$f_legacy/skills/bootstrap-dev-machine/SKILL.md"
-run_check "$f_legacy" >/dev/null || fail "legacy skill at exact ceiling (85) should pass"
+make_skill_body "remote-machines" 95 >"$f_legacy/skills/remote-machines/SKILL.md"
+run_check "$f_legacy" >/dev/null || fail "legacy skills at their exact ceilings (85 and 95) should pass"
+mv "$f_legacy/skills/remote-machines" "$tmp_dir/remote-machines"
+if out="$(run_check "$f_legacy" 2>&1)"; then
+  fail "a deleted legacy skill directory must fail"
+fi
+printf '%s\n' "$out" | grep -qFx '[FAIL] orphan legacy ratchet: remote-machines has no skill directory under skills/' ||
+  fail "missing orphan ratchet error for remote-machines: $out"
+mv "$tmp_dir/remote-machines" "$f_legacy/skills/remote-machines"
 make_skill_body "bootstrap-dev-machine" 86 >"$f_legacy/skills/bootstrap-dev-machine/SKILL.md"
 if out="$(run_check "$f_legacy" 2>&1)"; then
   fail "legacy skill over ceiling (86 > 85) must fail"
@@ -94,16 +104,10 @@ grep -q "86" <<<"$out" || fail "missing line count in legacy error: $out"
 grep -q "85" <<<"$out" || fail "missing ceiling in legacy error: $out"
 
 f_refs="$tmp_dir/refs"
-mkdir -p "$f_refs/manifests" "$f_refs/skills/alpha-skill"
-cat >"$f_refs/manifests/skills.json" <<'EOF'
-{
-  "version": 2,
-  "skills": [
-    { "name": "alpha-skill", "source": "personal", "scope": "global" },
-    { "name": "beta-skill", "source": "acme/skills", "scope": "global" }
-  ]
-}
-EOF
+make_fixture "$f_refs" \
+  '{ "name": "alpha-skill", "source": "personal", "scope": "global" }' \
+  '{ "name": "beta-skill", "source": "acme/skills", "scope": "global" }'
+mkdir -p "$f_refs/skills/alpha-skill"
 cat >"$f_refs/skills/alpha-skill/SKILL.md" <<'EOF'
 ---
 name: alpha-skill

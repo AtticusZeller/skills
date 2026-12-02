@@ -46,15 +46,20 @@ install_skill() {   # name source-dir [base]
   mkdir -p "$base/.agents/skills" "$base/.claude/skills"
   cp -r "$2" "$base/.agents/skills/$1"
   ln -s "../../.agents/skills/$1" "$base/.claude/skills/$1"
+  if [[ "$base" == "$home" ]]; then
+    mkdir -p "$base/.gemini/config/skills"
+    ln -s "../../../.agents/skills/$1" "$base/.gemini/config/skills/$1"
+  fi
 }
 mkdir -p "$tmp_dir/third"; printf -- '---\nname: third\n---\n' >"$tmp_dir/third/SKILL.md"
 install_skill third "$tmp_dir/third"
 install_skill demo "$repo/skills/demo"
 printf 'local edit\n' >>"$home/.agents/skills/demo/SKILL.md"
 install_skill bootstrap-dev-machine "$repo/skills/bootstrap-dev-machine" "$home/skillsets/machine"
-install_skill bun "$tmp_dir/third"
+ln -s "$tmp_dir/third" "$home/.gemini/config/skills/bun"
 install_skill orca "$tmp_dir/third"
 install_skill stray "$tmp_dir/third"
+ln -s "$tmp_dir/third" "$home/.gemini/config/skills/stray-antigravity"
 printf '{"version":3,"skills":{"third":{"source":"acme/skills"}}}\n' >"$home/.agents/.skill-lock.json"
 
 # Configs.
@@ -85,9 +90,17 @@ expect skill:absent MISSING
 expect skill:demo STALE
 expect skill:bootstrap-dev-machine OK
 expect skill:bun STALE
-grep -q '^EXTRA .*stray' "$tmp_dir/out" || fail "stray not reported as EXTRA"
-! grep -q '^EXTRA .*orca' "$tmp_dir/out" || fail "external-managed orca reported as EXTRA"
+grep -q '^EXTRA .*not in manifest: stray stray-antigravity$' "$tmp_dir/out" ||
+  fail "EXTRA should list stray once and include the Antigravity-only skill, but exclude orca"
 run --diff skill:demo | grep -q 'installed/SKILL.md and repo/SKILL.md differ' || fail "skill diff"
+
+antigravity_third="$home/.gemini/config/skills/third"
+mv "$antigravity_third" "$tmp_dir/third-link"
+run >"$tmp_dir/out" || true
+expect skill:third MISSING
+grep -Eq '^MISSING +skills +skill:third +missing from ~/.gemini/config/skills;' "$tmp_dir/out" ||
+  fail "missing third link should name the Antigravity directory"
+mv "$tmp_dir/third-link" "$antigravity_third"
 
 # The skillset copy finds the checkout through its relative skills-lock.json source.
 rel="$(node -e 'console.log(require("path").relative(process.argv[1], process.argv[2]))' "$home/skillsets/machine" "$repo")"

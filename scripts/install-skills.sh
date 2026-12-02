@@ -18,7 +18,7 @@ $SKILLSETS_DIR/<group> (default ~/skillsets). Bundles are installed per
 repository with scripts/install-bundle.sh.
 
 Global copies of skills whose scope is not global, and skillset copies no longer in
-their group, are removed with `npx skills remove`.
+their group, are removed with `npx -y skills remove`.
 EOF
 }
 
@@ -61,7 +61,7 @@ run_in() {   # dir command...
   fi
 }
 
-add_args() {   # source skill,skill -> sets args for npx skills add (no mapfile: macOS bash 3.2)
+add_args() {   # source skill,skill -> sets args for npx -y skills add (no mapfile: macOS bash 3.2)
   local source="$1" names="$2" name
   local -a skill_names
   if [[ "$source" == personal ]]; then
@@ -81,14 +81,14 @@ lock_names() {   # skills-lock.json -> installed skill names
 }
 
 while read -r name; do
-  if [[ -e "$HOME/.agents/skills/$name" || -e "$HOME/.claude/skills/$name" ]]; then
-    run_cmd npx skills remove "$name" -g -y
+  if [[ -e "$HOME/.agents/skills/$name" || -e "$HOME/.claude/skills/$name" || -e "$HOME/.gemini/config/skills/$name" ]]; then
+    run_cmd npx -y skills remove "$name" -g -y
   fi
 done < <("${manifest_cli[@]}" relocated)
 
 while IFS=$'\t' read -r _ source names; do
   add_args "$source" "$names"
-  run_cmd npx skills add "${args[@]}" -g "${agent_args[@]}" -y
+  run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
 done < <("${manifest_cli[@]}" installs global)
 
 while read -r group; do
@@ -96,12 +96,12 @@ while read -r group; do
   if [[ -f "$dir/skills-lock.json" ]]; then
     members="$("${manifest_cli[@]}" members "$group")"
     while read -r name; do
-      grep -qxF "$name" <<<"$members" || run_in "$dir" npx skills remove "$name" -y
+      grep -qxF "$name" <<<"$members" || run_in "$dir" npx -y skills remove "$name" -y
     done < <(lock_names "$dir/skills-lock.json")
   fi
   while IFS=$'\t' read -r _ source names; do
     add_args "$source" "$names"
-    run_in "$dir" npx skills add "${args[@]}" "${agent_args[@]}" -y
+    run_in "$dir" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
   done < <("${manifest_cli[@]}" installs skillset "$group")
 done < <("${manifest_cli[@]}" skillsets)
 
