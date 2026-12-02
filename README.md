@@ -14,7 +14,7 @@ Personal agent skills and bootstrap helpers for development machines.
 
 Skills that `source: external-managed` marks are installed and updated by other tools (Orca, Context7) and only tracked here; the install scripts and doctor skip them, so each skill has one installer.
 
-Personal skills that should run only on request are manual-only: `SKILL.md` sets `disable-model-invocation: true` (Claude Code, Pi) and `agents/openai.yaml` sets `policy.allow_implicit_invocation: false` (Codex). Their descriptions stay out of the model context; call them with `/name` or `$name`. Third-party skills keep their upstream frontmatter.
+Personal skills that should run only on request are manual-only: `SKILL.md` sets `disable-model-invocation: true` (Claude Code, Pi, Antigravity) and `agents/openai.yaml` sets `policy.allow_implicit_invocation: false` (Codex). Their descriptions stay out of the model context; call them with `/name` or `$name`. Third-party skills keep their upstream frontmatter.
 
 Install everything that is `global` or `skillset` from a checkout:
 
@@ -115,7 +115,7 @@ Install the decision-trail and audit skill globally (manual-only: `/show-me-your
 npx skills add AtticusZeller/skills --skill show-me-your-work -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
 ```
 
-This skill maintains an append-only TSV decision trail (`decisions.tsv` or `.audit/<slug>.tsv`)
+This skill maintains an append-only TSV decision trail (`$(git rev-parse --absolute-git-dir)/decisions.tsv` inside git repositories, `decisions.tsv` outside git, or `.audit/<slug>.tsv`)
 via `scripts/log.sh`, audits the trail against the active run's transcript across Claude Code,
 Codex, Pi, and Antigravity, and runs a cross-model review to produce an `Attention` section for
 handoffs and pull request descriptions. `scripts/test-log.sh` verifies header creation, cell
@@ -191,7 +191,7 @@ The [no-comments](https://github.com/AtticusZeller/no-comments) repository provi
 
 The [pstack](https://github.com/cursor/plugins/tree/main/pstack) collection (`cursor/plugins`) provides `how`, `why`, and four pure principle skills installed directly from upstream as `global` skills: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-test-behavior-not-implementation`, and `principle-encode-lessons-in-structure`.
 
-The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
+The Skills CLI uses the shared `~/.agents/skills` directory for Codex and Pi; Claude Code gets links in `~/.claude/skills`, and Antigravity gets links in `~/.gemini/config/skills`. The explicit agent flags limit the requested installation targets, but shared skills may also appear in listings for other agents that consume the universal directory, such as GitHub Copilot.
 
 For Context7, it also runs `scripts/setup-context7.sh`. The script runs `npx ctx7 setup --cli --claude --codex -y`, then removes the rules that setup writes: the block it appends to `~/.codex/AGENTS.md` and `~/.claude/rules/context7.md`. The `find-docs` skill carries the same instructions, and the shared `AGENTS.md` says when to use it. Run the script instead of `ctx7 setup` directly:
 

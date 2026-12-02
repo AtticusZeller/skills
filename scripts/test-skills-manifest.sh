@@ -71,24 +71,27 @@ grep -q "80" <<<"$out" || fail "missing line count in 80-line error: $out"
 grep -q "79" <<<"$out" || fail "missing max in 80-line error: $out"
 
 f_legacy="$tmp_dir/legacy-ratchet"
-mkdir -p "$f_legacy/manifests" "$f_legacy/skills/develop-feature"
+mkdir -p "$f_legacy/manifests" "$f_legacy/skills/bootstrap-dev-machine"
 cat >"$f_legacy/manifests/skills.json" <<'EOF'
 {
   "version": 2,
   "skills": [
-    { "name": "develop-feature", "source": "personal", "scope": "global" }
-  ]
+    { "name": "bootstrap-dev-machine", "source": "personal", "scope": "skillset", "group": "machine" }
+  ],
+  "skillsets": {
+    "machine": { "description": "m" }
+  }
 }
 EOF
-make_skill_body "develop-feature" 89 >"$f_legacy/skills/develop-feature/SKILL.md"
-run_check "$f_legacy" >/dev/null || fail "legacy skill at exact ceiling (89) should pass"
-make_skill_body "develop-feature" 90 >"$f_legacy/skills/develop-feature/SKILL.md"
+make_skill_body "bootstrap-dev-machine" 85 >"$f_legacy/skills/bootstrap-dev-machine/SKILL.md"
+run_check "$f_legacy" >/dev/null || fail "legacy skill at exact ceiling (85) should pass"
+make_skill_body "bootstrap-dev-machine" 86 >"$f_legacy/skills/bootstrap-dev-machine/SKILL.md"
 if out="$(run_check "$f_legacy" 2>&1)"; then
-  fail "legacy skill over ceiling (90 > 89) must fail"
+  fail "legacy skill over ceiling (86 > 85) must fail"
 fi
-grep -qF "skills/develop-feature/SKILL.md" <<<"$out" || fail "missing path in legacy error: $out"
-grep -q "90" <<<"$out" || fail "missing line count in legacy error: $out"
-grep -q "89" <<<"$out" || fail "missing ceiling in legacy error: $out"
+grep -qF "skills/bootstrap-dev-machine/SKILL.md" <<<"$out" || fail "missing path in legacy error: $out"
+grep -q "86" <<<"$out" || fail "missing line count in legacy error: $out"
+grep -q "85" <<<"$out" || fail "missing ceiling in legacy error: $out"
 
 f_refs="$tmp_dir/refs"
 mkdir -p "$f_refs/manifests" "$f_refs/skills/alpha-skill"

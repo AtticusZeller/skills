@@ -68,6 +68,6 @@ done
 
 bash "$repo_root/scripts/test-skills-manifest.sh"
 bash "$repo_root/scripts/test-install-skills.sh"
-npx skills add "$repo_root" --list --full-depth
+npx -y skills add "$repo_root" --list --full-depth
 bash "$repo_root/scripts/install-skills.sh" --dry-run
 bash "$repo_root/scripts/install-bundle.sh" --list

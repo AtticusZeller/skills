@@ -13,7 +13,7 @@ Usage: install-bundle.sh [--target <dir>] [--dry-run] <bundle>...
        install-bundle.sh --list
 
 Installs each bundle's skills into <dir> (default: the current directory) as
-project skills: .agents/skills (Codex, Pi), .claude/skills (Claude Code) and
+project skills: .agents/skills (Codex, Pi, Antigravity), .claude/skills (Claude Code) and
 skills-lock.json. Commit them with the repository; `npx skills install` restores
 them from skills-lock.json. Personal skills are taken from AtticusZeller/skills
 so the lock file stays portable.

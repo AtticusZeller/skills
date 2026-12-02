@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "description": "Every skill this repository installs or tracks. scope global installs to ~/.agents/skills and ~/.claude/skills; skillset installs to $SKILLSETS_DIR/<group> (default ~/skillsets); bundle installs only on request into a target repository with scripts/install-bundle.sh. source personal means skills/<name> in this repository; external-managed skills are installed by other tools and only tracked.",
+  "description": "Every skill this repository installs or tracks. scope global installs to ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills; skillset installs to $SKILLSETS_DIR/<group> (default ~/skillsets); bundle installs only on request into a target repository with scripts/install-bundle.sh. source personal means skills/<name> in this repository; external-managed skills are installed by other tools and only tracked.",
   "skillsets": {
     "machine": {
       "description": "Machine maintenance: bootstrap, disk cleanup, agent memory migration"

@@ -39,7 +39,6 @@ const DEFAULT_SKILL_WARN_LINES = 50;
 const DEFAULT_SKILL_MAX_LINES = 79;
 const LEGACY_SKILL_MAX_LINES = {
   "bootstrap-dev-machine": 85,
-  "develop-feature": 89,
   "remote-machines": 95,
 };
 const BUILTIN_SLASH_COMMANDS = new Set([

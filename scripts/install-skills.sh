@@ -12,9 +12,10 @@ usage() {
   cat <<'EOF'
 Usage: install-skills.sh [--dry-run] [--skip-context7-setup]
 
-Installs scope "global" skills to ~/.agents/skills and ~/.claude/skills and each
-scope "skillset" group to $SKILLSETS_DIR/<group> (default ~/skillsets). Bundles are
-installed per repository with scripts/install-bundle.sh.
+Installs scope "global" skills to ~/.agents/skills, ~/.claude/skills, and
+~/.gemini/config/skills, and each scope "skillset" group to
+$SKILLSETS_DIR/<group> (default ~/skillsets). Bundles are installed per
+repository with scripts/install-bundle.sh.
 
 Global copies of skills whose scope is not global, and skillset copies no longer in
 their group, are removed with `npx skills remove`.
