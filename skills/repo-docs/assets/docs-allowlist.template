@@ -1,0 +1,4 @@
+*/*-spec.md          # method spec: definitions, formulas, reproduction choices
+*/experiments.md     # experiment records and attributed conclusions
+*/figures/*          # figures linked from a spec or experiment record
+AGENTS.md            # rules for agents writing docs

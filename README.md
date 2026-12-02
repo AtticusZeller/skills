@@ -141,6 +141,18 @@ When `run` or `job` uses one, it puts the repo's registered source dirs first on
 editable install of the shared checkout cannot load in place of your code.
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
 
+Install the repository documentation skill globally:
+
+```bash
+npx skills add AtticusZeller/skills --skill repo-docs -g -a codex -a claude-code -a pi -a antigravity -y --full-depth
+```
+
+This skill keeps repository docs to knowledge that code and git cannot reproduce: `<topic>-spec.md`
+method specs and `experiments.md` run records, with every non-measured judgment attributed to the
+human or the agent. Plans, discussion and change summaries go to GitHub issues and pull requests.
+`scripts/check-docs.sh` fails when a docs directory holds a file outside the repository's
+`docs/.docs-allowlist`; copy it into a repository and run it from pre-commit or CI.
+
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 
 ## Update Installed Skills
