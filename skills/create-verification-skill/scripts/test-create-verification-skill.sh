@@ -46,12 +46,12 @@ pass "check rejects the unfilled scaffold"
 cat >"$skill/SKILL.md" <<'EOF'
 ---
 name: verify-demo
-description: Verify demo by running its train entry point on CPU; use to prove a change works.
+description: Verify demo by running its CLI entry point; use to prove a change works.
 ---
 
 # Verify demo
 
-Proves the demo trainer works on CPU in under a minute.
+Proves the demo CLI works locally in under a minute.
 
 ## Launch
 
@@ -76,35 +76,32 @@ Remove `runs/$RUN`.
 ## Helpers
 
 - `scripts/doctor.sh` prints versions.
-
-## Human checks
-
-none
 EOF
 cat >"$skill/features/README.md" <<'EOF'
 # demo verification map
 
 ## Features
 
-- [Train](./train.md) covers the smoke run.
+- [Search](./search.md) covers keyword filtering.
 EOF
-cat >"$skill/features/train.md" <<'EOF'
-# Train
+cat >"$skill/features/search.md" <<'EOF'
+# Search
 
-Training writes checkpoints.
+Filters records by keyword.
 
 ## Sub-features
 
-- `train-smoke` runs the tiny config.
+- `search-basic` matches records by keyword.
 
 ## How to reach it
 
-- `uv run python train.py`
+- `uv run demo search <query>`
 
 ## Driving it
 
-- **Smoke.** `uv run python train.py --tiny`
-  Pass: exit code 0 and `runs/$RUN/ckpt.pt` exists.
+Preconditions: doctor passes.
+
+Run `uv run demo search alpha` and confirm exit code 0 with `alpha` in stdout.
 
 ## Gotchas
 
@@ -114,7 +111,7 @@ mkdir -p "$skill/scripts"
 printf '#!/usr/bin/env bash\necho ok\n' >"$skill/scripts/doctor.sh"
 chmod +x "$skill/scripts/doctor.sh"
 "$check" "$skill" >/dev/null || fail "check rejected a complete skill: $("$check" "$skill" 2>&1)"
-pass "check accepts a complete skill"
+pass "check accepts a complete skill with flexible Driving it prose"
 
 expect_problem() {   # description pattern mutate restore
   local what="$1" pattern="$2" out
@@ -125,43 +122,26 @@ expect_problem() {   # description pattern mutate restore
   "$check" "$skill" >/dev/null || fail "restore after $what failed"
   pass "check reports $what"
 }
-expect_problem "a missing Pass: criterion" "has no continuation line starting with Pass:" \
-  'sed -i.bak "s/  Pass:/  Result:/" "$skill/features/train.md"' 'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
 expect_problem "a non-executable helper" "not executable" \
   'chmod -x "$skill/scripts/doctor.sh"' 'chmod +x "$skill/scripts/doctor.sh"'
+expect_problem "a helper not named in SKILL.md" "not named in SKILL.md" \
+  'printf "#!/usr/bin/env bash\necho hi\n" >"$skill/scripts/extra.sh" && chmod +x "$skill/scripts/extra.sh"' \
+  'rm "$skill/scripts/extra.sh"'
 expect_problem "an unlinked feature file" "does not link extra.md" \
-  'cp "$skill/features/train.md" "$skill/features/extra.md"' 'rm "$skill/features/extra.md"'
+  'cp "$skill/features/search.md" "$skill/features/extra.md"' 'rm "$skill/features/extra.md"'
+expect_problem "a broken link in features/README.md" "links missing ./missing.md" \
+  'printf "\n- [Missing](./missing.md)\n" >>"$skill/features/README.md"' \
+  'sed -i.bak "/missing\.md/d" "$skill/features/README.md" && rm "$skill/features/README.md.bak"'
 expect_problem "a missing section" "no '## Cleanup'" \
   'sed -i.bak "s/^## Cleanup$/## Teardown/" "$skill/SKILL.md"' 'mv "$skill/SKILL.md.bak" "$skill/SKILL.md"'
 expect_problem "a missing Claude Code symlink" "missing symlink" \
   'mv "$link" "$tmp/link.bak"' 'mv "$tmp/link.bak" "$link"'
 expect_problem "frontmatter without its closing ---" "no closing ---" \
   'sed -i.bak "4d" "$skill/SKILL.md"' 'mv "$skill/SKILL.md.bak" "$skill/SKILL.md"'
-expect_problem "Pass: only in the description paragraph" "has no continuation line starting with Pass:" \
-  'sed -i.bak -e "s/  Pass:/  Result:/" -e "s/^Training writes checkpoints\.$/Training writes checkpoints. Pass: see below./" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
-expect_problem "a second step without Pass:" 'step "- \*\*Resume.\*\*' \
-  'sed -i.bak "/^  Pass: exit code 0/a\\
-- **Resume.** \`uv run python train.py --resume\`" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
-expect_problem "an empty Pass:" "has an empty Pass:" \
-  'sed -i.bak "s/^  Pass: exit code 0.*/  Pass:/" "$skill/features/train.md"' 'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
-expect_problem "a step without a command" "no backticked command" \
-  'sed -i.bak "s/^- \*\*Smoke\.\*\* .*/- **Smoke.** run the tiny config/" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
 expect_problem "a feature file without H2 sections" "nohead.md has no H2 sections" \
   'printf "# No headings\n\nJust text.\n" >"$skill/features/nohead.md"' 'rm "$skill/features/nohead.md"'
-
-expect_problem "Pass: only inside the command line" "has no continuation line starting with Pass:" \
-  'sed -i.bak -e "/^  Pass: exit code 0/d" -e "s/--tiny\`\$/--tiny\` See Pass: below./" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
-expect_problem "Pass: only in an HTML comment" "has no continuation line starting with Pass:" \
-  'sed -i.bak "s/^  Pass: exit code 0.*/  <!-- Pass: exit code 0 -->/" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
-expect_problem "an item that is not a step" "is not a step" \
-  'sed -i.bak "/^  Pass: exit code 0/a\\
-- \`echo evaluating\`" "$skill/features/train.md"' \
-  'mv "$skill/features/train.md.bak" "$skill/features/train.md"'
+expect_problem "a feature file with out-of-order H2 sections" "H2 sections are" \
+  'sed -i.bak "s/^## Driving it$/## Wrong/" "$skill/features/search.md"' 'mv "$skill/features/search.md.bak" "$skill/features/search.md"'
 
 mkdir -p "$tmp/empty-uv-cache"
 if out="$(UV_OFFLINE=1 UV_CACHE_DIR="$tmp/empty-uv-cache" "$check" "$skill" 2>&1)"; then
@@ -170,6 +150,7 @@ fi
 grep -q "frontmatter check could not run" <<<"$out" || fail "parser failure not reported: $out"
 grep -q '^\[OK\]' <<<"$out" && fail "parser failure printed [OK]"
 pass "a frontmatter parser that cannot run fails the check"
+
 long_name="verify-$(printf 'a%.0s' $(seq 1 58))"
 long="$tmp/long/$long_name"
 mkdir -p "$tmp/long"

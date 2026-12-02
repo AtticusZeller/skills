@@ -1,6 +1,6 @@
 interface:
   display_name: "Create Verification Skill"
   short_description: "Generate a repository's own verification skill with a feature map"
-  default_prompt: "Use $create-verification-skill to survey this repository and generate its verify skill under .agents/skills, with a feature map, research checks, and one proven end-to-end run."
+  default_prompt: "Use $create-verification-skill to survey this repository and generate its verify skill under .agents/skills, with a feature map and one proven end-to-end run."
 policy:
   allow_implicit_invocation: false

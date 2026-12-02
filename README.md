@@ -111,7 +111,7 @@ When `run` or `job` uses one, it puts the repo's registered source dirs first on
 editable install of the shared checkout cannot load in place of your code.
 `scripts/test-remote-machines.sh` checks registry merging and command composition without SSH.
 
-Three manual-only global skills are adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT): `/correct` turns repeated agent mistakes into a guardrail issue (`plan-issue` -> `ship-issue` -> `verify-pr`) that stops each class at the strongest layer; `/reflect` writes durable session lessons (covering Claude Code, Codex, Pi and Antigravity) into skill sources through a pull request; `/create-verification-skill` generates a repository's `verify-<repo>` skill in `.agents/skills` (discovered natively by Codex, Pi and Antigravity) with a `.claude/skills` symlink for Claude Code, including research checks (tiny-config smoke, single-batch overfit, numeric golden values, remote GPUs).
+Three manual-only global skills are adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT): `/correct` turns repeated agent mistakes into a guardrail issue (`plan-issue` -> `ship-issue` -> `verify-pr`) that stops each class at the strongest layer; `/reflect` distils durable lessons from the current conversation into skill sources through a draft pull request; `/create-verification-skill` generates a repository's `verify-<repo>` skill in `.agents/skills` (discovered natively by Codex, Pi and Antigravity) with a `.claude/skills` symlink for Claude Code.
 
 These examples name the target agents explicitly. PromptScript supports project-level skills only, so do not use `-g` with `-a promptscript`.
 
