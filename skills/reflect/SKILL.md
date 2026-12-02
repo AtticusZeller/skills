@@ -37,8 +37,8 @@ stated clearly, one-off details, and drifting facts (SHAs, versions, counts).
 
 - **Personal skill** (`source: personal` in the personal skills source repo named in global
   instructions, such as `~/dev/skills`): edit via that repository's `AGENTS.md` workflow.
-- **Repo-owned skill** (under `.agents/skills/` or `.claude/skills/`, not in `skills-lock.json`):
-  edit via the current repository's flow (`plan-issue`, `ship-issue`, `verify-pr` when used).
+- **Repo-owned skill** (git-tracked under `.agents/skills/` or `.claude/skills/`, not in
+  `skills-lock.json`, and not a `source: personal` skill): edit via the current repository's flow.
 - **Third-party skill** (any other `source`, or listed in `skills-lock.json`): do not edit locally;
   write the proposed upstream change in your reply.
 

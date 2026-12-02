@@ -1,12 +1,14 @@
 # Feature Map
 
-`features/README.md` indexes what `verify-<repo>` proves. Describe user-visible behavior, never
-internal details; `scripts/check-verify-skill.sh` checks index links and the four H2 headings.
+`features/README.md` indexes what `verify-<repo>` proves using `./<file>.md` links. Describe
+user-visible behavior, never internal details; `scripts/check-verify-skill.sh` checks `./` index
+links and the four H2 headings.
 
 ## What counts as a feature
 
 A feature is a user-visible entry point judged by its observable result (CLI, API, UI, or script).
-Start with the 3–5 highest-value features and list every entry point under `How to reach it`.
+Start with up to 3–5 highest-value features (or every user-visible behavior in small repos) and list
+every entry point under `How to reach it`.
 
 ## File shape
 
