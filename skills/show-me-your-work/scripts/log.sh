@@ -2,11 +2,29 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s <logfile> <phase> <decision> <why> <evidence> <result>\n' "$(basename "$0")" >&2
+  local prog
+  prog="$(basename "$0")"
+  cat <<EOF
+Usage: $prog <logfile> <phase> <decision> <why> <evidence> <result>
+       $prog -h | --help
+
+Append one sanitized row to a 6-column TSV decision log (ts, phase, decision,
+why, evidence, result).
+
+Creates missing parent directories, writes the canonical header when <logfile>
+is absent or empty, stamps UTC ISO-8601 ts (override with LOG_TS), collapses
+tabs and CR/LF bytes to spaces, and prefixes cells starting with =, +, -, or @
+with ' to neutralize spreadsheet formula injection.
+EOF
 }
 
-if [[ $# -ne 6 ]]; then
+if [[ $# -eq 1 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
   usage
+  exit 0
+fi
+
+if [[ $# -ne 6 ]]; then
+  usage >&2
   exit 2
 fi
 
@@ -18,7 +36,7 @@ evidence="$5"
 result="$6"
 
 if [[ -z "$logfile" || -z "${phase//[[:space:]]/}" ]]; then
-  usage
+  usage >&2
   exit 2
 fi
 

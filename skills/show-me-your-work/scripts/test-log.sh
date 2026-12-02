@@ -119,8 +119,25 @@ live_ts="$(sed -n '2p' "$nested_log" | cut -f1)"
 [[ "$live_ts" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] ||
   fail "unexpected UTC timestamp format: [$live_ts]"
 
+assert_help() {
+  local flag="$1"
+  local out=""
+  local err_file="$tmp/help.err"
+  local status=0
+  out="$("$log_sh" "$flag" 2>"$err_file")" || status=$?
+  assert_eq "$flag exit status" "$status" "0"
+  assert_eq "$flag stderr empty" "$(cat "$err_file")" ""
+  [[ "$out" == *"Usage:"* ]] || fail "$flag stdout missing Usage: [$out]"
+  [[ "$out" == *"LOG_TS"* ]] || fail "$flag stdout missing LOG_TS: [$out]"
+  [[ "$out" == *"formula injection"* ]] || fail "$flag stdout missing sanitization detail: [$out]"
+}
+
+assert_help "--help"
+assert_help "-h"
+
 untouched_dir="$tmp/should-not-exist"
 assert_exit_2 "no args" "$log_sh"
+assert_exit_2 "help with extra arg" "$log_sh" --help extra
 assert_exit_2 "too few args" "$log_sh" "$untouched_dir/a.tsv" "p" "d" "w" "e"
 assert_exit_2 "too many args" "$log_sh" "$untouched_dir/a.tsv" "p" "d" "w" "e" "r" "extra"
 assert_exit_2 "empty logfile" "$log_sh" "" "p" "d" "w" "e" "r"
