@@ -69,7 +69,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | [bootstrap-dev-machine](skills/bootstrap-dev-machine/SKILL.md) | Set up a Linux or macOS developer machine. |
 | [Third-party skills](manifests/skills.json) | Find sources and scopes for skills such as `technical-writing`, `unslop`, and `clean-comments`. The `ml` bundle includes `hf-cli` and `wandb-primary`. |
 
-For Context7, run [setup-context7.sh](scripts/setup-context7.sh) instead of `ctx7 setup`. The script removes rules that `find-docs` already covers. Sign in if Context7 asks you to.
+For Context7, run [setup-context7.sh](scripts/setup-context7.sh) instead of `ctx7 setup`. The script removes rules that `find-docs` already covers and links `find-docs` for Antigravity. Sign in if Context7 asks you to.
 
 ## OfficeCLI
 

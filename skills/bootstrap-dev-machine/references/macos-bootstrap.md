@@ -30,7 +30,7 @@ and clones it when missing. Preview with `--dry-run` before setup.
   CLI is installed, while account-backed setup is reported as a manual step
   (`scripts/setup-context7.sh` in the checkout).
 - `install-machine-handoff.sh --platform macos` creates the global instructions from
-  `assets/agents/{macos,common}.md` only when absent; Claude imports the existing shared instructions once.
+  `assets/agents/{macos,common}.md` only when absent; Claude Code and Antigravity each import the existing shared instructions once.
 
 ## Options and Recovery
 
