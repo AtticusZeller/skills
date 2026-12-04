@@ -117,6 +117,7 @@ expect tmux-local OK
 expect zshrc DRIFT
 expect codex-agents OK
 expect claude-agents OK
+expect antigravity-agents OK
 
 claude_rules="$home/.claude/CLAUDE.md"
 for import in '@~/.codex/AGENTS.md' "@$home/.codex/AGENTS.md"; do
@@ -139,6 +140,30 @@ grep -Eq '^DRIFT .*claude-agents .*Remove duplicate tool-managed block\(s\) \(to
 printf '@../.codex/AGENTS.md\n## Claude-only rules\n<!-- claude:notes begin -->\nCustom content\n<!-- claude:notes end -->\n' >"$claude_rules"
 run >"$tmp_dir/out" || true
 expect claude-agents OK
+
+ag_rules="$home/.gemini/config/AGENTS.md"
+for import in '@[Home rules](~/.codex/AGENTS.md)' "@[Absolute rules]($home/.codex/AGENTS.md)"; do
+  printf '%s\n' "$import" >"$ag_rules"
+  run >"$tmp_dir/out" || true
+  expect antigravity-agents OK
+done
+printf '@../../.codex/AGENTS.md\n' >"$ag_rules"
+run >"$tmp_dir/out" || true
+expect antigravity-agents DRIFT
+grep -Eq '^DRIFT .*antigravity-agents .*Add @\[Shared coding rules\]\(\.\./\.\./\.codex/AGENTS\.md\)' "$tmp_dir/out" ||
+  fail "bare @path should trigger Antigravity import repair note"
+printf '%s\n' '@[Shared coding rules](../../.codex/AGENTS.md)' '<!-- tool:notes begin -->' 'Different content' \
+  '<!-- tool:notes end -->' >"$ag_rules"
+before="$(snapshot)"
+run >"$tmp_dir/out" || true
+expect antigravity-agents DRIFT
+grep -Eq '^DRIFT .*antigravity-agents .*Remove duplicate tool-managed block\(s\) \(tool:notes\)' "$tmp_dir/out" ||
+  fail "Antigravity duplicate block repair note"
+[[ "$before" == "$(snapshot)" ]] || fail "report modified duplicated Antigravity rules"
+printf '%s\n' '@[Shared coding rules](../../.codex/AGENTS.md)' '<!-- ag:notes begin -->' 'Custom content' \
+  '<!-- ag:notes end -->' '@[Additional operating guidelines](~/.pi/agent/APPEND_SYSTEM.md)' >"$ag_rules"
+run >"$tmp_dir/out" || true
+expect antigravity-agents OK
 
 # The herdr statusline wrapper is OK around the installer command, drift around another.
 settings="$home/.claude/settings.json"
@@ -255,6 +280,7 @@ expect ghostty OK
 expect zshrc OK
 expect codex-agents OK
 expect claude-agents OK
+expect antigravity-agents OK
 expect statusline-script OK
 expect command:jq MISSING
 expect manual:GitHub WARN
@@ -266,4 +292,4 @@ expect check:exit WARN
 if bash "$doctor" --platform windows 2>/dev/null; then fail "unknown platform accepted"; fi
 
 printf '[PASS] doctor statuses, read-only report, diff, ignore and sync\n'
-printf '[PASS] claude-agents accepts all three import paths and Claude-only content, flags missing imports and shared blocks without writing files\n'
+printf '[PASS] claude-agents and antigravity-agents accept all three import paths and agent-only content, flag missing imports and shared blocks without writing files\n'

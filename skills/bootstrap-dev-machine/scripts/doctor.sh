@@ -411,6 +411,43 @@ report() {   # status section id note
   printf '%-8s %-9s %-30s %s\n' "$status" "$2" "$3" "$4"
 }
 
+duplicate_managed_blocks() {   # shared rules
+  awk '
+    FNR == 1 { fence = 0 }
+    /^```/ { fence = !fence; next }
+    fence { next }
+    /^<!-- [^[:space:]]+ begin -->$/ { open[FILENAME, $2] = 1 }
+    /^<!-- [^[:space:]]+ end -->$/ && ((FILENAME, $2) in open) {
+      delete open[FILENAME, $2]
+      if (FILENAME == ARGV[1]) shared[$2] = 1
+      else if ($2 in shared) { print $2; delete shared[$2] }
+    }
+  ' "$1" "$2" | paste -sd ',' -
+}
+
+antigravity_has_import() {   # rules shared
+  awk -v abs="$2" '
+    BEGIN { fence = 0; found = 0 }
+    { sub(/\r$/, "") }
+    /^```/ { fence = !fence; next }
+    fence { next }
+    {
+      if (substr($0, 1, 2) != "@[") next
+      close_idx = index($0, "](")
+      if (close_idx <= 3) next
+      if (substr($0, length($0), 1) != ")") next
+      label = substr($0, 3, close_idx - 3)
+      if (label ~ /[\]\[]/ || label ~ /^[[:space:]]*$/) next
+      path = substr($0, close_idx + 2, length($0) - close_idx - 2)
+      if (path == "../../.codex/AGENTS.md" || path == "~/.codex/AGENTS.md" || path == abs) {
+        found = 1
+        exit 0
+      }
+    }
+    END { exit(found ? 0 : 1) }
+  ' "$1"
+}
+
 check_claude_agents() {
   local shared="${HOME}/.codex/AGENTS.md" rules="${claude_dir}/CLAUDE.md" duplicates
   local note=""
@@ -418,17 +455,7 @@ check_claude_agents() {
     note="Add @../.codex/AGENTS.md to ${rules} (or use @~/.codex/AGENTS.md)."
   fi
   if [[ -f "$shared" && -f "$rules" ]]; then
-    duplicates="$(awk '
-      FNR == 1 { fence = 0 }
-      /^```/ { fence = !fence; next }
-      fence { next }
-      /^<!-- [^[:space:]]+ begin -->$/ { open[FILENAME, $2] = 1 }
-      /^<!-- [^[:space:]]+ end -->$/ && ((FILENAME, $2) in open) {
-        delete open[FILENAME, $2]
-        if (FILENAME == ARGV[1]) shared[$2] = 1
-        else if ($2 in shared) { print $2; delete shared[$2] }
-      }
-    ' "$shared" "$rules" | paste -sd ',' -)"
+    duplicates="$(duplicate_managed_blocks "$shared" "$rules")"
     if [[ -n "$duplicates" ]]; then
       note+="${note:+ }Remove duplicate tool-managed block(s) (${duplicates//,/, }) from ${rules}; keep them in ${shared}."
     fi
@@ -439,6 +466,27 @@ check_claude_agents() {
     report MISSING config claude-agents "import target missing: ${shared}"
   else
     report OK config claude-agents ""
+  fi
+}
+
+check_antigravity_agents() {
+  local shared="${HOME}/.codex/AGENTS.md" rules="${HOME}/.gemini/config/AGENTS.md" duplicates
+  local note=""
+  if [[ ! -f "$rules" ]] || ! antigravity_has_import "$rules" "$shared"; then
+    note="Add @[Shared coding rules](../../.codex/AGENTS.md) to ${rules} (or use ~/.codex/AGENTS.md)."
+  fi
+  if [[ -f "$shared" && -f "$rules" ]]; then
+    duplicates="$(duplicate_managed_blocks "$shared" "$rules")"
+    if [[ -n "$duplicates" ]]; then
+      note+="${note:+ }Remove duplicate tool-managed block(s) (${duplicates//,/, }) from ${rules}; keep them in ${shared}."
+    fi
+  fi
+  if [[ -n "$note" ]]; then
+    report DRIFT config antigravity-agents "$note"
+  elif [[ ! -f "$shared" ]]; then
+    report MISSING config antigravity-agents "import target missing: ${shared}"
+  else
+    report OK config antigravity-agents ""
   fi
 }
 
@@ -560,6 +608,7 @@ for entry in "${items[@]}"; do
   report "${item_status}" config "$it_id" "${item_note}"
 done
 check_claude_agents
+check_antigravity_agents
 
 echo
 summary=""
