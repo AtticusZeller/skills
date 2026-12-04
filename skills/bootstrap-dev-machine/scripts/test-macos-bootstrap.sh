@@ -51,8 +51,12 @@ with tempfile.TemporaryDirectory() as temp:
     assert (home / '.codex/AGENTS.md').read_text() == expected
     shared = home / '.claude/CLAUDE.md'
     previous = shared.read_bytes()
+    antigravity = home / '.gemini/config/AGENTS.md'
+    assert antigravity.read_text() == '@[Shared coding rules](../../.codex/AGENTS.md)\n'
+    antigravity_previous = antigravity.read_bytes()
     subprocess.run(['bash', str(scripts / 'install-machine-handoff.sh'), '--target-home', str(home), '--platform', 'macos'], check=True)
     assert shared.read_bytes() == previous, 'duplicated Claude import'
+    assert antigravity.read_bytes() == antigravity_previous, 'duplicated Antigravity import'
 print('[PASS] macOS asset fidelity, backups, idempotency, edit preservation, symlink refusal, and shared handoff')
 PY
 if [[ "$(uname -s)" == Darwin ]]; then

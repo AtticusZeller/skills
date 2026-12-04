@@ -12,9 +12,9 @@ usage() {
   cat <<'EOF'
 Usage: install-machine-handoff.sh [options]
 
-Install the shared Codex/Claude global instructions.
+Install the shared Codex/Claude/Antigravity global instructions.
 Create ~/.codex/AGENTS.md only when absent.
-Preserve existing global instructions and Claude rules; add one Claude import.
+Preserve existing global instructions, Claude rules, and Antigravity rules; add one import to each.
 
 Options:
   --target-home <dir>     Home directory receiving the files (default: $HOME)
@@ -128,11 +128,36 @@ install_if_absent() {
   info "installed ${destination}"
 }
 
+has_antigravity_import() {   # file codex_agents
+  awk -v abs="$2" '
+    BEGIN { fence = 0; found = 0 }
+    { sub(/\r$/, "") }
+    /^```/ { fence = !fence; next }
+    fence { next }
+    {
+      if (substr($0, 1, 2) != "@[") next
+      close_idx = index($0, "](")
+      if (close_idx <= 3) next
+      if (substr($0, length($0), 1) != ")") next
+      label = substr($0, 3, close_idx - 3)
+      if (label ~ /[\]\[]/ || label ~ /^[[:space:]]*$/) next
+      path = substr($0, close_idx + 2, length($0) - close_idx - 2)
+      if (path == "../../.codex/AGENTS.md" || path == "~/.codex/AGENTS.md" || path == abs) {
+        found = 1
+        exit 0
+      }
+    }
+    END { exit(found ? 0 : 1) }
+  ' "$1"
+}
+
 codex_agents="${target_home}/.codex/AGENTS.md"
 claude_rules="${target_home}/.claude/CLAUDE.md"
 claude_import='@../.codex/AGENTS.md'
+antigravity_rules="${target_home}/.gemini/config/AGENTS.md"
+antigravity_import='@[Shared coding rules](../../.codex/AGENTS.md)'
 if [[ "$dry_run" != true ]]; then
-  mkdir -p "${target_home}/.codex" "${target_home}/.claude"
+  mkdir -p "${target_home}/.codex" "${target_home}/.claude" "${target_home}/.gemini/config"
 fi
 install_if_absent "$agents_rendered" "$codex_agents"
 if [[ -f "$claude_rules" ]] && {
@@ -150,6 +175,19 @@ else
   fi
   printf '%s\n' "$claude_import" >>"$claude_rules"
   info "Claude now imports ${codex_agents}"
+fi
+
+if [[ -f "$antigravity_rules" && ! -L "$antigravity_rules" ]] && has_antigravity_import "$antigravity_rules" "$codex_agents"; then
+  info "Antigravity already imports ${codex_agents}"
+elif [[ "$dry_run" == true ]]; then
+  info "would append ${antigravity_import} to ${antigravity_rules}"
+else
+  [[ ! -L "$antigravity_rules" && ( ! -e "$antigravity_rules" || -f "$antigravity_rules" ) ]] || die "Not a regular file: ${antigravity_rules}"
+  if [[ -s "$antigravity_rules" ]]; then
+    printf '\n' >>"$antigravity_rules"
+  fi
+  printf '%s\n' "$antigravity_import" >>"$antigravity_rules"
+  info "Antigravity now imports ${codex_agents}"
 fi
 
 if [[ "$dry_run" == true ]]; then

@@ -38,7 +38,7 @@ else
   echo '[MANUAL] Miniforge absent (permitted with --skip-conda)'
 fi
 /bin/zsh -n "$HOME/.zshrc"
-for resource in .oh-my-zsh/oh-my-zsh.sh .config/tmux/tmux.conf .codex/AGENTS.md .claude/CLAUDE.md; do
+for resource in .oh-my-zsh/oh-my-zsh.sh .config/tmux/tmux.conf .codex/AGENTS.md .claude/CLAUDE.md .gemini/config/AGENTS.md; do
   if [[ -f "$HOME/$resource" ]]; then echo "[OK] $resource"; else echo "[MISSING] $resource"; missing=1; fi
 done
 /Applications/Ghostty.app/Contents/MacOS/ghostty +validate-config

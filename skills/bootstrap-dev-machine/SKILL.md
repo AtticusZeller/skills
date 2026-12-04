@@ -25,7 +25,7 @@ On macOS, read `references/macos-bootstrap.md` and run `bash scripts/bootstrap-d
 To check an already configured Linux or macOS machine against the repo, run `bash scripts/doctor.sh` from the git checkout of the skills repo. The installed copy in `~/skillsets/machine` also works: it finds the checkout through that skillset's `skills-lock.json`. Then:
 
 1. Show the user the report. Relay the printed install commands for missing tools or skills; do not install them unprompted. `EXTRA` is informational only.
-2. For `claude-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
+2. For `claude-agents` or `antigravity-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
 3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
    - A `STALE` skill is fixed by rerunning `scripts/install-skills.sh` from the checkout: it reinstalls personal skills and removes skillset or bundle skills still installed globally.
@@ -37,7 +37,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 | `ghostty`, `zshrc` | The repo's non-comment lines must be the start of the local file; extra lines after them are fine. On macOS the Mac assets and the Application Support Ghostty path are compared. |
 | `tmux-local` | The repo's defaults block must appear in order somewhere in the file, since the upstream part is not repo-owned. |
 | `codex-agents` | Every `##` section of the rendered template must appear unchanged; extra local sections are allowed anywhere. Blocks other tools manage between `<!-- NAME begin -->` and `<!-- NAME end -->` are left out. |
-| `claude-agents` | Read-only: `~/.claude/CLAUDE.md` must import `~/.codex/AGENTS.md` without repeating its tool-managed blocks. |
+| `claude-agents`, `antigravity-agents` | Read-only: `~/.claude/CLAUDE.md` and `~/.gemini/config/AGENTS.md` must import `~/.codex/AGENTS.md` without repeating its tool-managed blocks. |
 
 ## Rules
 
@@ -46,7 +46,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 - Keep `~/.codex/AGENTS.md` focused on execution defaults, configuration paths, host-specific operational notes, and the shared `Language and Writing Style` section in the machine templates. Keep installation walkthroughs and validation commands in scripts; do not add generic collaboration rules or duplicate unrelated Skill instructions.
 - The shared machine template's `Remote Machines (SSH)` section points to the `remote-machines` skill. Host facts belong in its local registry `~/.config/remote-machines/machines/`; keep machine-private connection details out of the public templates.
 - Let `scripts/install-machine-handoff.sh` create `~/.codex/AGENTS.md` from `assets/agents/`. Never recreate or summarize those templates manually; preserve an existing file unchanged. When a template section changes, the installer does not touch an existing file: replace that section by hand after a backup, keep tool-managed blocks such as `<!-- herdr-chat:subagents begin -->` … `end` intact, and confirm with `scripts/doctor.sh`. No `~/README.md` is generated.
-- The installer creates `~/.codex/AGENTS.md` only when absent and adds one import to `~/.claude/CLAUDE.md`, preserving existing Claude rules. Both tools share the Codex global file. Do not hardcode a workstation username. Restart Claude Code after setup and inspect `/memory` to confirm loading.
+- The installer creates `~/.codex/AGENTS.md` only when absent and adds one import each to `~/.claude/CLAUDE.md` and `~/.gemini/config/AGENTS.md`, preserving existing rules. All tools share the Codex global file. Do not hardcode a workstation username. Restart Claude Code after setup and inspect `/memory` to confirm loading.
 - Keep executable setup logic in `scripts/` or `assets/`; Markdown should explain inputs, boundaries, and recovery rather than duplicate command sequences.
 - Deploy the [Herdr TUI preset](assets/herdr-config.toml) only when no config exists. It uses a two-line Agents sidebar with color-coded agent names and symbol status indicators, and turns toasts off. It does not install Herdr or register machines.
 - Start interactive tmux servers from a real terminal. For missing application colours, inspect inherited `NO_COLOR`, `TERM`, and `COLORTERM` using `references/tmux-baseline.md`; preserve intentional colour preferences.
@@ -66,7 +66,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 - `scripts/install-pi-config.sh` and `scripts/test-pi-config.sh`: opt-in Pi profile from `assets/pi/`. Use `--dry-run` to preview. Honours `PI_CODING_AGENT_DIR`, needs `jq`, preserves existing files, and adds missing settings after a backup.
 - `scripts/install-tmux-baseline.sh`: idempotent Oh my tmux installer; run it directly for a tmux-only repair. Keeps local customizations and never stops sessions.
 - `scripts/install-ghostty-terminal.sh`: idempotent Ghostty installer and config deployer; supports `--target-home`, `--skip-install`, and `--dry-run`, and preserves locally edited configs.
-- `scripts/install-machine-handoff.sh`: deterministic installer for the shared Codex/Claude global instructions; supports `--target-home`, `--platform`, and `--dry-run` for focused configuration.
+- `scripts/install-machine-handoff.sh`: deterministic installer for the shared Codex/Claude/Antigravity global instructions; supports `--target-home`, `--platform`, and `--dry-run` for focused configuration.
 - `references/bootstrap-phases.md`: Linux installer inputs, automated phases, manual boundaries, and failure handling.
 - `references/macos-bootstrap.md`: MacBook inputs, tools, shell configuration, default terminal, and recovery.
 - `references/zsh-baseline.md`: resulting shell state and focused startup diagnosis.
@@ -81,4 +81,4 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 
 ## Completion Criteria
 
-The machine is ready when the user can run `rg`, `mamba --version`, start the configured zsh, Ghostty, and Oh my tmux baselines without errors, run Codex, Claude Code, and Pi, use Node 24 through nvm, use uv Python 3.12, manage environments with `conda` and `mamba`, and read `~/.codex/AGENTS.md`. Claude Code must import the shared global instructions from `~/.claude/CLAUDE.md`.
+The machine is ready when the user can run `rg`, `mamba --version`, start the configured zsh, Ghostty, and Oh my tmux baselines without errors, run Codex, Claude Code, and Pi, use Node 24 through nvm, use uv Python 3.12, manage environments with `conda` and `mamba`, and read `~/.codex/AGENTS.md`. Claude Code and Antigravity must import the shared global instructions from `~/.claude/CLAUDE.md` and `~/.gemini/config/AGENTS.md`.

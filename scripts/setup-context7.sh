@@ -12,9 +12,11 @@ usage() {
   cat <<'EOF'
 Usage: setup-context7.sh [--dry-run]
 
-Runs `npx -y ctx7 setup --cli --claude --codex -y`, then removes the
+Runs `npx -y ctx7 setup --cli --claude --codex -y`, removes the
 <!-- context7 --> block from ${CODEX_HOME:-~/.codex}/AGENTS.md and the rule file
-${CLAUDE_CONFIG_DIR:-~/.claude}/rules/context7.md. Safe to rerun.
+${CLAUDE_CONFIG_DIR:-~/.claude}/rules/context7.md, and links
+~/.gemini/config/skills/find-docs -> ../../../.agents/skills/find-docs when
+~/.agents/skills/find-docs exists. Safe to rerun.
 EOF
 }
 
@@ -29,12 +31,17 @@ done
 
 agents="${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
 claude_rule="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/context7.md"
+ag_skills_dir="${HOME}/.gemini/config/skills"
+ag_find_docs="${ag_skills_dir}/find-docs"
+find_docs_source="${HOME}/.agents/skills/find-docs"
+find_docs_target='../../../.agents/skills/find-docs'
 marker='<!-- context7 -->'
 
 if [[ "$dry_run" == true ]]; then
   printf '+ npx -y ctx7 setup --cli --claude --codex -y\n'
   printf '+ remove the %s block from %s\n' "$marker" "$agents"
   printf '+ rm -f %s\n' "$claude_rule"
+  printf '+ link %s -> %s when %s exists\n' "$ag_find_docs" "$find_docs_target" "$find_docs_source"
   exit 0
 fi
 
@@ -57,4 +64,15 @@ if [[ -f "$agents" ]] && grep -qxF "$marker" "$agents"; then
   cat "$tmp" >"$agents"   # keeps the file's mode and any symlink
   rm -f "$tmp"
   echo "Removed the Context7 rule block from $agents"
+fi
+
+if [[ -e "$find_docs_source" ]]; then
+  if [[ -L "$ag_find_docs" && ! -e "$ag_find_docs" ]]; then
+    rm -f "$ag_find_docs"
+  fi
+  if [[ ! -e "$ag_find_docs" && ! -L "$ag_find_docs" ]]; then
+    mkdir -p "$ag_skills_dir"
+    ln -s "$find_docs_target" "$ag_find_docs"
+    echo "Linked $ag_find_docs -> $find_docs_target"
+  fi
 fi

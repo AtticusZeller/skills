@@ -87,19 +87,26 @@ grep -q '^ml  *b1 ' <<<"$out" || fail "bundle list"
 if bash "$repo_root/scripts/install-bundle.sh" nope 2>/dev/null; then fail "unknown bundle accepted"; fi
 
 : >"$NPX_LOG"
-mkdir -p "$HOME/.codex" "$HOME/.claude/rules"
+mkdir -p "$HOME/.codex" "$HOME/.claude/rules" "$HOME/.agents/skills/find-docs"
+printf -- '---\nname: find-docs\ndescription: d\n---\n' >"$HOME/.agents/skills/find-docs/SKILL.md"
 : >"$HOME/.claude/rules/context7.md"
 printf '# Notes\n\n- keep\n\n<!-- context7 -->\nUse ctx7.\n\n## Steps\n<!-- context7 -->\n' >"$HOME/.codex/AGENTS.md"
 before="$(cksum "$HOME/.codex/AGENTS.md" "$HOME/.claude/rules/context7.md")"
 bash "$repo_root/scripts/setup-context7.sh" --dry-run >"$tmp_dir/ctx7-dry"
 grep -qxF '+ npx -y ctx7 setup --cli --claude --codex -y' "$tmp_dir/ctx7-dry" ||
   fail "Context7 dry run should preview noninteractive setup"
-[[ ! -s "$NPX_LOG" && "$before" == "$(cksum "$HOME/.codex/AGENTS.md" "$HOME/.claude/rules/context7.md")" ]] ||
+grep -qxF "+ link $HOME/.gemini/config/skills/find-docs -> ../../../.agents/skills/find-docs when $HOME/.agents/skills/find-docs exists" "$tmp_dir/ctx7-dry" ||
+  fail "Context7 dry run should preview Antigravity find-docs symlink"
+[[ ! -s "$NPX_LOG" && ! -e "$HOME/.gemini/config/skills/find-docs" && ! -L "$HOME/.gemini/config/skills/find-docs" && "$before" == "$(cksum "$HOME/.codex/AGENTS.md" "$HOME/.claude/rules/context7.md")" ]] ||
   fail "Context7 dry run executed commands or changed files"
+mkdir -p "$HOME/.gemini/config/skills"
+ln -s "../../../.agents/skills/nonexistent" "$HOME/.gemini/config/skills/find-docs"
 bash "$repo_root/scripts/setup-context7.sh" >/dev/null
 bash "$repo_root/scripts/setup-context7.sh" >/dev/null
 [[ "$(cat "$HOME/.codex/AGENTS.md")" == $'# Notes\n\n- keep' ]] || fail "setup-context7.sh should drop the Context7 block"
 [[ ! -e "$HOME/.claude/rules/context7.md" ]] || fail "setup-context7.sh should remove the Claude rule"
+[[ -L "$HOME/.gemini/config/skills/find-docs" && "$(readlink "$HOME/.gemini/config/skills/find-docs")" == "../../../.agents/skills/find-docs" && -f "$HOME/.gemini/config/skills/find-docs/SKILL.md" ]] ||
+  fail "setup-context7.sh should link Antigravity find-docs to ../../../.agents/skills/find-docs"
 printf '%s\n' "$PWD|-y ctx7 setup --cli --claude --codex -y" "$PWD|-y ctx7 setup --cli --claude --codex -y" >"$expected"
 diff -u "$expected" "$NPX_LOG" || fail "setup-context7.sh commands"
 

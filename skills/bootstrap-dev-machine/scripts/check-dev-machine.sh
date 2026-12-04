@@ -103,8 +103,10 @@ check_path "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf.local"
 check_path "${XDG_CONFIG_HOME:-$HOME/.config}/ghostty/config.ghostty"
 check_path "$HOME/.codex/AGENTS.md"
 check_path "$HOME/.claude/CLAUDE.md"
+check_path "$HOME/.gemini/config/AGENTS.md"
 check_path "$HOME/.agents/skills"
 check_path "$HOME/.agents/skills/find-docs"
+check_path "$HOME/.gemini/config/skills/find-docs"
 
 if command -v zsh >/dev/null 2>&1 && [[ -f "$HOME/.zshrc" ]]; then
   if zsh -n "$HOME/.zshrc"; then
