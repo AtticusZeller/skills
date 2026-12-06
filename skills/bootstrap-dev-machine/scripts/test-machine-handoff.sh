@@ -53,7 +53,7 @@ printf '@../.codex/AGENTS.md\n' >"${tmp_dir}/claude.expected"
 cmp -s "${fresh}/.claude/CLAUDE.md" "${tmp_dir}/claude.expected" ||
   fail "Claude global import was not installed"
 cp "${fresh}/.claude/CLAUDE.md" "${tmp_dir}/claude.before"
-printf '@[Shared coding rules](../../.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.expected"
+printf '@[Shared coding rules](~/.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.expected"
 cmp -s "${fresh}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.expected" ||
   fail "Antigravity global import was not installed"
 cp "${fresh}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.before"
@@ -80,7 +80,7 @@ printf 'Custom Antigravity rules' >"${existing}/.gemini/config/AGENTS.md"
 run_installer "$existing"
 printf 'Custom Codex rules\n' >"${tmp_dir}/codex.custom"
 printf 'Custom Claude rules\n@../.codex/AGENTS.md\n' >"${tmp_dir}/claude.custom"
-printf 'Custom Antigravity rules\n@[Shared coding rules](../../.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.custom"
+printf 'Custom Antigravity rules\n@[Shared coding rules](~/.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.custom"
 cmp -s "${existing}/.codex/AGENTS.md" "${tmp_dir}/codex.custom" ||
   fail "Existing Codex rules were overwritten"
 cmp -s "${existing}/.claude/CLAUDE.md" "${tmp_dir}/claude.custom" ||
@@ -109,9 +109,21 @@ cmp -s "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.tilde" ||
   fail "Existing Antigravity home-relative import was duplicated"
 printf '@../../.codex/AGENTS.md\n' >"${existing}/.gemini/config/AGENTS.md"
 run_installer "$existing"
-printf '@../../.codex/AGENTS.md\n\n@[Shared coding rules](../../.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.bare-at"
+printf '@../../.codex/AGENTS.md\n\n@[Shared coding rules](~/.codex/AGENTS.md)\n' >"${tmp_dir}/antigravity.bare-at"
 cmp -s "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.bare-at" ||
   fail "Bare @path reference should still receive an inline Antigravity import"
+printf 'Custom before\n@[Custom label](../../.codex/AGENTS.md)\nCustom after\n' >"${existing}/.gemini/config/AGENTS.md"
+cp "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.relative.before"
+run_installer "$existing" --dry-run
+cmp -s "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.relative.before" ||
+  fail "Dry run upgraded relative Antigravity import"
+run_installer "$existing"
+printf 'Custom before\n@[Custom label](~/.codex/AGENTS.md)\nCustom after\n' >"${tmp_dir}/antigravity.relative.upgraded"
+cmp -s "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.relative.upgraded" ||
+  fail "Relative Antigravity import was not upgraded in place to ~/.codex/AGENTS.md"
+run_installer "$existing"
+cmp -s "${existing}/.gemini/config/AGENTS.md" "${tmp_dir}/antigravity.relative.upgraded" ||
+  fail "Second run modified upgraded Antigravity import"
 pass "shared global instructions preserve custom rules and existing imports"
 
 macos="${tmp_dir}/macos"

@@ -150,9 +150,14 @@ done
 printf '@../../.codex/AGENTS.md\n' >"$ag_rules"
 run >"$tmp_dir/out" || true
 expect antigravity-agents DRIFT
-grep -Eq '^DRIFT .*antigravity-agents .*Add @\[Shared coding rules\]\(\.\./\.\./\.codex/AGENTS\.md\)' "$tmp_dir/out" ||
+grep -Eq '^DRIFT .*antigravity-agents .*Add @\[Shared coding rules\]\(~/\.codex/AGENTS\.md\)' "$tmp_dir/out" ||
   fail "bare @path should trigger Antigravity import repair note"
-printf '%s\n' '@[Shared coding rules](../../.codex/AGENTS.md)' '<!-- tool:notes begin -->' 'Different content' \
+printf '@[Shared coding rules](../../.codex/AGENTS.md)\n' >"$ag_rules"
+run >"$tmp_dir/out" || true
+expect antigravity-agents DRIFT
+grep -Eq '^DRIFT .*antigravity-agents .*Add @\[Shared coding rules\]\(~/\.codex/AGENTS\.md\)' "$tmp_dir/out" ||
+  fail "relative ../../ import should trigger Antigravity import repair note"
+printf '%s\n' '@[Shared coding rules](~/.codex/AGENTS.md)' '<!-- tool:notes begin -->' 'Different content' \
   '<!-- tool:notes end -->' >"$ag_rules"
 before="$(snapshot)"
 run >"$tmp_dir/out" || true
@@ -160,7 +165,7 @@ expect antigravity-agents DRIFT
 grep -Eq '^DRIFT .*antigravity-agents .*Remove duplicate tool-managed block\(s\) \(tool:notes\)' "$tmp_dir/out" ||
   fail "Antigravity duplicate block repair note"
 [[ "$before" == "$(snapshot)" ]] || fail "report modified duplicated Antigravity rules"
-printf '%s\n' '@[Shared coding rules](../../.codex/AGENTS.md)' '<!-- ag:notes begin -->' 'Custom content' \
+printf '%s\n' '@[Shared coding rules](~/.codex/AGENTS.md)' '<!-- ag:notes begin -->' 'Custom content' \
   '<!-- ag:notes end -->' '@[Additional operating guidelines](~/.pi/agent/APPEND_SYSTEM.md)' >"$ag_rules"
 run >"$tmp_dir/out" || true
 expect antigravity-agents OK
@@ -292,4 +297,4 @@ expect check:exit WARN
 if bash "$doctor" --platform windows 2>/dev/null; then fail "unknown platform accepted"; fi
 
 printf '[PASS] doctor statuses, read-only report, diff, ignore and sync\n'
-printf '[PASS] claude-agents and antigravity-agents accept all three import paths and agent-only content, flag missing imports and shared blocks without writing files\n'
+printf '[PASS] claude-agents and antigravity-agents accept valid import paths and agent-only content, flag invalid/missing imports and shared blocks without writing files\n'

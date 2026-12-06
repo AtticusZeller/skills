@@ -439,7 +439,7 @@ antigravity_has_import() {   # rules shared
       label = substr($0, 3, close_idx - 3)
       if (label ~ /[\]\[]/ || label ~ /^[[:space:]]*$/) next
       path = substr($0, close_idx + 2, length($0) - close_idx - 2)
-      if (path == "../../.codex/AGENTS.md" || path == "~/.codex/AGENTS.md" || path == abs) {
+      if (path == "~/.codex/AGENTS.md" || path == abs) {
         found = 1
         exit 0
       }
@@ -473,7 +473,7 @@ check_antigravity_agents() {
   local shared="${HOME}/.codex/AGENTS.md" rules="${HOME}/.gemini/config/AGENTS.md" duplicates
   local note=""
   if [[ ! -f "$rules" ]] || ! antigravity_has_import "$rules" "$shared"; then
-    note="Add @[Shared coding rules](../../.codex/AGENTS.md) to ${rules} (or use ~/.codex/AGENTS.md)."
+    note="Add @[Shared coding rules](~/.codex/AGENTS.md) to ${rules} (relative paths do not expand in Antigravity)."
   fi
   if [[ -f "$shared" && -f "$rules" ]]; then
     duplicates="$(duplicate_managed_blocks "$shared" "$rules")"

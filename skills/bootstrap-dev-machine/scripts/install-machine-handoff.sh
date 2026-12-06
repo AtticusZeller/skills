@@ -128,8 +128,8 @@ install_if_absent() {
   info "installed ${destination}"
 }
 
-has_antigravity_import() {   # file codex_agents
-  awk -v abs="$2" '
+antigravity_import_matches() {   # file target_path [alt_path]
+  awk -v p1="$2" -v p2="${3:-}" '
     BEGIN { fence = 0; found = 0 }
     { sub(/\r$/, "") }
     /^```/ { fence = !fence; next }
@@ -142,7 +142,7 @@ has_antigravity_import() {   # file codex_agents
       label = substr($0, 3, close_idx - 3)
       if (label ~ /[\]\[]/ || label ~ /^[[:space:]]*$/) next
       path = substr($0, close_idx + 2, length($0) - close_idx - 2)
-      if (path == "../../.codex/AGENTS.md" || path == "~/.codex/AGENTS.md" || path == abs) {
+      if (path == p1 || (p2 != "" && path == p2)) {
         found = 1
         exit 0
       }
@@ -151,11 +151,38 @@ has_antigravity_import() {   # file codex_agents
   ' "$1"
 }
 
+upgrade_relative_antigravity_import() {   # input output
+  awk '
+    BEGIN { fence = 0 }
+    {
+      line = $0
+      cr = (sub(/\r$/, "", line) ? "\r" : "")
+      if (line ~ /^```/) {
+        fence = !fence
+        print $0
+        next
+      }
+      if (!fence && substr(line, 1, 2) == "@[") {
+        close_idx = index(line, "](")
+        if (close_idx > 3 && substr(line, length(line), 1) == ")") {
+          label = substr(line, 3, close_idx - 3)
+          path = substr(line, close_idx + 2, length(line) - close_idx - 2)
+          if (label !~ /[\]\[]/ && label !~ /^[[:space:]]*$/ && path == "../../.codex/AGENTS.md") {
+            printf "@[%s](~/.codex/AGENTS.md)%s\n", label, cr
+            next
+          }
+        }
+      }
+      print $0
+    }
+  ' "$1" >"$2"
+}
+
 codex_agents="${target_home}/.codex/AGENTS.md"
 claude_rules="${target_home}/.claude/CLAUDE.md"
 claude_import='@../.codex/AGENTS.md'
 antigravity_rules="${target_home}/.gemini/config/AGENTS.md"
-antigravity_import='@[Shared coding rules](../../.codex/AGENTS.md)'
+antigravity_import='@[Shared coding rules](~/.codex/AGENTS.md)'
 if [[ "$dry_run" != true ]]; then
   mkdir -p "${target_home}/.codex" "${target_home}/.claude" "${target_home}/.gemini/config"
 fi
@@ -177,8 +204,16 @@ else
   info "Claude now imports ${codex_agents}"
 fi
 
-if [[ -f "$antigravity_rules" && ! -L "$antigravity_rules" ]] && has_antigravity_import "$antigravity_rules" "$codex_agents"; then
+if [[ -f "$antigravity_rules" && ! -L "$antigravity_rules" ]] && antigravity_import_matches "$antigravity_rules" '~/.codex/AGENTS.md' "$codex_agents"; then
   info "Antigravity already imports ${codex_agents}"
+elif [[ -f "$antigravity_rules" && ! -L "$antigravity_rules" ]] && antigravity_import_matches "$antigravity_rules" '../../.codex/AGENTS.md'; then
+  if [[ "$dry_run" == true ]]; then
+    info "would replace relative ../../.codex/AGENTS.md import in ${antigravity_rules} with ~/.codex/AGENTS.md"
+  else
+    upgrade_relative_antigravity_import "$antigravity_rules" "${tmp_dir}/antigravity.updated"
+    cat "${tmp_dir}/antigravity.updated" >"$antigravity_rules"
+    info "Antigravity relative import updated to ~/.codex/AGENTS.md in ${antigravity_rules}"
+  fi
 elif [[ "$dry_run" == true ]]; then
   info "would append ${antigravity_import} to ${antigravity_rules}"
 else
