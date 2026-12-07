@@ -8,6 +8,7 @@ fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" --readme-only "$repo_root/README.md"
+bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" --agents-only "$repo_root/skills/bootstrap-dev-machine/assets/agents/common.md"
 codex_root="${CODEX_HOME:-$HOME/.codex}"
 validator="$codex_root/skills/.system/skill-creator/scripts/quick_validate.py"
 
