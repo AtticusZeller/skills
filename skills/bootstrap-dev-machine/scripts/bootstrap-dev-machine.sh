@@ -64,6 +64,11 @@ while (($#)); do
   shift
 done
 
+[[ "$(uname -s)" == Linux ]] || {
+  echo "This entry point requires Linux (on macOS, use bootstrap-dev-machine-macos.sh)." >&2
+  exit 1
+}
+
 [[ "${python_version}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || {
   echo "Invalid BOOTSTRAP_PYTHON_VERSION: ${python_version}" >&2
   exit 2
