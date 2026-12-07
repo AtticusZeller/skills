@@ -171,6 +171,11 @@ function check(root) {
       errors.push(`${s.name}: personal skill has no ${relSkillFile}`);
       continue;
     }
+    for (const entry of readdirSync(dir)) {
+      if (/^readme(\..+)?$/i.test(entry)) {
+        errors.push(`skills/${s.name}/${entry}: do not add README files inside skill folders; use root README.md`);
+      }
+    }
     const content = readFileSync(skillFile, "utf8");
     const legacyCeiling = LEGACY_SKILL_MAX_LINES[s.name];
     const maxLines = legacyCeiling ?? DEFAULT_SKILL_MAX_LINES;
