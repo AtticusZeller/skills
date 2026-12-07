@@ -142,4 +142,17 @@ grep -qF "/missing-skill" <<<"$out" || fail "missing dangling ref name in error:
 grep -qF "/missing-tick" <<<"$out" || fail "missing inline-code dangling ref in error: $out"
 grep -qF "/missing-dot" <<<"$out" || fail "missing sentence-final dangling ref in error: $out"
 
-printf '[PASS] skills-manifest.mjs Layer-2 ratchet and reference checks\n'
+f_readme="$tmp_dir/readme-in-skill"
+make_fixture "$f_readme" "$new_skill"
+mkdir -p "$f_readme/skills/new-skill/assets"
+make_skill_body "new-skill" 10 >"$f_readme/skills/new-skill/SKILL.md"
+printf '# template\n' >"$f_readme/skills/new-skill/assets/features-README.template.md"
+run_check "$f_readme" >/dev/null || fail "README templates under assets/ must remain allowed"
+printf '# skill readme\n' >"$f_readme/skills/new-skill/README.md"
+if out="$(run_check "$f_readme" 2>&1)"; then
+  fail "README.md inside a skill folder must fail"
+fi
+grep -qF "skills/new-skill/README.md" <<<"$out" || fail "missing path in skill README error: $out"
+grep -qF "do not add README files inside skill folders" <<<"$out" || fail "missing message in skill README error: $out"
+
+printf '[PASS] skills-manifest.mjs Layer-2 ratchet, README, and reference checks\n'

@@ -52,3 +52,10 @@ Silence and agent confidence are not confirmation. Wait for explicit human confi
 - If confirmed in conversation, post an issue comment starting with `[CONFIRMED]`, quoting their confirmation and date.
 
 Once `[CONFIRMED]` is posted, hand off the issue number to `ship-issue`.
+
+## Parallel Task Partitioning (Soft Preferences)
+
+When splitting an issue into parallelizable subtasks for multiple agents:
+- **Separate by work type & blast radius first**: Group changes by independent modules, layers, or file boundaries before execution so parallel branches rarely touch the same files.
+- **Isolate shared foundations**: If multiple subtasks depend on shared interfaces, schemas, or configs, schedule that foundation as an upfront task rather than letting parallel agents edit it concurrently.
+- **Note intended merge order**: Order subtasks from foundational/conflict-free to dependent/overlapping, assuming serial integration (merge clean branches first; rebase remaining branches onto updated `main` and `--ff-only` merge).
