@@ -17,6 +17,9 @@ Checks enforced:
   - L3 execution gate: PASS/PASS+NOTES cannot use blocked, missing, or invalid Execution;
     rebase-carry-forward requires rebase_of; not-applicable and blocked require a reason
   - Structured L3 evidence: Execution: independent requires non-empty Coverage, Metrics, and Visuals
+  - Findings-Verdict consistency: Blocking findings require [VERDICT: FAIL]; FAIL requires at least one
+    Blocking finding; PASS forbids Non-blocking findings; PASS+NOTES requires Non-blocking findings
+    with valid follow-up references
 
 Exit codes:
   0  Verdict passes all checks
@@ -134,8 +137,9 @@ if not has_head_sha:
 if not has_patch_id:
     fail("header", "missing valid '- patch_id: `<40-hex>`' metadata line")
 
-def strip_inline_code(line: str) -> str:
-    out: list[str] = []
+def split_inline_code(line: str) -> list[tuple[bool, str]]:
+    parts: list[tuple[bool, str]] = []
+    plain: list[str] = []
     i = 0
     n = len(line)
     while i < n:
@@ -157,14 +161,24 @@ def strip_inline_code(line: str) -> str:
                 else:
                     pos += 1
             if close != -1:
+                if plain:
+                    parts.append((False, "".join(plain)))
+                    plain.clear()
+                parts.append((True, line[i:close]))
                 i = close
             else:
-                out.append(line[i : i + run])
+                plain.append(line[i : i + run])
                 i += run
         else:
-            out.append(line[i])
+            plain.append(line[i])
             i += 1
-    return "".join(out)
+    if plain:
+        parts.append((False, "".join(plain)))
+    return parts
+
+
+def strip_inline_code(line: str) -> str:
+    return "".join(chunk for is_code, chunk in split_inline_code(line) if not is_code)
 
 
 fence_char: str | None = None
@@ -249,6 +263,9 @@ sections[current_section] = []
 line_section: dict[int, str] = {}
 
 for idx, line in enumerate(top_lines):
+    if in_fence_by_line[idx]:
+        line_section[idx] = current_section
+        continue
     stripped = line.strip()
     if stripped.startswith("### "):
         matched_key = None
@@ -465,6 +482,138 @@ if "l3" in sections:
                     fail(
                         "l3-evidence",
                         "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
+                    )
+
+BLOCKING_PREFIX_RE = re.compile(
+    r"^(?:\*{1,2}|_{1,2})?blocking(?:\*{1,2}|_{1,2})?(?:\s*\([^)\n]*\))?"
+    r"(?:\s*[:—–-]\s*(?:\*{1,2}|_{1,2})?|\s*(?:\*{1,2}|_{1,2})\s*[:—–-])\s*(.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+NON_BLOCKING_PREFIX_RE = re.compile(
+    r"^(?:\*{1,2}|_{1,2})?non[-\s]blocking(?:\*{1,2}|_{1,2})?(?:\s*\([^)\n]*\))?"
+    r"(?:\s*[:—–-]\s*(?:\*{1,2}|_{1,2})?|\s*(?:\*{1,2}|_{1,2})\s*[:—–-])\s*(.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+FOLLOWUP_LABEL_RE = re.compile(
+    r"(?i)\bfollow-up(?:\*{1,2}|_{1,2})?\s*:(?:\*{1,2}|_{1,2})?"
+)
+FOLLOWUP_REF_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_])#\d+\b|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+\b|https?://\S+|\b[A-Z][A-Z0-9]+-\d+\b)"
+)
+
+
+def has_valid_followup(item_text: str) -> bool:
+    parts = split_inline_code(item_text)
+    for idx, (is_code, chunk) in enumerate(parts):
+        if is_code:
+            continue
+        for match in FOLLOWUP_LABEL_RE.finditer(chunk):
+            tail = chunk[match.end() :]
+            delim = re.search(r"[);\n]|\.\s", tail)
+            if delim:
+                if FOLLOWUP_REF_RE.search(tail[: delim.start()]):
+                    return True
+                continue
+            if FOLLOWUP_REF_RE.search(tail):
+                return True
+            for next_is_code, next_chunk in parts[idx + 1 :]:
+                if next_is_code:
+                    if FOLLOWUP_REF_RE.search(next_chunk.strip("`").strip()):
+                        return True
+                    continue
+                next_delim = re.search(r"[);\n]|\.\s", next_chunk)
+                segment = next_chunk[: next_delim.start()] if next_delim else next_chunk
+                if FOLLOWUP_REF_RE.search(segment):
+                    return True
+                if next_delim:
+                    break
+    return False
+
+
+if "findings" in sections:
+    finding_items: list[tuple[int, str]] = []
+    for lineno, line in sections["findings"]:
+        if in_fence_by_line[lineno - 1]:
+            continue
+        if not line.strip():
+            continue
+        top_bullet = re.match(r"^[ ]{0,1}(?:[-*]|\d+\.)\s+(.*)$", line)
+        if top_bullet:
+            finding_items.append((lineno, top_bullet.group(1).strip()))
+            continue
+        clean_line = strip_inline_code(line.strip())
+        if NON_BLOCKING_PREFIX_RE.match(clean_line) or BLOCKING_PREFIX_RE.match(clean_line):
+            finding_items.append((lineno, line.strip()))
+            continue
+        if finding_items:
+            prev_lineno, prev_text = finding_items[-1]
+            finding_items[-1] = (prev_lineno, prev_text + "\n" + line.strip())
+        else:
+            finding_items.append((lineno, line.strip()))
+
+    blocking_lines: list[int] = []
+    valid_blocking_lines: list[int] = []
+    non_blocking_items: list[tuple[int, str, bool]] = []
+
+    for lineno, item_text in finding_items:
+        first_line = item_text.split("\n", 1)[0]
+        clean_first = strip_inline_code(first_line)
+        if NON_BLOCKING_PREFIX_RE.match(clean_first):
+            raw_match = NON_BLOCKING_PREFIX_RE.match(item_text)
+            raw_body = raw_match.group(1).strip() if raw_match else ""
+            if is_empty_or_stub(raw_body):
+                fail(
+                    "findings",
+                    f"line {lineno}: Non-blocking finding cannot be empty or bare stub ({raw_body!r})",
+                )
+                non_blocking_items.append((lineno, raw_body, False))
+            else:
+                non_blocking_items.append((lineno, raw_body, True))
+        elif BLOCKING_PREFIX_RE.match(clean_first):
+            raw_match = BLOCKING_PREFIX_RE.match(item_text)
+            raw_body = raw_match.group(1).strip() if raw_match else ""
+            blocking_lines.append(lineno)
+            if is_empty_or_stub(raw_body):
+                fail(
+                    "findings",
+                    f"line {lineno}: Blocking finding cannot be empty or bare stub ({raw_body!r})",
+                )
+            else:
+                valid_blocking_lines.append(lineno)
+
+    if verdict in ("PASS", "PASS+NOTES") and blocking_lines:
+        line_list = ", ".join(str(n) for n in blocking_lines)
+        fail(
+            "findings",
+            f"cannot issue '[VERDICT: {verdict}]' when '### Findings / Follow-ups' contains Blocking finding(s) (line {line_list}); use '[VERDICT: FAIL]'",
+        )
+
+    if verdict == "FAIL" and not valid_blocking_lines:
+        fail(
+            "findings",
+            "'[VERDICT: FAIL]' requires at least one non-empty Blocking finding in '### Findings / Follow-ups' (cannot be empty or 'None.')",
+        )
+
+    if verdict == "PASS" and non_blocking_items:
+        line_list = ", ".join(str(n) for n, _, _ in non_blocking_items)
+        fail(
+            "findings",
+            f"cannot issue '[VERDICT: PASS]' when '### Findings / Follow-ups' contains Non-blocking finding(s) (line {line_list}); use '[VERDICT: PASS+NOTES]'",
+        )
+
+    if verdict == "PASS+NOTES":
+        valid_non_blocking = [(n, body) for n, body, ok in non_blocking_items if ok]
+        if not valid_non_blocking:
+            fail(
+                "findings",
+                "'[VERDICT: PASS+NOTES]' requires at least one Non-blocking finding in '### Findings / Follow-ups' (or use '[VERDICT: PASS]')",
+            )
+        else:
+            for lineno, raw_body in valid_non_blocking:
+                if not has_valid_followup(raw_body):
+                    fail(
+                        "findings",
+                        f"line {lineno}: Non-blocking finding under '[VERDICT: PASS+NOTES]' requires a valid 'follow-up:' issue reference (e.g. 'follow-up: `#123`')",
                     )
 
 if errors:

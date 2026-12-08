@@ -38,6 +38,7 @@ Read the confirmed issue first, then changed files in full (not only hunks) and 
 1. **Coverage & correctness:** every `Change` and `Done` item maps to code and layer-matched evidence (`L1`–`L5`); verify edge cases, error paths, cleanup, ownership, and allowlisted `repo-docs`. Fakes prove wiring, not runtime behavior.
 2. **Independent L2 + L3:** check out `headRefOid` and run target-repo `AGENTS.md` L2 gates plus L3 checks selected from [references/l3-domains.md](references/l3-domains.md) (preferring any target-repo `verify-<repo>` skill when present; skip mutating dev-loop steps). Never rely solely on logs pasted in the PR.
 3. **Hard L3 & contract stop:** if required L3 cannot run independently (blocked by hardware, environment, credentials, or missing weights), **never** issue `PASS` or `PASS+NOTES` — post `[VERDICT: FAIL]` with `Execution: blocked (<reason>)`, or post `[STOP-THE-LINE]` on the issue when the confirmed contract itself is broken or unexecutable.
+4. **No defect downgrading:** any provably wrong behavior observed in L3 metrics or visuals (violating `Done` or representative-scene correctness), and any unscoped platform/environment hardcoding shortcut in a generic module, MUST be classified as `Blocking` and issued `[VERDICT: FAIL]` — never downgraded to `PASS+NOTES`.
 
 ## 4. Validate and post dual-audience verdict
 
@@ -49,6 +50,6 @@ bash <this-skill>/scripts/check-verdict.sh <verdict-file>
 gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<alt>...]
 ```
 
-- **`[VERDICT: PASS]`**: all L1–L4 checks pass on `headRefOid` with independent (or valid carry-forward / `not-applicable`) L3 and no blocking findings.
-- **`[VERDICT: PASS+NOTES]`**: same pass bar as `PASS`; file follow-up issues for non-blocking ideas instead of blocking merge.
-- **`[VERDICT: FAIL]`**: provable failure — failing command/test, concrete wrong behavior, violated issue contract, or blocked/missing required L1–L4 evidence. Drop unverified findings.
+- **`[VERDICT: PASS]`**: all L1–L4 checks pass on `headRefOid` with independent (or valid carry-forward / `not-applicable`) L3 and zero `Blocking` or `Non-blocking` findings (`None.`).
+- **`[VERDICT: PASS+NOTES]`**: same pass bar as `PASS` with zero `Blocking` findings; file `follow-up:` issues for `Non-blocking` ideas instead of blocking merge (never for provable L3 defects or unscoped hardcoding).
+- **`[VERDICT: FAIL]`**: one or more `Blocking` findings — failing command/test, provably wrong behavior in L3 metrics/visuals, unscoped platform/environment hardcoding in a generic module, violated issue contract, or blocked/missing required L1–L4 evidence. Drop unverified findings.

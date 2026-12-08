@@ -26,7 +26,7 @@ First non-empty line markers parsed by `issue-status.sh`:
 
 1. Restate the human's goal in 1–2 sentences; clarify immediately if success criteria are ambiguous.
 2. Explore the codebase with `/how` (subsystem ownership) and `/why` (commit/PR rationale), and read every file, interface, and invariant the plan depends on.
-3. Place changes in the owning module, not where symptoms surfaced.
+3. Place changes in the owning module, not where symptoms surfaced; for multi-subsystem or generic-layer changes, separate orthogonal submodules and trace how platform/environment configuration is injected rather than hardcoded.
 4. For bugs, establish a concrete reproduction and verified root cause with evidence before proposing a fix.
 5. For algorithm or research work, link existing repo specs (e.g., `docs/<topic>-spec.md`) instead of duplicating formulas or hyperparameters.
 6. Settle repository facts yourself; ask the human only what evidence cannot decide (scope, architecture, interfaces, acceptance).
@@ -41,6 +41,7 @@ bash <this-skill>/scripts/issue-status.sh --template
 
 - Open the issue in the repo whose code changes (`-R <owner/repo>`); split multi-repo work into one linked issue per repo.
 - Omit workspace metadata (`ship-issue` derives branch `issue-<N>` and `~/worktrees/<repo>/issue-<N>`) and omit boilerplate prevention tables.
+- When touching multi-subsystem or generic abstraction layers, specify in `## Boundaries` both submodule decomposition boundaries (avoid dumping orthogonal subsystems into one file) and config-injection boundaries (forbid platform/environment defaults hardcoded inside generic layers).
 - Tag every Verification item `(L1)` architecture, `(L2)` static/test, `(L3)` runtime smoke, `(L4)` written rule, or `(L5)` human-only with exact command and pass criterion; repeat `## Task:` for multiple tasks and write `Done` as observable outcomes, never "implemented" or "tests pass".
 - Leave no contract undefined or deferred to implementation; put unresolved choices under `## Open questions` with options.
 - On `[STOP-THE-LINE]`, align with the human, update the issue body to reflect only the current plan (history stays in comments), and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
