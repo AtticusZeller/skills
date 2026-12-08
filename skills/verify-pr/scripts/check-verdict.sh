@@ -181,6 +181,10 @@ def strip_inline_code(line: str) -> str:
     return "".join(chunk for is_code, chunk in split_inline_code(line) if not is_code)
 
 
+def mask_inline_code(line: str) -> str:
+    return "".join("\x00" * len(chunk) if is_code else chunk for is_code, chunk in split_inline_code(line))
+
+
 fence_char: str | None = None
 fence_len = 0
 details_open_lines: list[int] = []
@@ -237,14 +241,15 @@ else:
     if details_depth != 0:
         fail("layout", "unclosed '<details>' tag (missing matching '</details>')")
 
-top_lines = lines[:top_end]
-
 if details_open_lines:
     details_non_fenced = "\n".join(details_inner_chunks)
     if not re.search(r"(?is)<summary\b[^>]*>\s*\S.*?</summary>", details_non_fenced):
         fail("layout", "missing non-empty '<summary>...</summary>' inside <details>")
 
 sections: dict[str, list[tuple[int, str]]] = {}
+top_fold_sections: set[str] = set()
+section_heading_counts: dict[str, int] = {}
+post_details_other_lines: list[tuple[int, str]] = []
 section_keys = {
     "summary": re.compile(r"^### Summary \(L1[-–]L5\)$"),
     "l3": re.compile(r"^### Runtime L3 Evidence$"),
@@ -262,26 +267,48 @@ current_section = "_preamble"
 sections[current_section] = []
 line_section: dict[int, str] = {}
 
-for idx, line in enumerate(top_lines):
+for idx, line in enumerate(lines):
+    if in_details_by_line[idx]:
+        current_section = "_after_details"
+        continue
     if in_fence_by_line[idx]:
         line_section[idx] = current_section
         continue
     stripped = line.strip()
+    is_top_fold = idx < top_end
     if stripped.startswith("### "):
         matched_key = None
         for key, pat in section_keys.items():
             if pat.match(stripped):
                 matched_key = key
                 break
-        current_section = matched_key if matched_key is not None else f"_other:{stripped}"
+        if matched_key is not None:
+            section_heading_counts[matched_key] = section_heading_counts.get(matched_key, 0) + 1
+            if is_top_fold:
+                top_fold_sections.add(matched_key)
+            else:
+                fail(
+                    "layout",
+                    f"line {idx + 1}: required section '{section_labels[matched_key]}' must appear above <details>, not after </details>",
+                )
+            if section_heading_counts[matched_key] > 1:
+                fail(
+                    "layout",
+                    f"line {idx + 1}: duplicate section '{section_labels[matched_key]}'",
+                )
+            current_section = matched_key
+        else:
+            current_section = f"_other:{stripped}"
         sections.setdefault(current_section, [])
         line_section[idx] = current_section
         continue
     sections.setdefault(current_section, []).append((idx + 1, line))
     line_section[idx] = current_section
+    if not is_top_fold and current_section != "findings":
+        post_details_other_lines.append((idx + 1, line))
 
 for key in ("summary", "l3", "findings", "l5"):
-    if key not in sections:
+    if key not in top_fold_sections:
         fail("layout", f"missing required top-fold section '{section_labels[key]}'")
 
 if "summary" in sections:
@@ -484,22 +511,64 @@ if "l3" in sections:
                         "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
                     )
 
-BLOCKING_PREFIX_RE = re.compile(
-    r"^(?:\*{1,2}|_{1,2})?blocking(?:\*{1,2}|_{1,2})?(?:\s*\([^)\n]*\))?"
-    r"(?:\s*[:—–-]\s*(?:\*{1,2}|_{1,2})?|\s*(?:\*{1,2}|_{1,2})\s*[:—–-])\s*(.*)$",
-    re.IGNORECASE | re.DOTALL,
-)
-NON_BLOCKING_PREFIX_RE = re.compile(
-    r"^(?:\*{1,2}|_{1,2})?non[-\s]blocking(?:\*{1,2}|_{1,2})?(?:\s*\([^)\n]*\))?"
-    r"(?:\s*[:—–-]\s*(?:\*{1,2}|_{1,2})?|\s*(?:\*{1,2}|_{1,2})\s*[:—–-])\s*(.*)$",
-    re.IGNORECASE | re.DOTALL,
-)
+def build_severity_prefix_re(keyword_pat: str) -> re.Pattern[str]:
+    em = r"(?:\*{1,2}|_{1,2})"
+    paren = r"(?:\s*(?:\([^)\n]*\)|（[^）\n]*）))"
+    colon_sep = r"(?:\s*[:：]\s*" + em + r"?|" + em + r"\s*[:：])"
+    dash_sep = r"(?:" + em + r"?\s+(?:—|–|-)(?:\s+|$))"
+    plain_branch = (
+        em
+        + r"?"
+        + keyword_pat
+        + em
+        + r"?"
+        + paren
+        + r"?"
+        + r"(?:"
+        + colon_sep
+        + r"|"
+        + dash_sep
+        + r")"
+    )
+    bracket_token = r"(?:\[" + keyword_pat + r"\](?!\()|【" + keyword_pat + r"】)"
+    bracket_branch = (
+        em
+        + r"?"
+        + bracket_token
+        + em
+        + r"?"
+        + r"(?:"
+        + paren
+        + r"?(?:"
+        + colon_sep
+        + r"|"
+        + dash_sep
+        + r")|\s+|$)"
+    )
+    return re.compile(r"^(?:" + plain_branch + r"|" + bracket_branch + r")[ \t]*", re.IGNORECASE)
+
+
+BLOCKING_PREFIX_RE = build_severity_prefix_re(r"blocking")
+NON_BLOCKING_PREFIX_RE = build_severity_prefix_re(r"non[-\s]blocking")
+LIST_MARKER_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$")
 FOLLOWUP_LABEL_RE = re.compile(
-    r"(?i)\bfollow-up(?:\*{1,2}|_{1,2})?\s*:(?:\*{1,2}|_{1,2})?"
+    r"(?i)(?<![A-Za-z0-9_])follow-up(?:\*{1,2}|_{1,2})?\s*[:：](?:\*{1,2}|_{1,2})?"
 )
 FOLLOWUP_REF_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_])#\d+\b|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+\b|https?://\S+|\b[A-Z][A-Z0-9]+-\d+\b)"
 )
+FOLLOWUP_DELIM_RE = re.compile(r"[)）;；\n]|\.\s|。")
+
+
+def match_severity_prefix(text_line: str) -> tuple[str, int] | None:
+    masked = mask_inline_code(text_line)
+    m = NON_BLOCKING_PREFIX_RE.match(masked)
+    if m:
+        return ("non-blocking", m.end())
+    m = BLOCKING_PREFIX_RE.match(masked)
+    if m:
+        return ("blocking", m.end())
+    return None
 
 
 def has_valid_followup(item_text: str) -> bool:
@@ -509,7 +578,7 @@ def has_valid_followup(item_text: str) -> bool:
             continue
         for match in FOLLOWUP_LABEL_RE.finditer(chunk):
             tail = chunk[match.end() :]
-            delim = re.search(r"[);\n]|\.\s", tail)
+            delim = FOLLOWUP_DELIM_RE.search(tail)
             if delim:
                 if FOLLOWUP_REF_RE.search(tail[: delim.start()]):
                     return True
@@ -521,7 +590,7 @@ def has_valid_followup(item_text: str) -> bool:
                     if FOLLOWUP_REF_RE.search(next_chunk.strip("`").strip()):
                         return True
                     continue
-                next_delim = re.search(r"[);\n]|\.\s", next_chunk)
+                next_delim = FOLLOWUP_DELIM_RE.search(next_chunk)
                 segment = next_chunk[: next_delim.start()] if next_delim else next_chunk
                 if FOLLOWUP_REF_RE.search(segment):
                     return True
@@ -530,56 +599,79 @@ def has_valid_followup(item_text: str) -> bool:
     return False
 
 
-if "findings" in sections:
-    finding_items: list[tuple[int, str]] = []
-    for lineno, line in sections["findings"]:
+def extract_finding_items(section_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    items: list[tuple[int, int, str]] = []
+    for lineno, line in section_lines:
         if in_fence_by_line[lineno - 1]:
             continue
         if not line.strip():
             continue
-        top_bullet = re.match(r"^[ ]{0,1}(?:[-*]|\d+\.)\s+(.*)$", line)
-        if top_bullet:
-            finding_items.append((lineno, top_bullet.group(1).strip()))
+        indent = len(line[: len(line) - len(line.lstrip(" \t"))].expandtabs(4))
+        bullet_match = LIST_MARKER_RE.match(line)
+        if bullet_match:
+            bullet_body = bullet_match.group(1).strip()
+            if match_severity_prefix(bullet_body) is not None:
+                items.append((lineno, indent, bullet_body))
+            elif items and indent > items[-1][1]:
+                prev_lineno, prev_indent, prev_text = items[-1]
+                items[-1] = (prev_lineno, prev_indent, prev_text + "\n" + bullet_body)
+            else:
+                items.append((lineno, indent, bullet_body))
             continue
-        clean_line = strip_inline_code(line.strip())
-        if NON_BLOCKING_PREFIX_RE.match(clean_line) or BLOCKING_PREFIX_RE.match(clean_line):
-            finding_items.append((lineno, line.strip()))
+        stripped_line = line.strip()
+        if match_severity_prefix(stripped_line) is not None:
+            items.append((lineno, indent, stripped_line))
             continue
-        if finding_items:
-            prev_lineno, prev_text = finding_items[-1]
-            finding_items[-1] = (prev_lineno, prev_text + "\n" + line.strip())
+        if items:
+            prev_lineno, prev_indent, prev_text = items[-1]
+            items[-1] = (prev_lineno, prev_indent, prev_text + "\n" + stripped_line)
         else:
-            finding_items.append((lineno, line.strip()))
+            items.append((lineno, indent, stripped_line))
+    return [(lineno, text) for lineno, _indent, text in items]
+
+
+if "findings" in sections or post_details_other_lines:
+    finding_items = extract_finding_items(sections.get("findings", []))
+    post_details_items = extract_finding_items(post_details_other_lines)
 
     blocking_lines: list[int] = []
     valid_blocking_lines: list[int] = []
     non_blocking_items: list[tuple[int, str, bool]] = []
 
-    for lineno, item_text in finding_items:
-        first_line = item_text.split("\n", 1)[0]
-        clean_first = strip_inline_code(first_line)
-        if NON_BLOCKING_PREFIX_RE.match(clean_first):
-            raw_match = NON_BLOCKING_PREFIX_RE.match(item_text)
-            raw_body = raw_match.group(1).strip() if raw_match else ""
-            if is_empty_or_stub(raw_body):
+    def record_finding_items(items_list: list[tuple[int, str]], from_post_details: bool) -> None:
+        for lineno, item_text in items_list:
+            first_line = item_text.split("\n", 1)[0]
+            sev = match_severity_prefix(first_line)
+            if sev is None:
+                continue
+            kind, body_start = sev
+            if from_post_details:
                 fail(
                     "findings",
-                    f"line {lineno}: Non-blocking finding cannot be empty or bare stub ({raw_body!r})",
+                    f"line {lineno}: finding must appear in '### Findings / Follow-ups' above <details>, not after </details>",
                 )
-                non_blocking_items.append((lineno, raw_body, False))
+            raw_body = item_text[body_start:].strip()
+            if kind == "non-blocking":
+                if is_empty_or_stub(raw_body):
+                    fail(
+                        "findings",
+                        f"line {lineno}: Non-blocking finding cannot be empty or bare stub ({raw_body!r})",
+                    )
+                    non_blocking_items.append((lineno, raw_body, False))
+                else:
+                    non_blocking_items.append((lineno, raw_body, True))
             else:
-                non_blocking_items.append((lineno, raw_body, True))
-        elif BLOCKING_PREFIX_RE.match(clean_first):
-            raw_match = BLOCKING_PREFIX_RE.match(item_text)
-            raw_body = raw_match.group(1).strip() if raw_match else ""
-            blocking_lines.append(lineno)
-            if is_empty_or_stub(raw_body):
-                fail(
-                    "findings",
-                    f"line {lineno}: Blocking finding cannot be empty or bare stub ({raw_body!r})",
-                )
-            else:
-                valid_blocking_lines.append(lineno)
+                blocking_lines.append(lineno)
+                if is_empty_or_stub(raw_body):
+                    fail(
+                        "findings",
+                        f"line {lineno}: Blocking finding cannot be empty or bare stub ({raw_body!r})",
+                    )
+                else:
+                    valid_blocking_lines.append(lineno)
+
+    record_finding_items(finding_items, from_post_details=False)
+    record_finding_items(post_details_items, from_post_details=True)
 
     if verdict in ("PASS", "PASS+NOTES") and blocking_lines:
         line_list = ", ".join(str(n) for n in blocking_lines)
