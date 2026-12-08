@@ -696,4 +696,136 @@ sed '/^#### Code Audit & Evidence Notes$/a\
   "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-blocking-inside-details.md"
 expect_pass "PASS ignores Blocking text inside collapsed details" "$tmp_dir/valid-pass-blocking-inside-details.md"
 
+sed 's/^- `None\.`$/  - Blocking (`FAIL` only): `src\/core.py:12` — 2-space indented blocking defect/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-2space-blocking.md"
+expect_fail "PASS with 2-space indented Blocking" "$tmp_dir/bad-pass-2space-blocking.md" "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^\[VERDICT: PASS\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/bad-pass-2space-blocking.md" >"$tmp_dir/valid-fail-2space-blocking.md"
+expect_pass "FAIL with 2-space indented Blocking passes" "$tmp_dir/valid-fail-2space-blocking.md"
+
+sed 's/^- Non-blocking .*/   - Blocking (`FAIL` only): `src\/core.py:12` — 3-space indented blocking defect/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-3space-blocking.md"
+expect_fail "PASS+NOTES with 3-space indented Blocking" "$tmp_dir/bad-pass-notes-3space-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+printf '%s\n' "$(sed 's/^- Non-blocking .*//' "$tmp_dir/valid-pass-na-visual.md")" >"$tmp_dir/tmp-tab-base.md"
+awk '/^### Findings \/ Follow-ups$/ { print; print ""; print "\t- Blocking (`FAIL` only): `src/core.py:12` — tab-indented blocking defect"; next } { print }' \
+  "$tmp_dir/tmp-tab-base.md" >"$tmp_dir/bad-pass-notes-tab-blocking.md"
+expect_fail "PASS+NOTES with tab-indented Blocking" "$tmp_dir/bad-pass-notes-tab-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^- Non-blocking .*/- L3 defects:\
+  - Blocking (`FAIL` only): `src\/core.py:12` — nested blocking defect/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-nested-blocking.md"
+expect_fail "PASS+NOTES with nested Blocking sub-bullet" "$tmp_dir/bad-pass-notes-nested-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/bad-pass-notes-nested-blocking.md" >"$tmp_dir/valid-fail-nested-blocking.md"
+expect_pass "FAIL with nested Blocking sub-bullet passes" "$tmp_dir/valid-fail-nested-blocking.md"
+
+sed 's/^- `None\.`$/- Follow-ups:\
+  - Non-blocking (`PASS+NOTES`): `src\/cli.py:18` — nested follow-up (follow-up: `#1`)/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-nested-nonblocking.md"
+expect_fail "PASS with nested Non-blocking sub-bullet" "$tmp_dir/bad-pass-nested-nonblocking.md" "cannot issue '\[VERDICT: PASS\]'.*Non-blocking.*use '\[VERDICT: PASS\+NOTES\]'"
+
+sed 's/^- Non-blocking .*/+ Blocking (`FAIL` only): `src\/core.py:12` — plus-bullet blocking defect/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-plus-blocking.md"
+expect_fail "PASS+NOTES with plus-marker Blocking" "$tmp_dir/bad-pass-notes-plus-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^- Non-blocking .*/1) Blocking (`FAIL` only): `src\/core.py:12` — ordered-paren blocking defect/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-ordered-paren-blocking.md"
+expect_fail "PASS+NOTES with ordered 1) Blocking" "$tmp_dir/bad-pass-notes-ordered-paren-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^- Blocking .*/- Blocking (`FAIL` only):\
+  - `src\/runner.py:1` — detail listed on indented child bullet/' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/valid-fail-child-detail.md"
+expect_pass "FAIL with Blocking body in indented child bullet" "$tmp_dir/valid-fail-child-detail.md"
+
+sed 's/ (follow-up: `#99`)/\
+  - follow-up: `#99`/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-child-followup.md"
+expect_pass "PASS+NOTES with follow-up in indented child bullet" "$tmp_dir/valid-pass-notes-child-followup.md"
+
+sed 's/^- Blocking (`FAIL` only):/- Blocking (`_segment_target_views()`):/' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/valid-fail-paren-code.md"
+expect_pass "FAIL with inline-code parens inside Blocking qualifier" "$tmp_dir/valid-fail-paren-code.md"
+
+sed 's/^- Non-blocking (`PASS+NOTES`):/- Non-blocking (`_segment_target_views()`):/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-paren-code.md"
+expect_pass "PASS+NOTES with inline-code parens inside Non-blocking qualifier" "$tmp_dir/valid-pass-notes-paren-code.md"
+
+sed 's/^- Non-blocking .*/- Blocking：`src\/core.py:12` — 全角冒号阻塞缺陷/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-fullwidth-colon-blocking.md"
+expect_fail "PASS+NOTES with full-width colon Blocking" "$tmp_dir/bad-pass-notes-fullwidth-colon-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^- Non-blocking .*/- Non-blocking（`PASS+NOTES`）：`src\/cli.py:18` — 建议后续优化（follow-up：`#99`）/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-fullwidth.md"
+expect_pass "PASS+NOTES with full-width colon and parens" "$tmp_dir/valid-pass-notes-fullwidth.md"
+
+sed 's/^- Non-blocking .*/- Non-blocking（`PASS+NOTES`）：`src\/cli.py:18` — 建议（follow-up：TBD）参考 #99/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-fullwidth-stub-followup.md"
+expect_fail "PASS+NOTES with full-width stub follow-up" "$tmp_dir/bad-pass-notes-fullwidth-stub-followup.md" "requires a valid 'follow-up:' issue reference"
+
+sed 's/^- Non-blocking .*/- [Blocking]: `src\/core.py:12` — bracketed blocking defect/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-bracket-blocking.md"
+expect_fail "PASS+NOTES with [Blocking]: tag" "$tmp_dir/bad-pass-notes-bracket-blocking.md" "cannot issue '\[VERDICT: PASS\+NOTES\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^- `None\.`$/- [Blocking] `src\/core.py:12` — bracketed blocking without colon/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-bracket-blocking-nocolon.md"
+expect_fail "PASS with [Blocking] tag without colon" "$tmp_dir/bad-pass-bracket-blocking-nocolon.md" "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'"
+
+sed 's/^\[VERDICT: PASS\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/bad-pass-bracket-blocking-nocolon.md" >"$tmp_dir/valid-fail-bracket-blocking.md"
+expect_pass "FAIL with [Blocking] tag passes" "$tmp_dir/valid-fail-bracket-blocking.md"
+
+sed 's/^- Non-blocking (`PASS+NOTES`):/- [Non-blocking]:/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-bracket.md"
+expect_pass "PASS+NOTES with [Non-blocking]: tag passes" "$tmp_dir/valid-pass-notes-bracket.md"
+
+sed 's/^- `None\.`$/- [Blocking](https:\/\/example.com\/notes) link is informational only (`None.`)./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-markdown-link-blocking.md"
+expect_pass "PASS with [Blocking](url) markdown link is not misclassified" "$tmp_dir/valid-pass-markdown-link-blocking.md"
+
+sed 's/^- `None\.`$/- Blocking-issue count is zero (`None.`)./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-hyphenated-blocking.md"
+expect_pass "PASS with hyphenated Blocking-issue prose is not misclassified" "$tmp_dir/valid-pass-hyphenated-blocking.md"
+
+sed 's/^- `None\.`$/- Non-blocking-style helper verified cleanly (`None.`)./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-hyphenated-nonblocking.md"
+expect_pass "PASS with hyphenated Non-blocking-style prose is not misclassified" "$tmp_dir/valid-pass-hyphenated-nonblocking.md"
+
+cat >"$tmp_dir/bad-post-details-findings-section.md" <<EOF
+$(cat "$tmp_dir/valid-pass.md")
+
+### Findings / Follow-ups
+
+- Blocking: \`src/core.py:99\` — hidden after closing details tag
+EOF
+rc=0
+bash "$script" "$tmp_dir/bad-post-details-findings-section.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
+[[ "$rc" == 1 ]] || fail "post-details Findings section expected exit 1, got $rc"
+grep -q "must appear above <details>, not after </details>" "$tmp_dir/err" ||
+  fail "post-details Findings missing layout error: $(cat "$tmp_dir/err")"
+grep -Eq "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'" "$tmp_dir/err" ||
+  fail "post-details Findings missing findings error: $(cat "$tmp_dir/err")"
+
+cat >"$tmp_dir/bad-post-details-bare-blocking.md" <<EOF
+$(cat "$tmp_dir/valid-pass.md")
+
+- Blocking: \`src/core.py:99\` — bare blocking finding after closing details tag
+EOF
+rc=0
+bash "$script" "$tmp_dir/bad-post-details-bare-blocking.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
+[[ "$rc" == 1 ]] || fail "post-details bare Blocking expected exit 1, got $rc"
+grep -q "must appear in '### Findings / Follow-ups' above <details>, not after </details>" "$tmp_dir/err" ||
+  fail "post-details bare Blocking missing placement error: $(cat "$tmp_dir/err")"
+grep -Eq "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'" "$tmp_dir/err" ||
+  fail "post-details bare Blocking missing findings error: $(cat "$tmp_dir/err")"
+
+sed '/^### Remaining Human L5 Acceptance$/i\
+### Findings / Follow-ups\
+\
+- `None.`\
+' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-duplicate-top-findings.md"
+expect_fail "duplicate Findings section above details" "$tmp_dir/bad-duplicate-top-findings.md" "duplicate section '### Findings / Follow-ups'"
+
 echo "[OK] check-verdict.sh"
