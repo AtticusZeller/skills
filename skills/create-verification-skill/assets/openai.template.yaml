@@ -1,4 +1,0 @@
-interface:
-  display_name: "Verify {{REPO}}"
-  short_description: "Run {{REPO}} and prove a change works"
-  default_prompt: "Use $verify-{{REPO}} to check the environment, drive the affected features of {{REPO}}, and capture evidence."

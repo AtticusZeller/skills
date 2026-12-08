@@ -1,72 +1,39 @@
 ---
 name: create-verification-skill
-description: Generate a repository's own verification skill, named verify- plus the repository name, that launches the real entry points, drives core user-visible features, and captures durable evidence. Use for /create-verification-skill or when a repository has no scripted way to prove a change works.
+description: Generate a repository-local runtime verification skill, named verify- plus the repository name, that launches real entry points or services, drives representative scenarios, captures quantitative and visual evidence, and cleans up safely. Use for /create-verification-skill or when a repository lacks scripted L3 runtime verification.
 disable-model-invocation: true
 ---
 
 # Create a Verification Skill
 
-Give a repository a repeatable way to launch its real entry points and prove behavior. This skill
-generates `verify-<repo>` for a cold reader who has never seen the repository.
-
-## Layout
-
-Write the skill at `.agents/skills/verify-<repo>/` (discovered natively by Codex, Pi, and
-Antigravity) with a relative symlink `.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`
-for Claude Code. `scripts/scaffold-verify-skill.sh` creates both.
+Give a repository a repeatable, cold-reader L3 runtime verification skill (`verify-<repo>`) that
+`ship-issue` and `verify-pr` can discover and run.
 
 ## 1. Survey the repository (read-only)
 
-Answer from the code without modifying anything; ask the human only what you cannot observe:
-
-- **Surface:** primary and secondary user entry points (CLI, API, UI, scripts).
-- **Run:** documented commands, environment setup, configuration, and seed or fixture data.
-- **Drive:** prefer existing harnesses (tests, scripts, clients); fall back to CLI subprocess/PTY,
-  HTTP requests, or browser automation.
-- **Observe:** durable evidence (exit codes, logs, output files, response bodies, persisted state).
-- **Isolate:** whether concurrent runs collide on ports, temp dirs, or state; if so, refuse to
-  drive a shared instance.
-
-Record any build or startup failure on the base checkout so the issue below fixes it first.
+Inspect the codebase without editing files; ask only what cannot be observed:
+- **Surface & topology:** entry points (robotics/sim, ML/perception, CLI/API, web UI), local vs remote hosts, virtualenvs, and multi-service dependencies.
+- **Launch & isolation:** documented startup, ready signals, ports, GPU/disk/state isolation, and staged-code import verification (`module.__file__` / binary path).
+- **Scenarios & evidence:** representative happy, randomized/multi-seed, and negative/boundary cases; metrics and visual/trace artifacts; offline vs live/GPU separation. Note any broken base startup to fix first.
 
 ## 2. Confirm issue and enter worktree
 
-Do not write files before this step. File and confirm an issue through `plan-issue` (or the
-repository's issue flow) covering `verify-<repo>` and any base fixes from the survey. Once
-confirmed, create its task worktree with `ship-issue` and work there.
+Do not write files before confirmation. File a contract issue via `plan-issue` covering
+`verify-<repo>` (and any base fixes), wait for confirmation, then work in its `ship-issue` worktree.
 
-## 3. Scaffold and fill
+## 3. Author `verify-<repo>`
 
-Run `scripts/scaffold-verify-skill.sh --repo <repo-root> --name <repo>`. Reruns keep existing
-files intact. The generated skill allows implicit invocation so `ship-issue`, `verify-pr`, and
-other agents can discover it. Replace every `FILL:` marker with real commands:
+Write `.agents/skills/verify-<repo>/SKILL.md` (`name: verify-<repo>`, `description`) + `agents/openai.yaml` (implicit invocation enabled), and symlink `.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Consult [references/runtime-surfaces.md](references/runtime-surfaces.md) and include five grounded sections (no placeholders):
 
-- **Launch:** fresh-checkout setup, dependencies, seeds, and the real usable-ready signal.
-- **Doctor:** one read-only preflight check (versions, paths, git revision, clean target state),
-  run before the first drive and after any failure.
-- **Drive:** shared conventions (run ID, isolated output path, flags); per-feature recipes go in
-  `features/`.
-- **Evidence:** command, exit code, output, and a second read-only check of side effects, stored in
-  one git-ignored location that survives cleanup. Observe what any dry-run skips instead of trusting
-  its name.
-- **Cleanup:** stop only processes or sessions this run started (never kill by process name) and
-  remove scratch state while keeping evidence intact.
-- **Helpers:** list every executable script in `scripts/` with its exact invocation, or `none`.
+1. **Environment & Launch:** host/venv setup, startup order, usable-ready signals, staged-code check.
+2. **Doctor:** read-only preflight check (versions, assets, GPU/disk, ports, exclusive lock), run before driving and after any failure.
+3. **Scenarios:** concrete commands for representative and negative/boundary paths; split into `scenarios/*.md` only when a repo has multiple distinct verification suites.
+4. **Evidence:** metrics, side-effect checks, and visual/trace artifacts in one git-ignored path surviving cleanup; separate offline mock from live GPU/hardware proof.
+5. **Cleanup:** stop only PIDs started by this run (never by process name), verify zero leftover processes/ports/scratch files, and keep evidence intact.
 
-## 4. Seed the feature map
+## 4. Prove end to end and deliver
 
-Add 3–5 core features under `features/` and link every file from `features/README.md`, following
-[references/feature-map.md](references/feature-map.md) (4 ordered H2 headings, concrete steps, and
-observable pass criteria).
-
-## 5. Prove and deliver
-
-1. Run `scripts/check-verify-skill.sh <repo-root>/.agents/skills/verify-<repo>` and fix all issues.
-2. Execute one full pass end to end: launch, doctor, drive one mapped feature, capture evidence,
-   and clean up; confirm evidence still exists after cleanup. Run cleanup before retrying failures.
-3. A skill never run is a draft. Explicitly report any step not exercised on the real target.
-4. Commit on the issue's task branch and continue with `ship-issue` and `verify-pr`. Updates that
-   change a feature also update its feature map file.
+Run one full pass (launch, doctor, one representative scenario, evidence check, cleanup, confirm evidence survives and zero leaked processes/ports). Never treat an unexecuted skill as done; list any unexercised target or stand-in gap, then deliver via `ship-issue` and `verify-pr`.
 
 ---
 
