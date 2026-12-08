@@ -520,4 +520,180 @@ sed 's/- Execution: blocked (.*)/- Execution: blocked-fake (GPU busy)/' \
   "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/bad-exec-blocked-fake.md"
 expect_fail "Execution blocked-fake rejected" "$tmp_dir/bad-exec-blocked-fake.md" "invalid Execution value"
 
+cat >"$tmp_dir/repro-blocking-under-pass-notes.md" <<EOF
+[VERDICT: PASS+NOTES]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+
+### Summary (L1–L5)
+
+- **L1:** Module boundaries and static import checks pass.
+- **L2:** Automated unit, format, and lint checks pass on the PR head.
+- **L3:** Independent multi-view runtime verification ran across 2 representative scenes and 3 seeds.
+- **L4:** Diff stays inside the confirmed files and docs remain clean.
+- **L5:** Inspect the attached visual renders before deciding whether to merge.
+
+### Runtime L3 Evidence
+
+- Execution: independent
+- Coverage: 2 representative scenes (single-instance and multi-instance) across 3 randomized seeds each.
+- Metrics: 6/6 runs completed; multi-instance seed 3 merged two adjacent objects into a 0.2025 m bounding box (violating the < 0.01 m geometry contract).
+- Visuals: ![Multi-view mask and bounding-box contact sheet](./l3-contact-sheet.png)
+
+### Findings / Follow-ups
+
+- Blocking (\`FAIL\` only): \`src/perception/pipeline.py:751\` — per-view top-1 selection merges distinct instances across cameras on multi-instance seed 3, expanding the bounding box to 0.2025 m and violating the < 0.01 m Done contract.
+
+### Remaining Human L5 Acceptance
+
+- Review the attached contact sheet after the blocking defect is resolved.
+
+<details>
+<summary>Coordinator Audit Details</summary>
+
+#### Commands & Exit Codes
+
+- (L2) \`uv run pytest -v\` — exit \`0\`: 79 passed
+- (L3) \`./scripts/run_l3.sh --seeds 3\` — exit \`0\`: 6/6 completed with bounding-box defect on multi-instance seed 3
+
+</details>
+EOF
+expect_fail "blocking finding downgraded to PASS+NOTES" "$tmp_dir/repro-blocking-under-pass-notes.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '### Findings / Follow-ups' contains Blocking finding\(s\).*use '\[VERDICT: FAIL\]'"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/repro-blocking-under-pass-notes.md" >"$tmp_dir/repro-blocking-proper-fail.md"
+expect_pass "blocking finding with FAIL verdict passes" "$tmp_dir/repro-blocking-proper-fail.md"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: PASS]/' \
+  "$tmp_dir/repro-blocking-under-pass-notes.md" >"$tmp_dir/bad-blocking-under-pass.md"
+expect_fail "blocking finding under PASS" "$tmp_dir/bad-blocking-under-pass.md" "cannot issue '\[VERDICT: PASS\]' when '### Findings / Follow-ups' contains Blocking finding\(s\).*use '\[VERDICT: FAIL\]'"
+
+cat >"$tmp_dir/bad-mixed-blocking-and-nonblocking-pass-notes.md" <<EOF
+$(sed '/^- Blocking /a\
+- Non-blocking (`PASS+NOTES`): `src/cli.py:18` — minor formatting cleanup (follow-up: `#99`)' "$tmp_dir/repro-blocking-under-pass-notes.md")
+EOF
+expect_fail "PASS+NOTES with both Blocking and Non-blocking findings" "$tmp_dir/bad-mixed-blocking-and-nonblocking-pass-notes.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '### Findings / Follow-ups' contains Blocking finding\(s\).*use '\[VERDICT: FAIL\]'"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/bad-mixed-blocking-and-nonblocking-pass-notes.md" >"$tmp_dir/valid-fail-with-blocking-and-nonblocking.md"
+expect_pass "FAIL with both Blocking and Non-blocking findings passes" "$tmp_dir/valid-fail-with-blocking-and-nonblocking.md"
+
+sed 's/^\[VERDICT: PASS\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-fail-only-none.md"
+expect_fail "FAIL with only None in Findings" "$tmp_dir/bad-fail-only-none.md" "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding"
+
+sed '/^- `None\.`$/d' "$tmp_dir/bad-fail-only-none.md" >"$tmp_dir/bad-fail-empty-findings.md"
+expect_fail "FAIL with empty Findings" "$tmp_dir/bad-fail-empty-findings.md" "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: FAIL]/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-fail-only-nonblocking.md"
+expect_fail "FAIL with only Non-blocking finding" "$tmp_dir/bad-fail-only-nonblocking.md" "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding"
+
+sed 's/^- Blocking .*/- Blocking (`FAIL` only): None./' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/bad-fail-stub-blocking.md"
+expect_fail "FAIL with stub Blocking finding" "$tmp_dir/bad-fail-stub-blocking.md" "Blocking finding cannot be empty or bare stub"
+
+sed 's/^\[VERDICT: PASS\]$/[VERDICT: PASS+NOTES]/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-notes-no-nonblocking.md"
+expect_fail "PASS+NOTES with only None in Findings" "$tmp_dir/bad-pass-notes-no-nonblocking.md" "'\[VERDICT: PASS\+NOTES\]' requires at least one Non-blocking finding"
+
+sed 's/ (follow-up: `#99`)//' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-missing-followup.md"
+expect_fail "PASS+NOTES Non-blocking missing follow-up" "$tmp_dir/bad-pass-notes-missing-followup.md" "requires a valid 'follow-up:' issue reference"
+
+sed 's/(follow-up: `#99`)/(follow-up: TBD)/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-stub-followup.md"
+expect_fail "PASS+NOTES Non-blocking stub follow-up" "$tmp_dir/bad-pass-notes-stub-followup.md" "requires a valid 'follow-up:' issue reference"
+
+sed '/^- Non-blocking /a\
+- Non-blocking (`PASS+NOTES`): `src/cli.py:44` — second note without link' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-second-missing-followup.md"
+expect_fail "PASS+NOTES second Non-blocking missing follow-up" "$tmp_dir/bad-pass-notes-second-missing-followup.md" "requires a valid 'follow-up:' issue reference"
+
+sed 's/^\[VERDICT: PASS+NOTES\]$/[VERDICT: PASS]/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-with-nonblocking.md"
+expect_fail "PASS with Non-blocking finding" "$tmp_dir/bad-pass-with-nonblocking.md" "cannot issue '\[VERDICT: PASS\]' when '### Findings / Follow-ups' contains Non-blocking finding\(s\).*use '\[VERDICT: PASS\+NOTES\]'"
+
+sed 's/^- Blocking (`FAIL` only):/- **Blocking:**/' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/valid-fail-bold-blocking.md"
+expect_pass "FAIL with bold Blocking label" "$tmp_dir/valid-fail-bold-blocking.md"
+
+sed 's/(follow-up: `#99`)/(follow-up: owner\/repo#104)/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-cross-repo-followup.md"
+expect_pass "PASS+NOTES with cross-repo follow-up reference" "$tmp_dir/valid-pass-notes-cross-repo-followup.md"
+
+sed 's/(follow-up: `#99`)/(follow-up: https:\/\/github.com\/org\/repo\/issues\/104)/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-url-followup.md"
+expect_pass "PASS+NOTES with URL follow-up reference" "$tmp_dir/valid-pass-notes-url-followup.md"
+
+sed 's/ (follow-up: `#99`)/\
+  (follow-up: `#99`)/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/valid-pass-notes-multiline-followup.md"
+expect_pass "PASS+NOTES with wrapped continuation follow-up" "$tmp_dir/valid-pass-notes-multiline-followup.md"
+
+sed 's/^- `None\.`$/- `None.` — verified zero `Blocking` or `Non-blocking` defects./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-backticked-keywords.md"
+expect_pass "PASS mentioning Blocking and Non-blocking in inline backticks" "$tmp_dir/valid-pass-backticked-keywords.md"
+
+sed 's/^- Blocking (`FAIL` only):/- `Blocking`:/' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/bad-fail-backticked-blocking.md"
+expect_fail "FAIL with only backticked Blocking keyword" "$tmp_dir/bad-fail-backticked-blocking.md" "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding"
+
+sed 's/(follow-up: `#99`)/mentioning `follow-up: #99` format/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-backticked-followup.md"
+expect_fail "PASS+NOTES with follow-up only inside inline backticks" "$tmp_dir/bad-pass-notes-backticked-followup.md" "requires a valid 'follow-up:' issue reference"
+
+cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
+[VERDICT: FAIL]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+
+### Summary (L1–L5)
+
+- **L1:** OK.
+- **L2:** OK.
+- **L3:** Failed.
+- **L4:** OK.
+- **L5:** None.
+
+### Runtime L3 Evidence
+
+- Execution: blocked (worker offline)
+- Coverage: Not executed.
+- Metrics: Not collected.
+- Visuals: N/A — blocked before execution.
+
+### Findings / Follow-ups
+
+\`\`\`text
+- Blocking: \`src/runner.py:1\` — fake finding hidden in fenced block
+\`\`\`
+
+### Remaining Human L5 Acceptance
+
+- None.
+
+<details>
+<summary>Coordinator Audit Details</summary>
+
+#### Commands & Exit Codes
+
+- (L2) \`uv run pytest -v\` — exit \`0\`
+
+</details>
+EOF
+rc=0
+bash "$script" "$tmp_dir/bad-fail-fenced-blocking.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
+[[ "$rc" == 1 ]] || fail "fenced Blocking bypass expected exit 1, got $rc"
+grep -q "fenced code blocks are forbidden outside <details>" "$tmp_dir/err" ||
+  fail "fenced Blocking bypass missing fence error: $(cat "$tmp_dir/err")"
+grep -Eq "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding" "$tmp_dir/err" ||
+  fail "fenced Blocking bypass missing findings error: $(cat "$tmp_dir/err")"
+
+sed '/^#### Code Audit & Evidence Notes$/a\
+\
+- Blocking: `src/core.py:9` — historical example discussed only inside collapsed audit details' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-blocking-inside-details.md"
+expect_pass "PASS ignores Blocking text inside collapsed details" "$tmp_dir/valid-pass-blocking-inside-details.md"
+
 echo "[OK] check-verdict.sh"
