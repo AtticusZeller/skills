@@ -302,7 +302,7 @@ sed '/^### Runtime L3 Evidence$/i\
 uv run pytest -v\
 ```\
 ' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-top-fence.md"
-expect_fail "fenced code block in top fold" "$tmp_dir/bad-top-fence.md" "fenced code blocks are forbidden above <details>"
+expect_fail "fenced code block in top fold" "$tmp_dir/bad-top-fence.md" "fenced code blocks are forbidden outside <details>"
 
 sed 's/- \*\*L2:\*\* .*/- **L2:** `uv run ruff check src\/ \&\& uv run pytest -v` passed all tests./' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-top-chain.md"
@@ -452,5 +452,72 @@ expect_fail "blocked without reason" "$tmp_dir/bad-blocked-no-reason.md" "'block
 
 sed '/^- Execution:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-execution.md"
 expect_fail "missing Execution field" "$tmp_dir/bad-missing-execution.md" "missing '- Execution:' field"
+
+sed 's/- \*\*L5:\*\* .*/- **L5:** Inspect the collapsed `<details>` and `<summary>` audit section before merge./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-inline-backtick-details.md"
+expect_pass "valid verdict mentioning <details> in inline backticks" "$tmp_dir/valid-inline-backtick-details.md"
+
+cat >"$tmp_dir/bad-bypass-inline-details.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+
+### Summary (L1–L5)
+
+- **L1:** OK.
+- **L2:** OK.
+- **L3:** OK.
+- **L4:** OK.
+- **L5:** None.
+
+### Runtime L3 Evidence
+
+- Execution: independent
+- Coverage: 3 scenarios across 2 seeds.
+- Metrics: 6/6 passed.
+- Visuals: N/A — pure CLI tool.
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Remaining Human L5 Acceptance
+
+- None. Note: \`<details><summary>fake</summary></details>\`
+
+\`\`\`bash
+uv run pytest -v && bash scripts/all.sh
+\`\`\`
+EOF
+rc=0
+bash "$script" "$tmp_dir/bad-bypass-inline-details.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
+[[ "$rc" == 1 ]] || fail "inline backtick details bypass expected exit 1, got $rc"
+grep -q "missing collapsible '<details>" "$tmp_dir/err" || fail "inline backtick bypass missing layout error: $(cat "$tmp_dir/err")"
+grep -q "fenced code blocks are forbidden outside <details>" "$tmp_dir/err" || fail "inline backtick bypass missing fence error: $(cat "$tmp_dir/err")"
+
+cat >"$tmp_dir/bad-fence-after-details.md" <<EOF
+$(cat "$tmp_dir/valid-pass.md")
+
+\`\`\`bash
+uv run pytest -v && bash scripts/all.sh
+\`\`\`
+EOF
+expect_fail "uncollapsed fenced block after </details>" "$tmp_dir/bad-fence-after-details.md" "fenced code blocks are forbidden outside <details>"
+
+sed 's/<summary>Coordinator Audit Details<\/summary>/`<summary>Coordinator Audit Details<\/summary>`/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-backtick-summary.md"
+expect_fail "summary only inside inline backticks" "$tmp_dir/bad-backtick-summary.md" "missing non-empty '<summary>"
+
+sed 's/- Execution: independent/- Execution: independent-fake/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-exec-independent-fake.md"
+expect_fail "Execution independent-fake rejected" "$tmp_dir/bad-exec-independent-fake.md" "invalid Execution value"
+
+sed 's/- Execution: not-applicable (.*)/- Execution: not-applicable-fake (docs only)/' \
+  "$tmp_dir/valid-not-applicable.md" >"$tmp_dir/bad-exec-na-fake.md"
+expect_fail "Execution not-applicable-fake rejected" "$tmp_dir/bad-exec-na-fake.md" "invalid Execution value"
+
+sed 's/- Execution: blocked (.*)/- Execution: blocked-fake (GPU busy)/' \
+  "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/bad-exec-blocked-fake.md"
+expect_fail "Execution blocked-fake rejected" "$tmp_dir/bad-exec-blocked-fake.md" "invalid Execution value"
 
 echo "[OK] check-verdict.sh"

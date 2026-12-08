@@ -134,12 +134,47 @@ if not has_head_sha:
 if not has_patch_id:
     fail("header", "missing valid '- patch_id: `<40-hex>`' metadata line")
 
+def strip_inline_code(line: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] == "`":
+            run = 1
+            while i + run < n and line[i + run] == "`":
+                run += 1
+            pos = i + run
+            close = -1
+            while pos < n:
+                if line[pos] == "`":
+                    crun = 1
+                    while pos + crun < n and line[pos + crun] == "`":
+                        crun += 1
+                    if crun == run:
+                        close = pos + crun
+                        break
+                    pos += crun
+                else:
+                    pos += 1
+            if close != -1:
+                i = close
+            else:
+                out.append(line[i : i + run])
+                i += run
+        else:
+            out.append(line[i])
+            i += 1
+    return "".join(out)
+
+
 fence_char: str | None = None
 fence_len = 0
 details_open_lines: list[int] = []
 details_depth = 0
 details_unmatched_close = False
 in_fence_by_line: list[bool] = []
+in_details_by_line: list[bool] = []
+details_inner_chunks: list[str] = []
 
 for idx, line in enumerate(lines):
     fence_match = re.match(r"^[ \t]*(`{3,}|~{3,})(.*)$", line)
@@ -149,17 +184,23 @@ for idx, line in enumerate(lines):
             fence_char = marker[0]
             fence_len = len(marker)
             in_fence_by_line.append(True)
+            in_details_by_line.append(details_depth > 0)
             continue
         if marker[0] == fence_char and len(marker) >= fence_len and not rest.strip():
             fence_char = None
             fence_len = 0
             in_fence_by_line.append(True)
+            in_details_by_line.append(details_depth > 0)
             continue
     is_fenced = fence_char is not None
     in_fence_by_line.append(is_fenced)
     if is_fenced:
+        in_details_by_line.append(details_depth > 0)
         continue
-    for tag in re.finditer(r"(?i)<(/?)details(?:\s[^<>]*)?>", line):
+    depth_before = details_depth
+    stripped_code = strip_inline_code(line)
+    tags = list(re.finditer(r"(?i)<(/?)details(?:\s[^<>]*)?>", stripped_code))
+    for tag in tags:
         if tag.group(1) == "":
             details_depth += 1
             details_open_lines.append(idx)
@@ -167,6 +208,10 @@ for idx, line in enumerate(lines):
             details_depth -= 1
             if details_depth < 0:
                 details_unmatched_close = True
+    line_inside_details = depth_before > 0 or details_depth > 0 or bool(tags)
+    in_details_by_line.append(line_inside_details)
+    if line_inside_details:
+        details_inner_chunks.append(stripped_code)
 
 if not details_open_lines:
     fail("layout", "missing collapsible '<details><summary>...</summary>...</details>' audit block")
@@ -179,14 +224,9 @@ else:
         fail("layout", "unclosed '<details>' tag (missing matching '</details>')")
 
 top_lines = lines[:top_end]
-details_lines = lines[top_end:]
 
 if details_open_lines:
-    details_non_fenced = "\n".join(
-        line
-        for offset, line in enumerate(details_lines)
-        if not in_fence_by_line[top_end + offset]
-    )
+    details_non_fenced = "\n".join(details_inner_chunks)
     if not re.search(r"(?is)<summary\b[^>]*>\s*\S.*?</summary>", details_non_fenced):
         fail("layout", "missing non-empty '<summary>...</summary>' inside <details>")
 
@@ -257,13 +297,15 @@ FLAG_RE = re.compile(r"(?:^|\s)--?[a-zA-Z][a-zA-Z0-9_-]*")
 SHELL_CHAIN_RE = re.compile(r"(?:\s&&\s|\s\|\|\s)")
 BACKTICK_CHAIN_RE = re.compile(r"(?:\s&&\s|\s\|\|\s|\s\|\s|;\s)")
 
-for idx, line in enumerate(top_lines):
+for idx, line in enumerate(lines):
+    if in_details_by_line[idx]:
+        continue
     lineno = idx + 1
     sec = line_section.get(idx, "_preamble")
     if re.match(r"^[ \t]*(?:```|~~~)", line):
         fail(
             "top-fold",
-            f"line {lineno}: fenced code blocks are forbidden above <details>",
+            f"line {lineno}: fenced code blocks are forbidden outside <details>",
         )
         continue
     if re.match(r"^\s*\$\s+\S+", line):
@@ -307,7 +349,7 @@ BOILERPLATE_PHRASES = (
 
 for idx, line in enumerate(lines):
     lineno = idx + 1
-    if idx >= top_end and in_fence_by_line[idx]:
+    if in_details_by_line[idx] and in_fence_by_line[idx]:
         continue
     lower = line.lower()
     for phrase in BOILERPLATE_PHRASES:
@@ -363,7 +405,7 @@ if "l3" in sections:
     else:
         exec_norm = exec_raw.lstrip("`").strip()
         mode_match = re.match(
-            r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:`|\b)(.*)$",
+            r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:`(?=\s|$|[(:—–])|(?=\s|$|[(:—–]))(.*)$",
             exec_norm,
             re.IGNORECASE,
         )
