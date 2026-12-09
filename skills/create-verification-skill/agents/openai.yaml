@@ -1,6 +1,6 @@
 interface:
   display_name: "Create Verification Skill"
-  short_description: "Generate a repo-local L3 runtime verification skill"
+  short_description: "Generate a repo-local runtime verification skill"
   default_prompt: "Use $create-verification-skill to survey this repository and generate its runtime verification skill under .agents/skills/verify-<repo> with one proven end-to-end run."
 policy:
   allow_implicit_invocation: false

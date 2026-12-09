@@ -442,12 +442,11 @@ replacements = {
     "<40-char-stable-patch-id>": pid,
     "- rebase_of: `<prior-verified-head-sha>` (delete unless rebase carry-forward)\n": "",
     "<PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>": gates_line,
-    "<1–3 lines checking change surface and architectural alignment against the confirmed issue.>": "Changes stay inside owning modules and match the confirmed issue.",
     "<independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>": exec_line,
-    "<scenarios, seeds/inputs, and key observed metrics; or N/A — <reason>>": "3 scenarios across 2 seeds (6/6 passed, zero leaked processes).",
+    "<high-level scenario count, coverage categories, and key metrics only; or N/A — <reason>>": "3 scenarios across 2 seeds (6/6 passed, zero leaked processes).",
     "<untested scenarios, environments, or edge cases; or None.>": "None.",
     "<inline rendered images, plots, or videos; or N/A — <reason>>": "N/A — pure CLI text output.",
-    "- `None.` (for `PASS`; delete the lines below when passing)\n- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, or violated issue line>\n- Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)": finding_line,
+    "- `None.` (for `PASS`; delete the lines below when passing)\n- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, boundary leak, or mismatch with PR summary>\n- Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)": finding_line,
     "<Ready to merge | Specific decision or additional runtime scenario needed from human>": "Ready to merge.",
 }
 for old, new in replacements.items():

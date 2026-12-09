@@ -29,7 +29,7 @@ mechanism from [references/mechanisms.md](references/mechanisms.md) instead of c
 ## 3. File the guardrail issue
 
 File via `plan-issue` with a prevention table (`## 这类错误由什么来防止` in Chinese issues): one
-row per class (evidence, layer, why stronger layers fail), plus matching `Change` and
+row per class (evidence, layer, why stronger layers fail), plus matching `Task` and
 `Verification` items (one commit per class). Prove every new check fails on the mistake it stops
 (see [references/mechanisms.md](references/mechanisms.md)). Inline exceptions need a reason, expiry,
 and approver. Stop and wait for confirmation.

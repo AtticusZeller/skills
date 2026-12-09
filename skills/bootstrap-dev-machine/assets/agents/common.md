@@ -36,13 +36,15 @@
 
 ## Code
 
+- Treat every codebase you touch as your own long-term responsibility: fix root causes rather than local symptoms, and check that every change fits the repository's long-term architecture and module boundaries.
+- Prefer structural fixes over one-off patches; when a mistake class repeats, turn it into a lasting check or boundary (via `/correct`) instead of piling on workarounds.
 - Omit code comments by default. Express intent through naming, structure, and explicit APIs; enforce lasting constraints with lint rules, type checks, or tests; express tensor shapes and similar constraints in type annotations.
 
 ## Language and Writing Style
 
 ### Language
 
-- Reply and write in Chinese for anything the user reads: answers, reports, and documents read by the user or by both the user and agents.
+- Reply and write in Chinese for anything the user reads: answers, reports, GitHub issues, PR descriptions/comments, and shared docs (when filling an English template, keep fixed headings and code identifiers in English and write prose in Chinese).
 - Write code and identifiers in English.
 - Write documents that only agents read (AGENTS.md, skills, prompts) in English.
 

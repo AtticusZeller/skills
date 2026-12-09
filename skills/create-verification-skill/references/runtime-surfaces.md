@@ -1,7 +1,7 @@
 # Runtime Verification Surfaces
 
 Pick every row that fits the repository or PR (prefer target-repo `verify-<repo>` or `AGENTS.md`
-L3 commands first). Exercise representative coverage — never one trivial happy path — and attach
+runtime commands first). Exercise representative coverage — never one trivial happy path — and attach
 observable visuals inline in PR verdicts via `--attach <file>#<alt>` (`N/A — <reason>` only when
 non-visual).
 

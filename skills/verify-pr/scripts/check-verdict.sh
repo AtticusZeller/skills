@@ -10,16 +10,16 @@ Usage: check-verdict.sh <verdict-file>
 Validate a compact verify-pr verdict comment before posting with gh pr comment.
 
 Checks enforced:
-  - Machine-readable header ([VERDICT: PASS|PASS+NOTES|FAIL], head_sha, patch_id, optional rebase_of, gates)
-  - Compact no-<details> layout: required decision sections (What Shipped, Runtime Evidence,
-    Findings / Follow-ups, Human Decision) and no collapsible <details> audit dumps
+  - Machine-readable header ([VERDICT: PASS|PASS+NOTES|FAIL], head_sha, patch_id, optional rebase_of, concise gates)
+  - Compact human-facing layout: required sections (Runtime Evidence, Findings / Follow-ups,
+    Human Decision); forbids collapsible <details> audit dumps and duplicate What Shipped sections
   - No fenced code blocks, shell prompts, command chains, or raw CLI dumps
   - No unreplaced <...> template placeholders or template instruction boilerplate
-  - Gate badge consistency: PASS/PASS+NOTES cannot report FAIL or BLOCKED in - gates:
+  - Gate badge hygiene: concise (<= 120 chars), and PASS/PASS+NOTES cannot report FAIL or BLOCKED
   - Runtime execution gate: PASS/PASS+NOTES cannot use blocked, missing, or invalid Execution;
     rebase-carry-forward requires rebase_of; not-applicable and blocked require a reason
-  - Structured runtime evidence: Execution: independent requires non-empty Tested, Not Covered (Gaps),
-    and Visuals (N/A Visuals requires a concrete reason)
+  - Structured runtime evidence: Execution: independent requires concise non-empty Tested (<= 500 chars),
+    Not Covered (Gaps), and Visuals (N/A Visuals requires a concrete reason)
   - Findings-Verdict consistency: Blocking findings require [VERDICT: FAIL]; FAIL requires at least one
     Blocking finding; PASS forbids Non-blocking findings; PASS+NOTES requires Non-blocking findings
     with valid follow-up references
@@ -159,13 +159,19 @@ if not has_patch_id:
     fail("header", "missing valid '- patch_id: `<40-hex>`' metadata line")
 if gates_val is None:
     fail("header", "missing valid '- gates: `<status>`' metadata line")
-elif verdict in ("PASS", "PASS+NOTES"):
+else:
     cleaned_gates = gates_val.strip().strip("`")
-    if re.search(r"(?i)\b(?:fail(?:ed)?|blocked)\b", cleaned_gates):
+    if len(cleaned_gates) > 120:
         fail(
             "header",
-            f"cannot issue '[VERDICT: {verdict}]' when '- gates:' reports failure or block ({gates_val!r})",
+            f"'- gates:' is too long ({len(cleaned_gates)} chars > 120); keep it a concise status badge without listing passing checks",
         )
+    if verdict in ("PASS", "PASS+NOTES"):
+        if re.search(r"(?i)\b(?:fail(?:ed)?|blocked)\b", cleaned_gates):
+            fail(
+                "header",
+                f"cannot issue '[VERDICT: {verdict}]' when '- gates:' reports failure or block ({gates_val!r})",
+            )
 
 
 def split_inline_code(line: str) -> list[tuple[bool, str]]:
@@ -253,17 +259,16 @@ if details_tag_lines:
 sections: dict[str, list[tuple[int, str]]] = {}
 section_heading_counts: dict[str, int] = {}
 section_keys = {
-    "shipped": re.compile(r"^### What Shipped$"),
     "runtime": re.compile(r"^### Runtime Evidence$"),
     "findings": re.compile(r"^### Findings / Follow-ups$"),
     "decision": re.compile(r"^### Human Decision$"),
 }
 section_labels = {
-    "shipped": "### What Shipped",
     "runtime": "### Runtime Evidence",
     "findings": "### Findings / Follow-ups",
     "decision": "### Human Decision",
 }
+FORBIDDEN_HEADING_RE = re.compile(r"^### What Shipped$", re.IGNORECASE)
 
 current_section = "_preamble"
 sections[current_section] = []
@@ -275,6 +280,11 @@ for idx, line in enumerate(lines):
         continue
     stripped = line.strip()
     if stripped.startswith("### "):
+        if FORBIDDEN_HEADING_RE.match(stripped):
+            fail(
+                "layout",
+                f"line {idx + 1}: '### What Shipped' duplicates PR Summary and is forbidden; put mismatches in '### Findings / Follow-ups' and scope details in the Coordinator handoff receipt",
+            )
         matched_key = None
         for key, pat in section_keys.items():
             if pat.match(stripped):
@@ -296,7 +306,7 @@ for idx, line in enumerate(lines):
     sections.setdefault(current_section, []).append((idx + 1, line))
     line_section[idx] = current_section
 
-for key in ("shipped", "runtime", "findings", "decision"):
+for key in ("runtime", "findings", "decision"):
     if key not in section_heading_counts:
         fail("layout", f"missing required section '{section_labels[key]}'")
 
@@ -308,9 +318,6 @@ def has_substantive_content(section_lines: list[tuple[int, str]]) -> bool:
             return True
     return False
 
-
-if "shipped" in sections and not has_substantive_content(sections["shipped"]):
-    fail("layout", "'### What Shipped' must describe what changed and architectural alignment")
 
 if "decision" in sections and not has_substantive_content(sections["decision"]):
     fail(
@@ -478,6 +485,13 @@ if "runtime" in sections:
                 "runtime-evidence",
                 "'- Tested:' cannot be N/A when Execution is 'independent'",
             )
+        else:
+            tested_no_urls = re.sub(r"https?://\S+", "", tested_val).strip()
+            if len(tested_no_urls) > 500:
+                fail(
+                    "runtime-evidence",
+                    f"'- Tested:' is too long ({len(tested_no_urls)} chars > 500); summarize scenario counts and key metrics for humans and move granular entity lists to the Coordinator handoff receipt",
+                )
 
         gaps_val = runtime_fields.get("gaps", "").strip()
         if not gaps_val:

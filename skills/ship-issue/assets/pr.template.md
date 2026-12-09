@@ -7,11 +7,11 @@ Closes #<issue>
 ## Gates
 
 - Head SHA: `<40-char-head-sha>`
-- Repo checks: `PASS` (attach details only on failure, deviation, or narrowed scope)
+- Repo checks: `PASS`
 
 ## Risks / Not Proven
 
-- <Anomalies, cross-repo notes, or paths not exercised; `None.` if clean.>
+- <Failed/skipped/narrowed checks, anomalies, cross-repo notes, or paths not exercised; `None.` if clean.>
 
 ## Attention
 
