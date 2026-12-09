@@ -26,4 +26,4 @@ Read <abs-path-to-this-skill>/references/worker.md before anything else.
 
 Follow that line with the active playbook's dispatch fields, scope, and expected receipt format. Reuse existing deterministic scripts from the atomic skills instead of restating their checks in prose.
 
-Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/` (`worker.md` and `playbooks/`) in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
+Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md` and `pstack/skills/poteto-mode/worker.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
