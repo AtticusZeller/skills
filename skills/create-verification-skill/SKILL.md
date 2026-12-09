@@ -1,12 +1,12 @@
 ---
 name: create-verification-skill
-description: Generate a repository-local runtime verification skill, named verify- plus the repository name, that launches real entry points or services, drives representative scenarios, captures quantitative and visual evidence, and cleans up safely. Use for /create-verification-skill or when a repository lacks scripted L3 runtime verification.
+description: Generate a repository-local runtime verification skill, named verify- plus the repository name, that launches real entry points or services, drives representative scenarios, captures quantitative and visual evidence, and cleans up safely. Use for /create-verification-skill or when a repository lacks scripted runtime verification.
 disable-model-invocation: true
 ---
 
 # Create a Verification Skill
 
-Give a repository a repeatable, cold-reader L3 runtime verification skill (`verify-<repo>`) that
+Give a repository a repeatable, cold-reader runtime verification skill (`verify-<repo>`) that
 `ship-issue` and `verify-pr` can discover and run.
 
 ## 1. Survey the repository (read-only)

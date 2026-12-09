@@ -35,4 +35,4 @@
 |---|---|
 | <Checked invariant> | `<command or CI check>` |
 | `README.md` (`<= 150`) and `AGENTS.md` (`<= 100`) length | `bash scripts/check-docs.sh docs --readme --agents` |
-| <Judgment rule that no tool can decide> | Code review (`L4`) |
+| <Judgment rule that no tool can decide> | Code review |

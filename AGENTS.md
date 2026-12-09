@@ -40,4 +40,4 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 | `README.md` (`<= 150`), `AGENTS.md` (`<= 100`), and `common.md` (`<= 100`) length | `bash scripts/validate-skills.sh` (`check-docs.sh`) |
 | Manifest scopes, personal-only `skills/`, `SKILL.md` `< 80` lines (ratchet), manual-only dual switches, dangling `/skill` refs, no per-skill `README*` | `node scripts/skills-manifest.mjs check` |
 | Skill frontmatter, asset executable helpers, and per-skill regression tests | `bash scripts/validate-skills.sh` |
-| `README.md` human-facing vs `AGENTS.md` agent-facing, eval & PR verification quality | Code review (`L4`) |
+| `README.md` human-facing vs `AGENTS.md` agent-facing, eval & PR verification quality | Code review |
