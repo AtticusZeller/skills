@@ -38,7 +38,7 @@ Read the confirmed issue and changed files in full (not only hunks), then check 
 1. **Silent L2 re-run**: independently run target-repo `AGENTS.md` L2 gates (never edit code). Passing L2 needs no log dump; if any gate fails, immediately return `[VERDICT: FAIL]` to Owner.
 2. **Independent multi-scenario L3**: focus effort on runtime evidence from broader or alternate scenarios using the repo's `verify-<repo>` skill (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up if repeatedly absent). Record metrics, visuals, and explicit `Not Covered (Gaps)`; never rely solely on PR-pasted logs.
 3. **Architecture & shortcut audit**: check module boundaries, edge cases, cleanup, and allowlisted `repo-docs`; flag AI shortcuts or unscoped platform/environment hardcoding in generic modules.
-4. **Hard L3 & no defect downgrading**: if required L3 cannot run, never issue `PASS` or `PASS+NOTES` — post `[VERDICT: FAIL]` with `Execution: blocked (<reason>)` (or `[STOP-THE-LINE]` if the contract itself is unexecutable). Any provably wrong L3 behavior or unscoped hardcoding MUST be `Blocking` (`FAIL`), never downgraded to `PASS+NOTES`.
+4. **Hard L3 & no defect downgrading**: if required L3 cannot run, never issue `PASS` or `PASS+NOTES` — post `[VERDICT: FAIL]` with `Execution: blocked (<reason>)` (or `[STOP-THE-LINE]` per [agent-handoff.md](../plan-issue/references/agent-handoff.md) if the contract itself is unexecutable). Any provably wrong L3 behavior or unscoped hardcoding MUST be `Blocking` (`FAIL`), never downgraded to `PASS+NOTES`.
 
 ## 4. Validate, post compact L5 verdict, and reply concisely
 
@@ -53,4 +53,4 @@ gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<
 - **`[VERDICT: PASS]`**: L1–L4 pass on `headRefOid` with independent (or valid carry-forward / `not-applicable`) L3 and `None.` findings.
 - **`[VERDICT: PASS+NOTES]`**: zero `Blocking` findings; file `follow-up: #<issue>` for each `Non-blocking` note.
 - **`[VERDICT: FAIL]`**: one or more `Blocking` findings (failing L2/L3, provable L3 defect, unscoped hardcoding, contract violation, or blocked L3). Drop unverified findings.
-- **Chat reply**: after posting the comment, reply in at most 5–6 lines covering only the verdict header, `Not Covered (Gaps)`, findings/risks, and L5 merge/test recommendation.
+- **Chat reply**: after posting the comment, reply using the <= 6 line Verdict Summary template in [agent-handoff.md](../plan-issue/references/agent-handoff.md).

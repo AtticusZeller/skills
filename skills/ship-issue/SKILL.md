@@ -34,8 +34,8 @@ bash <this-skill>/scripts/start-task.sh --template
 
 ## 2. Implement and stop the line when needed
 
-- Implement every `Change` item strictly inside confirmed scope; fix root causes and never weaken tests or silence checks.
-- **Stop the line** if an assumption fails, a contract is undefined, or base changes invalidate the plan: halt affected items, post `[STOP-THE-LINE]` on the issue (evidence, options, blocked items), and wait for Coordinator + human to re-post `[CONFIRMED]`.
+- Implement every task item strictly inside confirmed scope; fix root causes and never weaken tests or silence checks.
+- **Stop the line** if an assumption fails, a contract is undefined, or base changes invalidate the plan: halt affected items, post `[STOP-THE-LINE]` on the issue using [agent-handoff.md](../plan-issue/references/agent-handoff.md), and wait for Coordinator + human to re-post `[CONFIRMED]`.
 
 ## 3. Run baseline gates silently
 
@@ -50,4 +50,4 @@ Optional repo hooks (skip if absent):
 1. Update the PR body (`gh pr edit <pr> -R <owner/repo> --body-file <file>`) with a high-level `## Summary` (architecture impact and shipped capability), `Head SHA` + gate pass status (no L1–L4 command log dumps, no generic L5 diff-review section), and `## Risks / Not Proven` (`None.` when clean). Refresh after every push.
 2. Push the final head SHA, mark ready (`gh pr ready <pr> -R <owner/repo>`), rebase onto `<remote>/<base>` if required, and babysit CI until green.
 3. Hand off to independent `/verify-pr` (unless explicitly waived by the human) and resolve confirmed findings.
-4. **Completion handoff**: output a 3–5 line card only (status, PR link, anomalies/uncovered items; omit implementation steps) so Coordinator can relay it directly to the human.
+4. **Completion handoff**: output only the 3–5 line Completion Card from [agent-handoff.md](../plan-issue/references/agent-handoff.md) (omit implementation steps) so Coordinator can relay it directly to the human.

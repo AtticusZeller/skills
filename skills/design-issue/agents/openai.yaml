@@ -1,6 +1,0 @@
-interface:
-  display_name: "Design Issue"
-  short_description: "Align goals, module/interface boundaries, and expected L3 evidence in a GitHub design issue before plan-issue."
-  default_prompt: "Use $design-issue to draft or iterate a lightweight GitHub design-discussion issue covering goals, module/interface boundaries, and expected L3 evidence."
-policy:
-  allow_implicit_invocation: false

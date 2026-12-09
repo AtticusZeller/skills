@@ -1,31 +1,27 @@
 ## Goal
 
-<What to accomplish and why now. Link the design issue or `docs/<topic>-spec.md` instead of restating it. For bugs: reproduction, observed vs expected behavior, and verified root cause.>
+- **Feature**: <What to accomplish and why now; link the upstream design RFC issue or `docs/<topic>-spec.md` instead of restating it.>
+- **Bug**: <Reproduction steps, observed vs expected behavior, and verified root cause with evidence.>
 
-## Design & Boundaries
+## Boundaries
 
-- Module / interface changes: <how owning modules and public interfaces change>
-- Owning module: `<path>` — <ownership reason>
+```text
+<repo>/
+├── <owning-module>/        # modify: <interface or behavior change>
+│   └── <file-or-submodule> # add|edit: <role>
+└── <other-module>/         # untouched / preserve: <boundary>
+```
+
 - Preserve: <existing contracts, invariants, submodule split, and config-injection boundaries>
 - Out of scope: <explicit non-goals>
 
-## L3 Verification
+## Verification
 
-- <Runtime scenario(s), required metrics or visual evidence, and pass criteria; or `N/A — <reason>`>
+- <Runtime scenario(s), expected metrics or visual evidence, and pass criteria; or `N/A — <reason>`>
 
-## Task: <observable goal>
+## Task: <feature slice or bug fix goal>
 
-**Change**
-
-- [ ] <Concrete implementation requirement>
-
-**Specialized Gates** (delete when repo baseline L1–L3 suffice)
-
-- [ ] <Only task-specific L1–L3 additions or narrowed scope beyond repo `AGENTS.md` gates>
-
-**Done**
-
-- [ ] <Observable outcome someone else can verify — never "implemented" or "tests pass">
+- [ ] <Concrete implementation item> (`<module/file>`)
 
 ## Open questions
 
