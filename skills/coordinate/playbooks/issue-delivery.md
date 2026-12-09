@@ -11,4 +11,4 @@ Multi-agent GitHub delivery loop across `design-rfc`, `plan-issue`, `ship-issue`
 5. **Handle verdict & relay to human**:
    - On `FAIL`: route Verifier's detailed receipt straight back to Owner internally (keep intermediate `FAIL` rounds off the PR timeline); once Owner re-pushes, refresh the PR and re-verify.
    - On `PASS` or `PASS+NOTES`: distill Verifier's receipt into the human-facing verdict (`patch-id.sh --template`), keeping `[VERDICT]`, `head_sha`, `patch_id`, `Execution`, `Not Covered (Gaps)`, and Findings faithful to Verifier's result; validate with `check-verdict.sh`, post the final comment (attaching visuals), open any follow-up issues, and send the human the `<= 5`-line Decision Relay.
-   - On `[STOP-THE-LINE]`: align with the human, update the issue to the current plan, and re-confirm before resuming.
+   - On `[STOP-THE-LINE]` (returned by a worker via template 4 when a confirmed assumption breaks or required verification cannot execute): align with the human, update the issue to the current plan, and re-confirm before resuming.
