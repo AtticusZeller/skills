@@ -4,21 +4,17 @@
 - rebase_of: `<prior-verified-head-sha>` (delete unless rebase carry-forward)
 - gates: `<PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>`
 
-### What Shipped
-
-- <1–3 lines checking change surface and architectural alignment against the confirmed issue.>
-
 ### Runtime Evidence
 
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
-- Tested: <scenarios, seeds/inputs, and key observed metrics; or N/A — <reason>>
+- Tested: <high-level scenario count, coverage categories, and key metrics only; or N/A — <reason>>
 - Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
 - Visuals: <inline rendered images, plots, or videos; or N/A — <reason>>
 
 ### Findings / Follow-ups
 
 - `None.` (for `PASS`; delete the lines below when passing)
-- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, or violated issue line>
+- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, boundary leak, or mismatch with PR summary>
 - Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)
 
 ### Human Decision

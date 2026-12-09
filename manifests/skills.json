@@ -13,6 +13,7 @@
   },
   "skills": [
     { "name": "remote-machines", "source": "personal", "scope": "global" },
+    { "name": "coordinate", "source": "personal", "scope": "global" },
     { "name": "design-rfc", "source": "personal", "scope": "global" },
     { "name": "plan-issue", "source": "personal", "scope": "global" },
     { "name": "ship-issue", "source": "personal", "scope": "global" },

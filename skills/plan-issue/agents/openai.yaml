@@ -1,6 +1,6 @@
 interface:
   display_name: "Plan Issue"
-  short_description: "Coordinator workflow: plan a feature or bug fix in a concise GitHub issue with module tree and verification scope."
+  short_description: "Plan a feature or bug fix in a concise GitHub issue with module tree and verification scope."
   default_prompt: "Use $plan-issue to investigate the codebase, author a concise feature or bug-fix implementation issue with a module boundary tree and verification scope, and request human confirmation."
 policy:
   allow_implicit_invocation: false

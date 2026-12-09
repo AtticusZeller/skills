@@ -1,0 +1,6 @@
+interface:
+  display_name: "Coordinate"
+  short_description: "Multi-agent Coordinator: sole GitHub publisher dispatching local Owner and Verifier workers via kickoff-injected receipts."
+  default_prompt: "Use $coordinate to orchestrate multi-agent delivery across plan-issue, ship-issue, and verify-pr as the sole GitHub publisher using kickoff-injected worker receipts."
+policy:
+  allow_implicit_invocation: false

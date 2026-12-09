@@ -52,10 +52,6 @@ cat >"$tmp_dir/valid-pass.md" <<EOF
 - patch_id: \`$pid1\`
 - gates: \`PASS\`
 
-### What Shipped
-
-- Changes stay inside the owning module and preserve existing CLI and schema contracts.
-
 ### Runtime Evidence
 
 - Execution: independent
@@ -82,10 +78,6 @@ cat >"$tmp_dir/valid-pass-na-visual.md" <<EOF
 - patch_id: \`$pid1\`
 - gates: \`PASS\`
 
-### What Shipped
-
-- Updated CLI parser inside the owning module while keeping backward compatibility intact.
-
 ### Runtime Evidence
 
 - Execution: independent
@@ -110,10 +102,6 @@ cat >"$tmp_dir/valid-rebase.md" <<EOF
 - rebase_of: \`$sha1\`
 - gates: \`PASS (rebase carry-forward)\`
 
-### What Shipped
-
-- Patch identity matches the previously verified head commit with no diff changes outside confirmed scope.
-
 ### Runtime Evidence
 
 - Execution: rebase-carry-forward
@@ -137,10 +125,6 @@ cat >"$tmp_dir/valid-not-applicable.md" <<EOF
 - patch_id: \`$pid1\`
 - gates: \`static/tests PASS, runtime N/A\`
 
-### What Shipped
-
-- Documentation-only update matching current repository code and git history.
-
 ### Runtime Evidence
 
 - Execution: not-applicable (docs-only Markdown change with no executable runtime path)
@@ -163,10 +147,6 @@ cat >"$tmp_dir/valid-fail-blocked.md" <<EOF
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
 - gates: \`static/tests PASS, runtime BLOCKED (GPU host unavailable)\`
-
-### What Shipped
-
-- Static changes stay inside the owning runner module and pass unit checks, but runtime behavior is unverified.
 
 ### Runtime Evidence
 
@@ -212,11 +192,21 @@ sed 's/^- gates: .*/- gates: `runtime BLOCKED (offline)`/' \
   "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-gates-blocked.md"
 expect_fail "PASS+NOTES with BLOCKED in gates header" "$tmp_dir/bad-pass-notes-gates-blocked.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '- gates:' reports failure or block"
 
-sed '/^### What Shipped$/d; /Changes stay inside/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-shipped.md"
-expect_fail "missing What Shipped section" "$tmp_dir/bad-missing-shipped.md" "missing required section '### What Shipped'"
+sed '/^### Runtime Evidence$/i\
+### What Shipped\
+\
+- Duplicated PR summary prose.\
+' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-what-shipped-forbidden.md"
+expect_fail "What Shipped section forbidden" "$tmp_dir/bad-what-shipped-forbidden.md" "'### What Shipped' duplicates PR Summary and is forbidden"
 
-sed 's/- Changes stay inside.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-stub-shipped.md"
-expect_fail "stub What Shipped section" "$tmp_dir/bad-stub-shipped.md" "'### What Shipped' must describe"
+sed 's|^- gates: .*|- gates: `PASS (ruff check robolab/eval tests/test_sim_service.py including TID251, uvx tach check, 72 offline unit tests, git lfs status, SPDX, DCO)`|' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-long-gates.md"
+expect_fail "verbose gates list rejected" "$tmp_dir/bad-long-gates.md" "'- gates:' is too long"
+
+long_tested="$(python3 -c 'print("5 tasks (43 prims): " + ", ".join(f"obj_{i} -> objects/ycb/item_{i}.usd" for i in range(25)))')"
+sed "s|^- Tested: .*|- Tested: $long_tested|" \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-long-tested.md"
+expect_fail "verbose Tested entity enumeration rejected" "$tmp_dir/bad-long-tested.md" "'- Tested:' is too long"
 
 sed 's/- Ready to merge.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-stub-l5.md"
 expect_fail "stub Human Decision section" "$tmp_dir/bad-stub-l5.md" "'### Human Decision' must state"
@@ -228,11 +218,11 @@ uv run pytest -v\
 ' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-fence.md"
 expect_fail "fenced code block forbidden" "$tmp_dir/bad-fence.md" "fenced code blocks and raw log dumps are forbidden"
 
-sed 's/- Changes stay inside.*/- `uv run ruff check src\/ \&\& uv run pytest -v` passed all tests./' \
+sed 's/- Tested: .*/- Tested: `uv run ruff check src\/ \&\& uv run pytest -v` passed all tests./' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-chain.md"
 expect_fail "chained command forbidden" "$tmp_dir/bad-chain.md" "chained shell commands|chained command"
 
-sed 's/- Changes stay inside.*/- `bash scripts\/check-all.sh` passed cleanly./' \
+sed 's/- Tested: .*/- Tested: `bash scripts\/check-all.sh` passed cleanly./' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-cli.md"
 expect_fail "raw CLI command forbidden outside L5" "$tmp_dir/bad-cli.md" "raw CLI command"
 
@@ -317,10 +307,6 @@ cat >"$tmp_dir/repro-skipped-remote-rerun.md" <<EOF
 - patch_id: \`$pid1\`
 - gates: \`static/tests PASS\`
 
-### What Shipped
-
-- Static diff matches the confirmed issue.
-
 ### Runtime Evidence
 
 - Execution: blocked (skipped remote re-run per offline review scope)
@@ -379,10 +365,6 @@ cat >"$tmp_dir/repro-blocking-under-pass-notes.md" <<EOF
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
 - gates: \`PASS\`
-
-### What Shipped
-
-- Updated perception pipeline within the owning module without breaking existing schemas.
 
 ### Runtime Evidence
 
@@ -489,10 +471,6 @@ cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
 - gates: \`static/tests PASS, runtime BLOCKED\`
-
-### What Shipped
-
-- Static changes stay within scope.
 
 ### Runtime Evidence
 
