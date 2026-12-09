@@ -36,11 +36,8 @@ bash <this-skill>/scripts/issue-status.sh --template
 ```
 
 - Open the issue in the repo whose code changes (`-R <owner/repo>`); split large features or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
-- In `## Goal`, keep only the matching **Feature** (link upstream RFC/spec) or **Bug** (repro, observed vs expected, verified root cause) bullet.
-- In `## Boundaries`, include a repo directory tree sketch showing which modules change vs stay untouched, plus `Preserve` and `Out of scope`.
-- In `## Verification`, state runtime scenarios and evidence (or `N/A — <reason>` when runtime verification is unnecessary).
-- Under `## Task:`, list concrete `- [ ]` implementation items with affected module/file sketch; omit routine gate commands and `Done` checklists (`ship-issue` and `verify-pr` run repo gates automatically).
-- Put unresolved choices under `## Open questions` with options. On `[STOP-THE-LINE]`, align with the human, update the issue body to the current plan only, and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
+- Follow the template sections verbatim: keep only the matching Feature or Bug bullet, omit routine gate commands (`ship-issue` and `verify-pr` run repo gates automatically), and delete empty optional sections.
+- On `[STOP-THE-LINE]`, align with the human, update the issue body to the current plan only, and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
 
 ## 4. Confirm, report, and hand off
 

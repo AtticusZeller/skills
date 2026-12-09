@@ -47,7 +47,7 @@ Optional repo hooks (skip if absent):
 
 ## 4. Update PR, babysit CI, and hand off
 
-1. Update the PR body (`gh pr edit <pr> -R <owner/repo> --body-file <file>`) with a high-level `## Summary` (architecture impact and shipped capability), `Head SHA` + gate pass status (no L1–L4 command log dumps, no generic L5 diff-review section), and `## Risks / Not Proven` (`None.` when clean). Refresh after every push.
+1. Fill the PR template (`gh pr edit <pr> -R <owner/repo> --body-file <file>`) without pasting passing command logs, and refresh `Head SHA` and gate status after every push.
 2. Push the final head SHA, mark ready (`gh pr ready <pr> -R <owner/repo>`), rebase onto `<remote>/<base>` if required, and babysit CI until green.
 3. Hand off to independent `/verify-pr` (unless explicitly waived by the human) and resolve confirmed findings.
 4. **Completion handoff**: output only the 3–5 line Completion Card from [agent-handoff.md](../plan-issue/references/agent-handoff.md) (omit implementation steps) so Coordinator can relay it directly to the human.
