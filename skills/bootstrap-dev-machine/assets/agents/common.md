@@ -55,3 +55,9 @@
 
 - Apply a deletion test to every sentence: drop background, repetition, pleasantries, and closing summaries that add nothing actionable.
 - Use direct declarative sentences and concrete words, avoiding template contrasts such as "not X but Y"; use headers and lists only for parallel items, branches, or ordered steps.
+
+### Signal and Reporting
+
+- Report for human decisions: lead with intent, outcome, risks, and unknowns, and omit routine step narration.
+- Keep passing repository gates silent by default: state the pass status without pasting passing logs, and expand details only on failure, deviation, or coverage gaps.
+- Link to an issue, PR, or doc instead of restating its content across channels.

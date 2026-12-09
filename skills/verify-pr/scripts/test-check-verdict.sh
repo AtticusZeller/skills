@@ -50,48 +50,26 @@ cat >"$tmp_dir/valid-pass.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L4 PASS\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Changes stay inside the owning module and preserve existing CLI contracts.
-- **L2:** All unit, lint, and regression checks pass on the PR head.
-- **L3:** Independent multi-seed runtime verification passed with clean teardown.
-- **L4:** Diff matches every confirmed task and documentation rules remain satisfied.
-- **L5:** Inspect the attached visual renders and decide whether to merge.
+- Changes stay inside the owning module and preserve existing CLI and schema contracts.
 
 ### Runtime L3 Evidence
 
 - Execution: independent
-- Coverage: 3 representative tasks across 3 seeds each with randomized initial states.
-- Metrics: 9/9 passed, mean latency 42ms, 0 NaN values, 0 leaked processes.
+- Tested: 3 representative tasks across 3 randomized seeds (9/9 passed, mean latency 42ms, 0 NaN values, 0 leaked processes).
+- Not Covered (Gaps): None.
 - Visuals: ![Depth and mask overlay](./l3-overlay.png)
 
 ### Findings / Follow-ups
 
 - \`None.\`
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- Review the rendered overlay image above and confirm merge readiness.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L1) \`git diff --name-only origin/main...HEAD && git diff --check origin/main...HEAD\` — exit \`0\`: scoped to owning files only
-- (L2) \`uv run pytest -v tests/test_core.py\` — exit \`0\`: 42 passed
-- (L3) \`./scripts/run_eval.sh --seeds 3 --randomize\` — exit \`0\`: 9/9 passed
-
-#### Code Audit & Evidence Notes
-
-- \`src/core.py:42\` — verified edge-case handling for empty payloads and generic \`Vec<f32>\` serialization.
-
-\`\`\`text
-Traceback snippet example: <module> handled cleanly with p < 0.05 and latency < 10ms
-\`\`\`
-
-</details>
+- Ready to merge after inspecting the rendered overlay above.
 EOF
 expect_pass "valid PASS independent with visual" "$tmp_dir/valid-pass.md"
 
@@ -102,39 +80,26 @@ cat >"$tmp_dir/valid-pass-na-visual.md" <<EOF
 [VERDICT: PASS+NOTES]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L4 PASS\`
 
-### Summary (L1-L5)
+### What Shipped
 
-- **L1:** Module boundaries and backward compatibility are intact.
-- **L2:** Automated test suite and linter pass without errors.
-- **L3:** Independent CLI invocation verified happy paths and invalid-input errors.
-- **L4:** Diff matches the confirmed issue; one non-blocking cleanup filed.
-- **L5:** Confirm release readiness after reading the summary.
+- Updated CLI parser inside the owning module while keeping backward compatibility intact.
 
 ### Runtime L3 Evidence
 
 - Execution: independent
-- Coverage: Valid payloads, malformed JSON, empty files, and repeated runs.
-- Metrics: 6/6 scenarios matched expected exit codes; 0 temp files leaked.
+- Tested: Valid payloads, malformed JSON, empty files, and repeated runs (6/6 exit codes matched; 0 temp files leaked).
+- Not Covered (Gaps): Windows CRLF streaming over pipes was not exercised.
 - Visuals: N/A — pure CLI text output with no visual artifact.
 
 ### Findings / Follow-ups
 
 - Non-blocking (\`PASS+NOTES\`): \`src/cli.py:18\` — consider supporting colorized output (follow-up: \`#99\`)
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- After merge, run \`bash scripts/install-skills.sh\` to sync local copies.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`bash scripts/validate.sh\` — exit \`0\`: all checks passed
-- (L3) \`./bin/tool --check sample.json\` — exit \`0\`: validated 6 fixtures
-
-</details>
+- Ready to merge; after merge, run \`bash scripts/install-skills.sh\` to sync local copies.
 EOF
 expect_pass "valid PASS+NOTES independent with Visuals N/A reason" "$tmp_dir/valid-pass-na-visual.md"
 
@@ -143,38 +108,26 @@ cat >"$tmp_dir/valid-rebase.md" <<EOF
 - head_sha: \`$sha2\`
 - patch_id: \`$pid1\`
 - rebase_of: \`$sha1\`
+- gates: \`L1–L4 PASS (rebase carry-forward)\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Patch identity matches the previously verified commit exactly.
-- **L2:** CI checks are green on the rebased head commit.
-- **L3:** Runtime verification carried forward from the prior verified head via identical patch-id.
-- **L4:** Rebase introduced no diff changes outside the prior verified scope.
-- **L5:** Ready for human merge decision.
+- Patch identity matches the previously verified head commit with no diff changes outside confirmed scope.
 
 ### Runtime L3 Evidence
 
 - Execution: rebase-carry-forward
-- Coverage: Carried forward from \`$sha1\` with identical stable patch-id.
-- Metrics: Prior independent run metrics unchanged (9/9 passed).
+- Tested: Carried forward from \`$sha1\` with identical stable patch-id (9/9 passed).
+- Not Covered (Gaps): None beyond prior verdict on \`$sha1\`.
 - Visuals: Carried forward from prior verdict comment on \`$sha1\`.
 
 ### Findings / Follow-ups
 
 - \`None.\`
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- None.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L1) \`bash patch-id.sh --compare $pid1\` — exit \`0\`: exact patch-id match
-
-</details>
+- Ready to merge.
 EOF
 expect_pass "valid PASS rebase-carry-forward with rebase_of" "$tmp_dir/valid-rebase.md"
 
@@ -182,38 +135,26 @@ cat >"$tmp_dir/valid-not-applicable.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L2 PASS, L3 N/A\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Documentation allowlist and heading structure checks pass.
-- **L2:** Markdown linter and repository validation pass.
-- **L3:** Not applicable because the change only updates static Markdown documentation.
-- **L4:** Claims match the current code and git history.
-- **L5:** Confirm prose clarity before merge.
+- Documentation-only update matching current repository code and git history.
 
 ### Runtime L3 Evidence
 
 - Execution: not-applicable (docs-only Markdown change with no executable runtime path)
-- Coverage: N/A — no runtime code modified.
-- Metrics: N/A — no runtime code modified.
+- Tested: N/A — no runtime code modified.
+- Not Covered (Gaps): None.
 - Visuals: N/A — static documentation diff only.
 
 ### Findings / Follow-ups
 
 - \`None.\`
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- Confirm documentation wording before merge.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`bash scripts/check-docs.sh\` — exit \`0\`: allowlist and length clean
-
-</details>
+- Ready to merge once prose clarity looks good.
 EOF
 expect_pass "valid PASS not-applicable with reason" "$tmp_dir/valid-not-applicable.md"
 
@@ -221,96 +162,84 @@ cat >"$tmp_dir/valid-fail-blocked.md" <<EOF
 [VERDICT: FAIL]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L2 PASS, L3 BLOCKED (GPU host unavailable)\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Module boundaries and static schema checks pass.
-- **L2:** Unit tests and linter pass on the PR head.
-- **L3:** Blocked because no GPU worker was free to execute required live verification.
-- **L4:** Code audit found no static defects, but required runtime evidence is unverified.
-- **L5:** Not ready for merge until independent L3 verification completes.
+- Static changes stay inside the owning runner module and pass unit checks, but runtime behavior is unverified.
 
 ### Runtime L3 Evidence
 
 - Execution: blocked (GPU host unavailable during verification window)
-- Coverage: Not executed.
-- Metrics: Not collected.
+- Tested: Not executed.
+- Not Covered (Gaps): All live GPU rollout scenarios remain unverified.
 - Visuals: N/A — runtime verification blocked before rendering.
 
 ### Findings / Follow-ups
 
 - Blocking (\`FAIL\` only): \`src/runner.py:1\` — required independent L3 verification could not execute due to unavailable GPU host.
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- Re-run verification once GPU capacity is available.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`uv run pytest -v\` — exit \`0\`: 24 passed
-- (L3) \`ssh gpu-box nvidia-smi\` — exit \`1\`: all slots occupied
-
-</details>
+- Hold merge; re-run independent L3 verification once GPU capacity is available.
 EOF
 expect_pass "valid FAIL with Execution blocked" "$tmp_dir/valid-fail-blocked.md"
 
-cat >"$tmp_dir/bad-missing-details.md" <<EOF
-[VERDICT: PASS]
-- head_sha: \`$sha1\`
-- patch_id: \`$pid1\`
-
-### Summary (L1–L5)
-
-- **L1:** OK.
-- **L2:** OK.
-- **L3:** OK.
-- **L4:** OK.
-- **L5:** None.
-
-### Runtime L3 Evidence
-
-- Execution: independent
-- Coverage: 3 scenarios across 2 seeds.
-- Metrics: 6/6 passed.
-- Visuals: N/A — pure CLI tool.
-
-### Findings / Follow-ups
-
-- \`None.\`
-
-### Remaining Human L5 Acceptance
-
-- None.
-EOF
-expect_fail "missing details block" "$tmp_dir/bad-missing-details.md" "missing collapsible '<details>"
-
-cat >"$tmp_dir/bad-unclosed-details.md" <<EOF
-$(cat "$tmp_dir/bad-missing-details.md")
+cat >"$tmp_dir/bad-with-details.md" <<EOF
+$(cat "$tmp_dir/valid-pass.md")
 
 <details>
 <summary>Coordinator Audit Details</summary>
 
-- (L2) \`pytest\` — exit \`0\`
+- (L2) passed
+
+</details>
 EOF
-expect_fail "unclosed details block" "$tmp_dir/bad-unclosed-details.md" "unclosed '<details>'"
+expect_fail "collapsible details block forbidden" "$tmp_dir/bad-with-details.md" "collapsible '<details>' audit blocks are forbidden"
+
+sed 's/- Ready to merge.*/- Ready to merge; confirmed no `<details>` audit dump was emitted./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-inline-backtick-details.md"
+expect_pass "valid verdict mentioning <details> in inline backticks" "$tmp_dir/valid-inline-backtick-details.md"
+
+sed '/^- gates:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-gates.md"
+expect_fail "missing gates header" "$tmp_dir/bad-missing-gates.md" "missing valid '- gates:"
+
+sed 's/^- gates: .*/- gates: `L2 FAIL (3 unit tests)`/' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-gates-fail.md"
+expect_fail "PASS with FAIL in gates header" "$tmp_dir/bad-pass-gates-fail.md" "cannot issue '\[VERDICT: PASS\]' when '- gates:' reports failure or block"
+
+sed 's/^- gates: .*/- gates: `L3 BLOCKED (offline)`/' \
+  "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-gates-blocked.md"
+expect_fail "PASS+NOTES with BLOCKED in gates header" "$tmp_dir/bad-pass-notes-gates-blocked.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '- gates:' reports failure or block"
+
+sed '/^### What Shipped$/d; /Changes stay inside/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-shipped.md"
+expect_fail "missing What Shipped section" "$tmp_dir/bad-missing-shipped.md" "missing required section '### What Shipped'"
+
+sed 's/- Changes stay inside.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-stub-shipped.md"
+expect_fail "stub What Shipped section" "$tmp_dir/bad-stub-shipped.md" "'### What Shipped' must describe"
+
+sed 's/- Ready to merge.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-stub-l5.md"
+expect_fail "stub Human Decision section" "$tmp_dir/bad-stub-l5.md" "'### Human Decision \(L5\)' must state"
 
 sed '/^### Runtime L3 Evidence$/i\
 ```bash\
 uv run pytest -v\
 ```\
-' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-top-fence.md"
-expect_fail "fenced code block in top fold" "$tmp_dir/bad-top-fence.md" "fenced code blocks are forbidden outside <details>"
+' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-fence.md"
+expect_fail "fenced code block forbidden" "$tmp_dir/bad-fence.md" "fenced code blocks and raw log dumps are forbidden"
 
-sed 's/- \*\*L2:\*\* .*/- **L2:** `uv run ruff check src\/ \&\& uv run pytest -v` passed all tests./' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-top-chain.md"
-expect_fail "chained command in top fold" "$tmp_dir/bad-top-chain.md" "chained shell commands|chained command"
+sed 's/- Changes stay inside.*/- `uv run ruff check src\/ \&\& uv run pytest -v` passed all tests./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-chain.md"
+expect_fail "chained command forbidden" "$tmp_dir/bad-chain.md" "chained shell commands|chained command"
 
-sed 's/- \*\*L2:\*\* .*/- **L2:** `bash scripts\/check-all.sh` passed cleanly./' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-top-cli.md"
-expect_fail "raw CLI command in top-fold summary" "$tmp_dir/bad-top-cli.md" "raw CLI command"
+sed 's/- Changes stay inside.*/- `bash scripts\/check-all.sh` passed cleanly./' \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-cli.md"
+expect_fail "raw CLI command forbidden outside L5" "$tmp_dir/bad-cli.md" "raw CLI command"
+
+sed '/^### Runtime L3 Evidence$/i\
+$ uv run pytest -v\
+' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-shell-prompt.md"
+expect_fail "shell prompt forbidden" "$tmp_dir/bad-shell-prompt.md" "shell prompt command line is forbidden"
 
 sed 's/9\/9 passed/<pass-rate>/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-placeholder.md"
 expect_fail "unreplaced placeholder" "$tmp_dir/bad-placeholder.md" "unreplaced template placeholder"
@@ -334,11 +263,20 @@ sed 's/- Execution: independent/- Execution: skipped (reviewed PR logs)/' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-skipped-mode.md"
 expect_fail "invalid Execution skipped" "$tmp_dir/bad-skipped-mode.md" "invalid Execution value"
 
-sed '/^- Coverage:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-coverage.md"
-expect_fail "independent missing Coverage" "$tmp_dir/bad-missing-coverage.md" "requires non-empty '- Coverage:'"
+sed '/^- Tested:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-tested.md"
+expect_fail "independent missing Tested" "$tmp_dir/bad-missing-tested.md" "requires non-empty '- Tested:'"
 
-sed '/^- Metrics:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-metrics.md"
-expect_fail "independent missing Metrics" "$tmp_dir/bad-missing-metrics.md" "requires non-empty '- Metrics:'"
+sed 's/- Tested: .*/- Tested: N\/A — skipped/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-tested-na.md"
+expect_fail "independent Tested N/A" "$tmp_dir/bad-tested-na.md" "'- Tested:' cannot be N/A"
+
+sed 's/- Tested: .*/- Tested: TBD/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-tested-tbd.md"
+expect_fail "independent Tested TBD" "$tmp_dir/bad-tested-tbd.md" "'- Tested:' cannot be empty or bare stub"
+
+sed '/^- Not Covered (Gaps):/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-gaps.md"
+expect_fail "independent missing Not Covered (Gaps)" "$tmp_dir/bad-missing-gaps.md" "requires non-empty '- Not Covered \(Gaps\):'"
+
+sed 's/- Not Covered (Gaps): .*/- Not Covered (Gaps): TBD/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-gaps-tbd.md"
+expect_fail "independent Not Covered (Gaps) TBD" "$tmp_dir/bad-gaps-tbd.md" "'- Not Covered \(Gaps\):' cannot be empty or bare stub"
 
 sed '/^- Visuals:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-visuals.md"
 expect_fail "independent missing Visuals" "$tmp_dir/bad-missing-visuals.md" "requires non-empty '- Visuals:'"
@@ -369,50 +307,38 @@ EOF
 rc=0
 bash "$script" "$tmp_dir/repro-flat-command-wall-and-skipped-l3.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
 [[ "$rc" == 1 ]] || fail "historical flat+skipped repro expected exit 1, got $rc"
-grep -q "missing collapsible '<details>" "$tmp_dir/err" || fail "historical repro missing layout error"
-grep -q "chained shell commands" "$tmp_dir/err" || fail "historical repro missing top-fold command-chain error"
-grep -q "missing required top-fold section '### Runtime L3 Evidence'" "$tmp_dir/err" || fail "historical repro missing Runtime L3 Evidence error"
+grep -q "missing valid '- gates:" "$tmp_dir/err" || fail "historical repro missing gates error"
+grep -q "chained shell commands" "$tmp_dir/err" || fail "historical repro missing command-chain error"
+grep -q "missing required section '### Runtime L3 Evidence'" "$tmp_dir/err" || fail "historical repro missing Runtime L3 Evidence error"
 
 cat >"$tmp_dir/repro-skipped-remote-rerun.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L2 PASS\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Contract and boundary checks pass.
-- **L2:** Automated unit and lint suite passes.
-- **L3:** Audited author logs instead of running remote verification.
-- **L4:** Diff audit matches the confirmed issue.
-- **L5:** Sign off on live execution before merge.
+- Static diff matches the confirmed issue.
 
 ### Runtime L3 Evidence
 
 - Execution: blocked (skipped remote re-run per offline review scope)
-- Coverage: Author reported 3 seeds.
-- Metrics: Author reported 3/3 passed.
+- Tested: Author reported 3/3 passed.
+- Not Covered (Gaps): Live remote execution skipped.
 - Visuals: N/A — offline audit only.
 
 ### Findings / Follow-ups
 
 - \`None.\`
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
 - Sign off on live run before merge.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`bash scripts/check-all.sh\` — exit \`0\`: 88 passed
-
-</details>
 EOF
 expect_fail "historical skipped remote re-run PASS" "$tmp_dir/repro-skipped-remote-rerun.md" "cannot issue '\[VERDICT: PASS\]' when L3 Execution is 'blocked'"
 
-sed 's/- Execution: blocked (.*)/- Execution: independent/; s/- Coverage: .*/- Coverage: 3 tasks across 3 seeds with randomized initial poses./; s/- Metrics: .*/- Metrics: 9\/9 passed, 0 planner errors, clean post-run teardown./; s/- Visuals: .*/- Visuals: ![Rollout contact sheet](.\/rollout.png)/' \
+sed 's/- Execution: blocked (.*)/- Execution: independent/; s/- Tested: .*/- Tested: 3 tasks across 3 randomized seeds (9\/9 passed, 0 planner errors, clean teardown)./; s/- Not Covered (Gaps): .*/- Not Covered (Gaps): None./; s/- Visuals: .*/- Visuals: ![Rollout contact sheet](.\/rollout.png)/' \
   "$tmp_dir/repro-skipped-remote-rerun.md" >"$tmp_dir/repro-fixed-independent.md"
 expect_pass "rewritten historical repro passes with independent L3" "$tmp_dir/repro-fixed-independent.md"
 
@@ -429,84 +355,12 @@ sed "s/- patch_id: \`$pid1\`/- patch_id: \`$pid1\`\n- rebase_of: \`$sha1\` (dele
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-rebase-boilerplate.md"
 expect_fail "leftover rebase_of boilerplate" "$tmp_dir/bad-rebase-boilerplate.md" "invalid rebase_of line"
 
-sed '/<summary>.*<\/summary>/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-no-summary.md"
-expect_fail "details missing summary" "$tmp_dir/bad-no-summary.md" "missing non-empty '<summary>"
-
-sed '/^- \*\*L3:\*\*/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-l3-summary.md"
-expect_fail "summary missing L3 line" "$tmp_dir/bad-missing-l3-summary.md" "missing concise verdict lines for: L3"
-
-sed '/^### Runtime L3 Evidence$/i\
-$ uv run pytest -v\
-' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-shell-prompt.md"
-expect_fail "shell prompt in top fold" "$tmp_dir/bad-shell-prompt.md" "shell prompt command line belongs inside <details>"
-
-sed 's/- Coverage: .*/- Coverage: N\/A — skipped/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-coverage-na.md"
-expect_fail "independent Coverage N/A" "$tmp_dir/bad-coverage-na.md" "'- Coverage:' cannot be N/A"
-
-sed 's/- Metrics: .*/- Metrics: TBD/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-metrics-tbd.md"
-expect_fail "independent Metrics TBD" "$tmp_dir/bad-metrics-tbd.md" "'- Metrics:' cannot be empty or bare stub"
-
 sed 's/- Execution: blocked (.*)/- Execution: blocked/' \
   "$tmp_dir/valid-fail-blocked.md" >"$tmp_dir/bad-blocked-no-reason.md"
 expect_fail "blocked without reason" "$tmp_dir/bad-blocked-no-reason.md" "'blocked' requires a non-empty reason"
 
 sed '/^- Execution:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-execution.md"
 expect_fail "missing Execution field" "$tmp_dir/bad-missing-execution.md" "missing '- Execution:' field"
-
-sed 's/- \*\*L5:\*\* .*/- **L5:** Inspect the collapsed `<details>` and `<summary>` audit section before merge./' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-inline-backtick-details.md"
-expect_pass "valid verdict mentioning <details> in inline backticks" "$tmp_dir/valid-inline-backtick-details.md"
-
-cat >"$tmp_dir/bad-bypass-inline-details.md" <<EOF
-[VERDICT: PASS]
-- head_sha: \`$sha1\`
-- patch_id: \`$pid1\`
-
-### Summary (L1–L5)
-
-- **L1:** OK.
-- **L2:** OK.
-- **L3:** OK.
-- **L4:** OK.
-- **L5:** None.
-
-### Runtime L3 Evidence
-
-- Execution: independent
-- Coverage: 3 scenarios across 2 seeds.
-- Metrics: 6/6 passed.
-- Visuals: N/A — pure CLI tool.
-
-### Findings / Follow-ups
-
-- \`None.\`
-
-### Remaining Human L5 Acceptance
-
-- None. Note: \`<details><summary>fake</summary></details>\`
-
-\`\`\`bash
-uv run pytest -v && bash scripts/all.sh
-\`\`\`
-EOF
-rc=0
-bash "$script" "$tmp_dir/bad-bypass-inline-details.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
-[[ "$rc" == 1 ]] || fail "inline backtick details bypass expected exit 1, got $rc"
-grep -q "missing collapsible '<details>" "$tmp_dir/err" || fail "inline backtick bypass missing layout error: $(cat "$tmp_dir/err")"
-grep -q "fenced code blocks are forbidden outside <details>" "$tmp_dir/err" || fail "inline backtick bypass missing fence error: $(cat "$tmp_dir/err")"
-
-cat >"$tmp_dir/bad-fence-after-details.md" <<EOF
-$(cat "$tmp_dir/valid-pass.md")
-
-\`\`\`bash
-uv run pytest -v && bash scripts/all.sh
-\`\`\`
-EOF
-expect_fail "uncollapsed fenced block after </details>" "$tmp_dir/bad-fence-after-details.md" "fenced code blocks are forbidden outside <details>"
-
-sed 's/<summary>Coordinator Audit Details<\/summary>/`<summary>Coordinator Audit Details<\/summary>`/' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-backtick-summary.md"
-expect_fail "summary only inside inline backticks" "$tmp_dir/bad-backtick-summary.md" "missing non-empty '<summary>"
 
 sed 's/- Execution: independent/- Execution: independent-fake/' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-exec-independent-fake.md"
@@ -524,39 +378,26 @@ cat >"$tmp_dir/repro-blocking-under-pass-notes.md" <<EOF
 [VERDICT: PASS+NOTES]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L2 PASS, L3 PASS\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** Module boundaries and static import checks pass.
-- **L2:** Automated unit, format, and lint checks pass on the PR head.
-- **L3:** Independent multi-view runtime verification ran across 2 representative scenes and 3 seeds.
-- **L4:** Diff stays inside the confirmed files and docs remain clean.
-- **L5:** Inspect the attached visual renders before deciding whether to merge.
+- Updated perception pipeline within the owning module without breaking existing schemas.
 
 ### Runtime L3 Evidence
 
 - Execution: independent
-- Coverage: 2 representative scenes (single-instance and multi-instance) across 3 randomized seeds each.
-- Metrics: 6/6 runs completed; multi-instance seed 3 merged two adjacent objects into a 0.2025 m bounding box (violating the < 0.01 m geometry contract).
+- Tested: 2 representative scenes (single-instance and multi-instance) across 3 randomized seeds; multi-instance seed 3 merged two adjacent objects into a 0.2025 m bounding box (violating the < 0.01 m contract).
+- Not Covered (Gaps): Occluded top-down lighting scenes.
 - Visuals: ![Multi-view mask and bounding-box contact sheet](./l3-contact-sheet.png)
 
 ### Findings / Follow-ups
 
 - Blocking (\`FAIL\` only): \`src/perception/pipeline.py:751\` — per-view top-1 selection merges distinct instances across cameras on multi-instance seed 3, expanding the bounding box to 0.2025 m and violating the < 0.01 m Done contract.
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- Review the attached contact sheet after the blocking defect is resolved.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`uv run pytest -v\` — exit \`0\`: 79 passed
-- (L3) \`./scripts/run_l3.sh --seeds 3\` — exit \`0\`: 6/6 completed with bounding-box defect on multi-instance seed 3
-
-</details>
+- Hold merge until the blocking multi-instance defect is resolved.
 EOF
 expect_fail "blocking finding downgraded to PASS+NOTES" "$tmp_dir/repro-blocking-under-pass-notes.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '### Findings / Follow-ups' contains Blocking finding\(s\).*use '\[VERDICT: FAIL\]'"
 
@@ -647,20 +488,17 @@ cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
 [VERDICT: FAIL]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
+- gates: \`L1–L2 PASS, L3 BLOCKED\`
 
-### Summary (L1–L5)
+### What Shipped
 
-- **L1:** OK.
-- **L2:** OK.
-- **L3:** Failed.
-- **L4:** OK.
-- **L5:** None.
+- Static changes stay within scope.
 
 ### Runtime L3 Evidence
 
 - Execution: blocked (worker offline)
-- Coverage: Not executed.
-- Metrics: Not collected.
+- Tested: Not executed.
+- Not Covered (Gaps): All live runs skipped.
 - Visuals: N/A — blocked before execution.
 
 ### Findings / Follow-ups
@@ -669,32 +507,17 @@ cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
 - Blocking: \`src/runner.py:1\` — fake finding hidden in fenced block
 \`\`\`
 
-### Remaining Human L5 Acceptance
+### Human Decision (L5)
 
-- None.
-
-<details>
-<summary>Coordinator Audit Details</summary>
-
-#### Commands & Exit Codes
-
-- (L2) \`uv run pytest -v\` — exit \`0\`
-
-</details>
+- Hold merge until worker is online.
 EOF
 rc=0
 bash "$script" "$tmp_dir/bad-fail-fenced-blocking.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
 [[ "$rc" == 1 ]] || fail "fenced Blocking bypass expected exit 1, got $rc"
-grep -q "fenced code blocks are forbidden outside <details>" "$tmp_dir/err" ||
+grep -q "fenced code blocks and raw log dumps are forbidden" "$tmp_dir/err" ||
   fail "fenced Blocking bypass missing fence error: $(cat "$tmp_dir/err")"
 grep -Eq "'\[VERDICT: FAIL\]' requires at least one non-empty Blocking finding" "$tmp_dir/err" ||
   fail "fenced Blocking bypass missing findings error: $(cat "$tmp_dir/err")"
-
-sed '/^#### Code Audit & Evidence Notes$/a\
-\
-- Blocking: `src/core.py:9` — historical example discussed only inside collapsed audit details' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-blocking-inside-details.md"
-expect_pass "PASS ignores Blocking text inside collapsed details" "$tmp_dir/valid-pass-blocking-inside-details.md"
 
 sed 's/^- `None\.`$/  - Blocking (`FAIL` only): `src\/core.py:12` — 2-space indented blocking defect/' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-2space-blocking.md"
@@ -793,39 +616,13 @@ sed 's/^- `None\.`$/- Non-blocking-style helper verified cleanly (`None.`)./' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/valid-pass-hyphenated-nonblocking.md"
 expect_pass "PASS with hyphenated Non-blocking-style prose is not misclassified" "$tmp_dir/valid-pass-hyphenated-nonblocking.md"
 
-cat >"$tmp_dir/bad-post-details-findings-section.md" <<EOF
+cat >"$tmp_dir/bad-duplicate-findings-section.md" <<EOF
 $(cat "$tmp_dir/valid-pass.md")
 
 ### Findings / Follow-ups
 
-- Blocking: \`src/core.py:99\` — hidden after closing details tag
+- \`None.\`
 EOF
-rc=0
-bash "$script" "$tmp_dir/bad-post-details-findings-section.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
-[[ "$rc" == 1 ]] || fail "post-details Findings section expected exit 1, got $rc"
-grep -q "must appear above <details>, not after </details>" "$tmp_dir/err" ||
-  fail "post-details Findings missing layout error: $(cat "$tmp_dir/err")"
-grep -Eq "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'" "$tmp_dir/err" ||
-  fail "post-details Findings missing findings error: $(cat "$tmp_dir/err")"
-
-cat >"$tmp_dir/bad-post-details-bare-blocking.md" <<EOF
-$(cat "$tmp_dir/valid-pass.md")
-
-- Blocking: \`src/core.py:99\` — bare blocking finding after closing details tag
-EOF
-rc=0
-bash "$script" "$tmp_dir/bad-post-details-bare-blocking.md" >"$tmp_dir/out" 2>"$tmp_dir/err" || rc=$?
-[[ "$rc" == 1 ]] || fail "post-details bare Blocking expected exit 1, got $rc"
-grep -q "must appear in '### Findings / Follow-ups' above <details>, not after </details>" "$tmp_dir/err" ||
-  fail "post-details bare Blocking missing placement error: $(cat "$tmp_dir/err")"
-grep -Eq "cannot issue '\[VERDICT: PASS\]'.*Blocking.*use '\[VERDICT: FAIL\]'" "$tmp_dir/err" ||
-  fail "post-details bare Blocking missing findings error: $(cat "$tmp_dir/err")"
-
-sed '/^### Remaining Human L5 Acceptance$/i\
-### Findings / Follow-ups\
-\
-- `None.`\
-' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-duplicate-top-findings.md"
-expect_fail "duplicate Findings section above details" "$tmp_dir/bad-duplicate-top-findings.md" "duplicate section '### Findings / Follow-ups'"
+expect_fail "duplicate Findings section rejected" "$tmp_dir/bad-duplicate-findings-section.md" "duplicate section '### Findings / Follow-ups'"
 
 echo "[OK] check-verdict.sh"
