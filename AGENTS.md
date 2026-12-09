@@ -7,14 +7,16 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 - `external-managed` skills (Orca, Context7 `find-docs`) take no `scope`; set up Context7 via `scripts/setup-context7.sh` instead of `ctx7 setup` directly.
 - Register external skill dependencies in `manifests/skills.json` rather than vendoring source, unless the user explicitly approves a maintained mirror; keep secrets and local-machine artifacts out of git.
 - Give repeatable multi-step setups one idempotent executable entry point; store fixed or generated files in `assets/` and deploy them via deterministic scripts rather than Markdown fences.
-- Use `scripts/` only for deterministic helpers meant to be run directly.
+- Use `scripts/` only for deterministic helpers meant to be run directly; add new validation or handoff scripts when a real mistake class repeats (via `/correct`) rather than writing speculative glue scripts.
+- Keep atomic workflow skills (`design-rfc`, `plan-issue`, `ship-issue`, `verify-pr`) self-contained for solo use with positive framing; keep multi-agent routing, worker kickoff contracts, and external publishing ownership inside `skills/coordinate/` (`SKILL.md` router + `references/worker.md` + `playbooks/`).
+- Put cross-skill global rules (language, reporting, engineering ownership) in `skills/bootstrap-dev-machine/assets/agents/common.md` rather than duplicating patches across skills; keep `L1–L5` layer labels scoped to `correct` and use concrete terms in daily workflow skills and templates.
 - Run a real single-run sandbox eval via `/eval` before merging any new or substantially changed skill; PR Verification must state the specific behaviors and invariants verified.
 
 ## Module Map
 
 | Path | Owns / Interfaces |
 |---|---|
-| `skills/<name>/` | Personal skills (`SKILL.md`, `agents/openai.yaml`, optional `scripts/`, `assets/`, `references/`) |
+| `skills/<name>/` | Personal skills (`SKILL.md`, `agents/openai.yaml`, optional `scripts/`, `assets/`, `references/`, `playbooks/`) |
 | `manifests/skills.json` | Registry and scopes (`global`, `skillset`, `bundle`, `external-managed`) |
 | `scripts/` | Validation (`validate-skills.sh`, `skills-manifest.mjs`), installers (`install-skills.sh`, `install-bundle.sh`), `setup-context7.sh` |
 
