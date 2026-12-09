@@ -1,6 +1,6 @@
 interface:
   display_name: "Ship Issue"
-  short_description: "Owner workflow: worktree, implementation, silent repo gates, concise PR summary, and one PR per confirmed issue."
-  default_prompt: "Use $ship-issue to create the issue-N worktree, implement the confirmed issue, run repo L1-L3 gates silently, open a concise PR, and return a 3-5 line handoff card."
+  short_description: "Owner workflow: worktree, implementation, silent repo checks, concise PR summary, and one PR per confirmed issue."
+  default_prompt: "Use $ship-issue to create the issue-N worktree, implement the confirmed issue, run repo baseline checks silently, open a concise PR, and return a 3-5 line handoff card."
 policy:
   allow_implicit_invocation: false

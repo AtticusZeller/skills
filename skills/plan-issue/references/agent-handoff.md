@@ -16,7 +16,7 @@ Overrides: <narrowed verification scope, extra runtime scenarios, or None.>
 ```text
 Status: READY-FOR-VERIFY | READY-FOR-HUMAN | BLOCKED
 PR: <PR URL> (Closes #<issue>, head `<short-sha>`)
-Gates: L1–L3 PASS (or exact failing/narrowed scope)
+Gates: repo checks PASS (or exact failing/narrowed scope)
 Risks / Gaps: <anomalies, uncovered paths, or None.>
 ```
 
@@ -24,10 +24,10 @@ Risks / Gaps: <anomalies, uncovered paths, or None.>
 
 ```text
 Verdict: [VERDICT: PASS|PASS+NOTES|FAIL] — <PR URL> (head `<short-sha>`)
-Gates: <L1–L4 PASS | L2 FAIL (...) | L3 BLOCKED (...)>
+Gates: <PASS | static/tests FAIL (...) | runtime BLOCKED (...)>
 Not Covered (Gaps): <untested scenarios/edges, or None.>
 Findings: <blocking/non-blocking summary with follow-up links, or None.>
-L5 Decision: <Ready to merge | specific human choice or extra L3 scenario>
+Human Decision: <Ready to merge | specific human choice or extra runtime scenario>
 ```
 
 ## 4. Owner / Verifier -> Coordinator (`[STOP-THE-LINE]` Escalation)

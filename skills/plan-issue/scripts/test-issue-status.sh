@@ -441,14 +441,14 @@ replacements = {
     "<40-char-head-sha>": sha,
     "<40-char-stable-patch-id>": pid,
     "- rebase_of: `<prior-verified-head-sha>` (delete unless rebase carry-forward)\n": "",
-    "<L1–L4 PASS | L2 FAIL (<reason>) | L3 BLOCKED (<reason>)>": gates_line,
+    "<PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>": gates_line,
     "<1–3 lines checking change surface and architectural alignment against the confirmed issue.>": "Changes stay inside owning modules and match the confirmed issue.",
     "<independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>": exec_line,
     "<scenarios, seeds/inputs, and key observed metrics; or N/A — <reason>>": "3 scenarios across 2 seeds (6/6 passed, zero leaked processes).",
     "<untested scenarios, environments, or edge cases; or None.>": "None.",
     "<inline rendered images, plots, or videos; or N/A — <reason>>": "N/A — pure CLI text output.",
     "- `None.` (for `PASS`; delete the lines below when passing)\n- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, or violated issue line>\n- Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)": finding_line,
-    "<Ready to merge | Specific decision or additional L3 scenario needed from human>": "Ready to merge.",
+    "<Ready to merge | Specific decision or additional runtime scenario needed from human>": "Ready to merge.",
 }
 for old, new in replacements.items():
     assert old in body, f"missing template anchor: {old!r}"
@@ -476,7 +476,7 @@ write_fixture "acme_demo-prlist-issue-5.json" <<'EOF'
 [{"number": 50, "state": "OPEN", "updatedAt": "2026-12-01T02:00:00Z"}]
 EOF
 
-compact_fail_body="$(compact_verdict_json "FAIL" "$sha1" "$pid1" "L1–L2 PASS, L3 BLOCKED (GPU unavailable)" "blocked (GPU host unavailable)" "- Blocking (\`FAIL\` only): \`src/run.py:10\` — live L3 blocked.")"
+compact_fail_body="$(compact_verdict_json "FAIL" "$sha1" "$pid1" "static/tests PASS, runtime BLOCKED (GPU unavailable)" "blocked (GPU host unavailable)" "- Blocking (\`FAIL\` only): \`src/run.py:10\` — live runtime check blocked.")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,
@@ -495,7 +495,7 @@ expect_kv "compact verdict template FAIL" "verdict_patch_id=$pid1"
 expect_kv "compact verdict template FAIL" "verdict_matches_head=yes"
 expect_kv "compact verdict template FAIL" "next_role=owner"
 
-compact_pass_notes_body="$(compact_verdict_json "PASS+NOTES" "$sha2" "$pid1" "L1–L4 PASS" "independent" "- Non-blocking (\`PASS+NOTES\`): \`src/run.py:22\` — optional flag (follow-up: \`#88\`)")"
+compact_pass_notes_body="$(compact_verdict_json "PASS+NOTES" "$sha2" "$pid1" "PASS" "independent" "- Non-blocking (\`PASS+NOTES\`): \`src/run.py:22\` — optional flag (follow-up: \`#88\`)")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,
@@ -514,7 +514,7 @@ expect_kv "compact verdict template PASS+NOTES" "verdict_patch_id=$pid1"
 expect_kv "compact verdict template PASS+NOTES" "verdict_matches_head=yes"
 expect_kv "compact verdict template PASS+NOTES" "next_role=human-merge"
 
-compact_pass_body="$(compact_verdict_json "PASS" "$sha2" "$pid1" "L1–L4 PASS" "independent" "- \`None.\`")"
+compact_pass_body="$(compact_verdict_json "PASS" "$sha2" "$pid1" "PASS" "independent" "- \`None.\`")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,

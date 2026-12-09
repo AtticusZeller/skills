@@ -50,13 +50,13 @@ cat >"$tmp_dir/valid-pass.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L4 PASS\`
+- gates: \`PASS\`
 
 ### What Shipped
 
 - Changes stay inside the owning module and preserve existing CLI and schema contracts.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: independent
 - Tested: 3 representative tasks across 3 randomized seeds (9/9 passed, mean latency 42ms, 0 NaN values, 0 leaked processes).
@@ -67,7 +67,7 @@ cat >"$tmp_dir/valid-pass.md" <<EOF
 
 - \`None.\`
 
-### Human Decision (L5)
+### Human Decision
 
 - Ready to merge after inspecting the rendered overlay above.
 EOF
@@ -80,13 +80,13 @@ cat >"$tmp_dir/valid-pass-na-visual.md" <<EOF
 [VERDICT: PASS+NOTES]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L4 PASS\`
+- gates: \`PASS\`
 
 ### What Shipped
 
 - Updated CLI parser inside the owning module while keeping backward compatibility intact.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: independent
 - Tested: Valid payloads, malformed JSON, empty files, and repeated runs (6/6 exit codes matched; 0 temp files leaked).
@@ -97,7 +97,7 @@ cat >"$tmp_dir/valid-pass-na-visual.md" <<EOF
 
 - Non-blocking (\`PASS+NOTES\`): \`src/cli.py:18\` — consider supporting colorized output (follow-up: \`#99\`)
 
-### Human Decision (L5)
+### Human Decision
 
 - Ready to merge; after merge, run \`bash scripts/install-skills.sh\` to sync local copies.
 EOF
@@ -108,13 +108,13 @@ cat >"$tmp_dir/valid-rebase.md" <<EOF
 - head_sha: \`$sha2\`
 - patch_id: \`$pid1\`
 - rebase_of: \`$sha1\`
-- gates: \`L1–L4 PASS (rebase carry-forward)\`
+- gates: \`PASS (rebase carry-forward)\`
 
 ### What Shipped
 
 - Patch identity matches the previously verified head commit with no diff changes outside confirmed scope.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: rebase-carry-forward
 - Tested: Carried forward from \`$sha1\` with identical stable patch-id (9/9 passed).
@@ -125,7 +125,7 @@ cat >"$tmp_dir/valid-rebase.md" <<EOF
 
 - \`None.\`
 
-### Human Decision (L5)
+### Human Decision
 
 - Ready to merge.
 EOF
@@ -135,13 +135,13 @@ cat >"$tmp_dir/valid-not-applicable.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L2 PASS, L3 N/A\`
+- gates: \`static/tests PASS, runtime N/A\`
 
 ### What Shipped
 
 - Documentation-only update matching current repository code and git history.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: not-applicable (docs-only Markdown change with no executable runtime path)
 - Tested: N/A — no runtime code modified.
@@ -152,7 +152,7 @@ cat >"$tmp_dir/valid-not-applicable.md" <<EOF
 
 - \`None.\`
 
-### Human Decision (L5)
+### Human Decision
 
 - Ready to merge once prose clarity looks good.
 EOF
@@ -162,13 +162,13 @@ cat >"$tmp_dir/valid-fail-blocked.md" <<EOF
 [VERDICT: FAIL]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L2 PASS, L3 BLOCKED (GPU host unavailable)\`
+- gates: \`static/tests PASS, runtime BLOCKED (GPU host unavailable)\`
 
 ### What Shipped
 
 - Static changes stay inside the owning runner module and pass unit checks, but runtime behavior is unverified.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: blocked (GPU host unavailable during verification window)
 - Tested: Not executed.
@@ -179,7 +179,7 @@ cat >"$tmp_dir/valid-fail-blocked.md" <<EOF
 
 - Blocking (\`FAIL\` only): \`src/runner.py:1\` — required independent L3 verification could not execute due to unavailable GPU host.
 
-### Human Decision (L5)
+### Human Decision
 
 - Hold merge; re-run independent L3 verification once GPU capacity is available.
 EOF
@@ -204,11 +204,11 @@ expect_pass "valid verdict mentioning <details> in inline backticks" "$tmp_dir/v
 sed '/^- gates:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-gates.md"
 expect_fail "missing gates header" "$tmp_dir/bad-missing-gates.md" "missing valid '- gates:"
 
-sed 's/^- gates: .*/- gates: `L2 FAIL (3 unit tests)`/' \
+sed 's|^- gates: .*|- gates: `static/tests FAIL (3 unit tests)`|' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-gates-fail.md"
 expect_fail "PASS with FAIL in gates header" "$tmp_dir/bad-pass-gates-fail.md" "cannot issue '\[VERDICT: PASS\]' when '- gates:' reports failure or block"
 
-sed 's/^- gates: .*/- gates: `L3 BLOCKED (offline)`/' \
+sed 's/^- gates: .*/- gates: `runtime BLOCKED (offline)`/' \
   "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/bad-pass-notes-gates-blocked.md"
 expect_fail "PASS+NOTES with BLOCKED in gates header" "$tmp_dir/bad-pass-notes-gates-blocked.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when '- gates:' reports failure or block"
 
@@ -219,9 +219,9 @@ sed 's/- Changes stay inside.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad
 expect_fail "stub What Shipped section" "$tmp_dir/bad-stub-shipped.md" "'### What Shipped' must describe"
 
 sed 's/- Ready to merge.*/- None./' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-stub-l5.md"
-expect_fail "stub Human Decision section" "$tmp_dir/bad-stub-l5.md" "'### Human Decision \(L5\)' must state"
+expect_fail "stub Human Decision section" "$tmp_dir/bad-stub-l5.md" "'### Human Decision' must state"
 
-sed '/^### Runtime L3 Evidence$/i\
+sed '/^### Runtime Evidence$/i\
 ```bash\
 uv run pytest -v\
 ```\
@@ -236,7 +236,7 @@ sed 's/- Changes stay inside.*/- `bash scripts\/check-all.sh` passed cleanly./' 
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-cli.md"
 expect_fail "raw CLI command forbidden outside L5" "$tmp_dir/bad-cli.md" "raw CLI command"
 
-sed '/^### Runtime L3 Evidence$/i\
+sed '/^### Runtime Evidence$/i\
 $ uv run pytest -v\
 ' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-shell-prompt.md"
 expect_fail "shell prompt forbidden" "$tmp_dir/bad-shell-prompt.md" "shell prompt command line is forbidden"
@@ -246,11 +246,11 @@ expect_fail "unreplaced placeholder" "$tmp_dir/bad-placeholder.md" "unreplaced t
 
 sed 's/- Execution: independent/- Execution: blocked (GPU occupied)/' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-blocked.md"
-expect_fail "PASS with Execution blocked" "$tmp_dir/bad-pass-blocked.md" "cannot issue '\[VERDICT: PASS\]' when L3 Execution is 'blocked'"
+expect_fail "PASS with Execution blocked" "$tmp_dir/bad-pass-blocked.md" "cannot issue '\[VERDICT: PASS\]' when runtime Execution is 'blocked'"
 
 sed 's/^\[VERDICT: PASS\]$/[VERDICT: PASS+NOTES]/; s/- Execution: independent/- Execution: blocked (stub weights only)/' \
   "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-notes-blocked.md"
-expect_fail "PASS+NOTES with Execution blocked" "$tmp_dir/bad-pass-notes-blocked.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when L3 Execution is 'blocked'"
+expect_fail "PASS+NOTES with Execution blocked" "$tmp_dir/bad-pass-notes-blocked.md" "cannot issue '\[VERDICT: PASS\+NOTES\]' when runtime Execution is 'blocked'"
 
 sed '/^- rebase_of:/d' "$tmp_dir/valid-rebase.md" >"$tmp_dir/bad-rebase-no-header.md"
 expect_fail "rebase-carry-forward without rebase_of" "$tmp_dir/bad-rebase-no-header.md" "requires a valid '- rebase_of:"
@@ -309,19 +309,19 @@ bash "$script" "$tmp_dir/repro-flat-command-wall-and-skipped-l3.md" >"$tmp_dir/o
 [[ "$rc" == 1 ]] || fail "historical flat+skipped repro expected exit 1, got $rc"
 grep -q "missing valid '- gates:" "$tmp_dir/err" || fail "historical repro missing gates error"
 grep -q "chained shell commands" "$tmp_dir/err" || fail "historical repro missing command-chain error"
-grep -q "missing required section '### Runtime L3 Evidence'" "$tmp_dir/err" || fail "historical repro missing Runtime L3 Evidence error"
+grep -q "missing required section '### Runtime Evidence'" "$tmp_dir/err" || fail "historical repro missing Runtime L3 Evidence error"
 
 cat >"$tmp_dir/repro-skipped-remote-rerun.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L2 PASS\`
+- gates: \`static/tests PASS\`
 
 ### What Shipped
 
 - Static diff matches the confirmed issue.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: blocked (skipped remote re-run per offline review scope)
 - Tested: Author reported 3/3 passed.
@@ -332,11 +332,11 @@ cat >"$tmp_dir/repro-skipped-remote-rerun.md" <<EOF
 
 - \`None.\`
 
-### Human Decision (L5)
+### Human Decision
 
 - Sign off on live run before merge.
 EOF
-expect_fail "historical skipped remote re-run PASS" "$tmp_dir/repro-skipped-remote-rerun.md" "cannot issue '\[VERDICT: PASS\]' when L3 Execution is 'blocked'"
+expect_fail "historical skipped remote re-run PASS" "$tmp_dir/repro-skipped-remote-rerun.md" "cannot issue '\[VERDICT: PASS\]' when runtime Execution is 'blocked'"
 
 sed 's/- Execution: blocked (.*)/- Execution: independent/; s/- Tested: .*/- Tested: 3 tasks across 3 randomized seeds (9\/9 passed, 0 planner errors, clean teardown)./; s/- Not Covered (Gaps): .*/- Not Covered (Gaps): None./; s/- Visuals: .*/- Visuals: ![Rollout contact sheet](.\/rollout.png)/' \
   "$tmp_dir/repro-skipped-remote-rerun.md" >"$tmp_dir/repro-fixed-independent.md"
@@ -378,13 +378,13 @@ cat >"$tmp_dir/repro-blocking-under-pass-notes.md" <<EOF
 [VERDICT: PASS+NOTES]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L2 PASS, L3 PASS\`
+- gates: \`PASS\`
 
 ### What Shipped
 
 - Updated perception pipeline within the owning module without breaking existing schemas.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: independent
 - Tested: 2 representative scenes (single-instance and multi-instance) across 3 randomized seeds; multi-instance seed 3 merged two adjacent objects into a 0.2025 m bounding box (violating the < 0.01 m contract).
@@ -395,7 +395,7 @@ cat >"$tmp_dir/repro-blocking-under-pass-notes.md" <<EOF
 
 - Blocking (\`FAIL\` only): \`src/perception/pipeline.py:751\` — per-view top-1 selection merges distinct instances across cameras on multi-instance seed 3, expanding the bounding box to 0.2025 m and violating the < 0.01 m Done contract.
 
-### Human Decision (L5)
+### Human Decision
 
 - Hold merge until the blocking multi-instance defect is resolved.
 EOF
@@ -488,13 +488,13 @@ cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
 [VERDICT: FAIL]
 - head_sha: \`$sha1\`
 - patch_id: \`$pid1\`
-- gates: \`L1–L2 PASS, L3 BLOCKED\`
+- gates: \`static/tests PASS, runtime BLOCKED\`
 
 ### What Shipped
 
 - Static changes stay within scope.
 
-### Runtime L3 Evidence
+### Runtime Evidence
 
 - Execution: blocked (worker offline)
 - Tested: Not executed.
@@ -507,7 +507,7 @@ cat >"$tmp_dir/bad-fail-fenced-blocking.md" <<EOF
 - Blocking: \`src/runner.py:1\` — fake finding hidden in fenced block
 \`\`\`
 
-### Human Decision (L5)
+### Human Decision
 
 - Hold merge until worker is online.
 EOF

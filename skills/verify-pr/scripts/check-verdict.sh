@@ -11,14 +11,14 @@ Validate a compact verify-pr verdict comment before posting with gh pr comment.
 
 Checks enforced:
   - Machine-readable header ([VERDICT: PASS|PASS+NOTES|FAIL], head_sha, patch_id, optional rebase_of, gates)
-  - Compact no-<details> layout: required L5 decision sections (What Shipped, Runtime L3 Evidence,
-    Findings / Follow-ups, Human Decision (L5)) and no collapsible <details> audit dumps
+  - Compact no-<details> layout: required decision sections (What Shipped, Runtime Evidence,
+    Findings / Follow-ups, Human Decision) and no collapsible <details> audit dumps
   - No fenced code blocks, shell prompts, command chains, or raw CLI dumps
   - No unreplaced <...> template placeholders or template instruction boilerplate
   - Gate badge consistency: PASS/PASS+NOTES cannot report FAIL or BLOCKED in - gates:
-  - L3 execution gate: PASS/PASS+NOTES cannot use blocked, missing, or invalid Execution;
+  - Runtime execution gate: PASS/PASS+NOTES cannot use blocked, missing, or invalid Execution;
     rebase-carry-forward requires rebase_of; not-applicable and blocked require a reason
-  - Structured L3 evidence: Execution: independent requires non-empty Tested, Not Covered (Gaps),
+  - Structured runtime evidence: Execution: independent requires non-empty Tested, Not Covered (Gaps),
     and Visuals (N/A Visuals requires a concrete reason)
   - Findings-Verdict consistency: Blocking findings require [VERDICT: FAIL]; FAIL requires at least one
     Blocking finding; PASS forbids Non-blocking findings; PASS+NOTES requires Non-blocking findings
@@ -247,22 +247,22 @@ if details_tag_lines:
     line_list = ", ".join(str(n) for n in details_tag_lines)
     fail(
         "layout",
-        f"line {line_list}: collapsible '<details>' audit blocks are forbidden; keep verdict concise for L5 decisions",
+        f"line {line_list}: collapsible '<details>' audit blocks are forbidden; keep verdict concise for human decisions",
     )
 
 sections: dict[str, list[tuple[int, str]]] = {}
 section_heading_counts: dict[str, int] = {}
 section_keys = {
     "shipped": re.compile(r"^### What Shipped$"),
-    "l3": re.compile(r"^### Runtime L3 Evidence$"),
+    "runtime": re.compile(r"^### Runtime Evidence$"),
     "findings": re.compile(r"^### Findings / Follow-ups$"),
-    "l5": re.compile(r"^### Human Decision \(L5\)$"),
+    "decision": re.compile(r"^### Human Decision$"),
 }
 section_labels = {
     "shipped": "### What Shipped",
-    "l3": "### Runtime L3 Evidence",
+    "runtime": "### Runtime Evidence",
     "findings": "### Findings / Follow-ups",
-    "l5": "### Human Decision (L5)",
+    "decision": "### Human Decision",
 }
 
 current_section = "_preamble"
@@ -296,7 +296,7 @@ for idx, line in enumerate(lines):
     sections.setdefault(current_section, []).append((idx + 1, line))
     line_section[idx] = current_section
 
-for key in ("shipped", "l3", "findings", "l5"):
+for key in ("shipped", "runtime", "findings", "decision"):
     if key not in section_heading_counts:
         fail("layout", f"missing required section '{section_labels[key]}'")
 
@@ -312,10 +312,10 @@ def has_substantive_content(section_lines: list[tuple[int, str]]) -> bool:
 if "shipped" in sections and not has_substantive_content(sections["shipped"]):
     fail("layout", "'### What Shipped' must describe what changed and architectural alignment")
 
-if "l5" in sections and not has_substantive_content(sections["l5"]):
+if "decision" in sections and not has_substantive_content(sections["decision"]):
     fail(
         "layout",
-        "'### Human Decision (L5)' must state 'Ready to merge' or specific human decisions / L3 follow-ups",
+        "'### Human Decision' must state 'Ready to merge' or specific human decisions / runtime follow-ups",
     )
 
 CLI_PREFIX_RE = re.compile(
@@ -357,7 +357,7 @@ for idx, line in enumerate(lines):
                 f"line {lineno}: chained command `{span}` is forbidden in verdict comments",
             )
             continue
-        if sec != "l5":
+        if sec != "decision":
             tokens = span.split()
             if CLI_PREFIX_RE.match(span) or (len(tokens) >= 3 and len(FLAG_RE.findall(span)) >= 2):
                 fail(
@@ -375,7 +375,7 @@ BOILERPLATE_PHRASES = (
     "delete the lines below when passing",
     "or skipped reason",
     "PASS|PASS+NOTES|FAIL",
-    "L1–L4 PASS | L2 FAIL",
+    "PASS | static/tests FAIL",
 )
 
 for idx, line in enumerate(lines):
@@ -404,30 +404,30 @@ def strip_reason(text_val: str) -> str:
     return cleaned.strip()
 
 
-if "l3" in sections:
-    l3_fields: dict[str, str] = {}
+if "runtime" in sections:
+    runtime_fields: dict[str, str] = {}
     active_key: str | None = None
     field_re = re.compile(
         r"^\s*-\s+(?:\*\*(Execution|Tested|Not Covered(?:\s*\(Gaps\))?|Visuals):?\*\*:?|"
         r"(Execution|Tested|Not Covered(?:\s*\(Gaps\))?|Visuals):)\s*(.*)$",
         re.IGNORECASE,
     )
-    for _lineno, line in sections["l3"]:
+    for _lineno, line in sections["runtime"]:
         fm = field_re.match(line)
         if fm:
             raw_key = (fm.group(1) or fm.group(2)).lower()
             key = "gaps" if raw_key.startswith("not covered") else raw_key
-            l3_fields[key] = fm.group(3).strip()
+            runtime_fields[key] = fm.group(3).strip()
             active_key = key
         elif active_key is not None and line.strip() and not re.match(r"^\s*-\s+", line):
-            l3_fields[active_key] = (l3_fields[active_key] + " " + line.strip()).strip()
+            runtime_fields[active_key] = (runtime_fields[active_key] + " " + line.strip()).strip()
         elif re.match(r"^\s*-\s+", line):
             active_key = None
 
-    exec_raw = l3_fields.get("execution", "").strip()
+    exec_raw = runtime_fields.get("execution", "").strip()
     mode: str | None = None
     if not exec_raw:
-        fail("l3-execution", "missing '- Execution:' field in '### Runtime L3 Evidence'")
+        fail("runtime-execution", "missing '- Execution:' field in '### Runtime Evidence'")
     else:
         exec_norm = exec_raw.lstrip("`").strip()
         mode_match = re.match(
@@ -437,7 +437,7 @@ if "l3" in sections:
         )
         if not mode_match:
             fail(
-                "l3-execution",
+                "runtime-execution",
                 f"invalid Execution value {exec_raw!r}; expected independent, rebase-carry-forward, not-applicable (<reason>), or blocked (<reason>)",
             )
         else:
@@ -445,68 +445,68 @@ if "l3" in sections:
             rest = mode_match.group(2)
             if mode == "not-applicable":
                 if not strip_reason(rest):
-                    fail("l3-execution", "Execution 'not-applicable' requires a non-empty reason")
+                    fail("runtime-execution", "Execution 'not-applicable' requires a non-empty reason")
             elif mode == "blocked":
                 if not strip_reason(rest):
-                    fail("l3-execution", "Execution 'blocked' requires a non-empty reason")
+                    fail("runtime-execution", "Execution 'blocked' requires a non-empty reason")
                 if verdict in ("PASS", "PASS+NOTES"):
                     fail(
-                        "l3-execution",
-                        f"cannot issue '[VERDICT: {verdict}]' when L3 Execution is 'blocked'",
+                        "runtime-execution",
+                        f"cannot issue '[VERDICT: {verdict}]' when runtime Execution is 'blocked'",
                     )
             elif mode == "rebase-carry-forward":
                 if not has_rebase_of:
                     fail(
-                        "l3-execution",
+                        "runtime-execution",
                         "Execution 'rebase-carry-forward' requires a valid '- rebase_of: `<sha>`' header line",
                     )
 
     if mode == "independent":
-        tested_val = l3_fields.get("tested", "").strip()
+        tested_val = runtime_fields.get("tested", "").strip()
         if not tested_val:
             fail(
-                "l3-evidence",
-                "Execution 'independent' requires non-empty '- Tested:' in '### Runtime L3 Evidence'",
+                "runtime-evidence",
+                "Execution 'independent' requires non-empty '- Tested:' in '### Runtime Evidence'",
             )
         elif is_empty_or_stub(tested_val):
             fail(
-                "l3-evidence",
+                "runtime-evidence",
                 f"'- Tested:' cannot be empty or bare stub ({tested_val!r}) when Execution is 'independent'",
             )
         elif re.match(r"(?i)^`?n/?a`?(?:\b|$)", tested_val):
             fail(
-                "l3-evidence",
+                "runtime-evidence",
                 "'- Tested:' cannot be N/A when Execution is 'independent'",
             )
 
-        gaps_val = l3_fields.get("gaps", "").strip()
+        gaps_val = runtime_fields.get("gaps", "").strip()
         if not gaps_val:
             fail(
-                "l3-evidence",
-                "Execution 'independent' requires non-empty '- Not Covered (Gaps):' in '### Runtime L3 Evidence'",
+                "runtime-evidence",
+                "Execution 'independent' requires non-empty '- Not Covered (Gaps):' in '### Runtime Evidence'",
             )
         elif is_blank_or_placeholder_stub(gaps_val):
             fail(
-                "l3-evidence",
+                "runtime-evidence",
                 f"'- Not Covered (Gaps):' cannot be empty or bare stub ({gaps_val!r}) when Execution is 'independent'",
             )
 
-        visuals_val = l3_fields.get("visuals", "").strip()
+        visuals_val = runtime_fields.get("visuals", "").strip()
         if not visuals_val:
             fail(
-                "l3-evidence",
-                "Execution 'independent' requires non-empty '- Visuals:' in '### Runtime L3 Evidence'",
+                "runtime-evidence",
+                "Execution 'independent' requires non-empty '- Visuals:' in '### Runtime Evidence'",
             )
         elif is_empty_or_stub(visuals_val):
             fail(
-                "l3-evidence",
+                "runtime-evidence",
                 f"'- Visuals:' cannot be empty or bare stub ({visuals_val!r}) when Execution is 'independent'",
             )
         else:
             na_match = re.match(r"(?i)^`?n/?a`?(?:\b|$)(.*)$", visuals_val)
             if na_match and not strip_reason(na_match.group(1)):
                 fail(
-                    "l3-evidence",
+                    "runtime-evidence",
                     "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
                 )
 
