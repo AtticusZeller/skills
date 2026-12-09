@@ -1,30 +1,27 @@
-## Background
+## Goal
 
-<Goal and why now. For bugs: reproduction steps, observed vs expected behavior, and verified root cause with evidence. For algorithm/research work: link existing `docs/<topic>-spec.md` instead of duplicating specs.>
+- **Feature**: <What to accomplish and why now; link the upstream design RFC issue or `docs/<topic>-spec.md` instead of restating it.>
+- **Bug**: <Reproduction steps, observed vs expected behavior, and verified root cause with evidence.>
 
 ## Boundaries
 
-- Owning module: `<path>` — <why this module owns the change>
-- Preserve: <existing contracts and invariants>
+```text
+<repo>/
+├── <owning-module>/        # modify: <interface or behavior change>
+│   └── <file-or-submodule> # add|edit: <role>
+└── <other-module>/         # untouched / preserve: <boundary>
+```
+
+- Preserve: <existing contracts, invariants, submodule split, and config-injection boundaries>
 - Out of scope: <explicit non-goals>
 
-## Task: <observable goal>
+## Verification
 
-**Change**
+- <Runtime scenario(s), expected metrics or visual evidence, and pass criteria; or `N/A — <reason>`>
 
-- [ ] <Concrete change and key design choice>
+## Task: <feature slice or bug fix goal>
 
-**Verification**
-
-1. [ ] <Structural or boundary invariant check> (L1)
-2. [ ] <Static check or automated test: exact behavior verified> (L2)
-3. [ ] <Runtime smoke or repo verification command with pass criterion> (L3)
-4. [ ] <Written rule or doc check, only if no tool can decide> (L4)
-5. [ ] <Human-only check: exact command and pass criterion> (L5)
-
-**Done**
-
-- [ ] <Observable result someone else can verify — never "implemented" or "tests pass">
+- [ ] <Concrete implementation item> (`<module/file>`)
 
 ## Open questions
 

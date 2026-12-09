@@ -1,0 +1,6 @@
+interface:
+  display_name: "Design RFC"
+  short_description: "Align goals, module/interface boundaries, and expected verification evidence in a GitHub design RFC before plan-issue."
+  default_prompt: "Use $design-rfc to draft or iterate a lightweight GitHub design RFC issue covering goals, module/interface boundaries, and expected verification evidence."
+policy:
+  allow_implicit_invocation: false

@@ -430,33 +430,25 @@ verdict_tpl="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../verify-pr/assets" && pwd
 check_verdict="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../verify-pr/scripts" && pwd)/check-verdict.sh"
 [[ -f "$verdict_tpl" ]] || fail "missing verify-pr verdict template: $verdict_tpl"
 
-dual_body_json() {
-  local verdict="$1" sha="$2" pid="$3" exec_line="$4" finding_line="$5"
-  python3 - "$verdict_tpl" "$check_verdict" "$verdict" "$sha" "$pid" "$exec_line" "$finding_line" <<'PY'
+compact_verdict_json() {
+  local verdict="$1" sha="$2" pid="$3" gates_line="$4" exec_line="$5" finding_line="$6"
+  python3 - "$verdict_tpl" "$check_verdict" "$verdict" "$sha" "$pid" "$gates_line" "$exec_line" "$finding_line" <<'PY'
 import json, subprocess, sys, tempfile
-tpl_path, checker, verdict, sha, pid, exec_line, finding_line = sys.argv[1:8]
+tpl_path, checker, verdict, sha, pid, gates_line, exec_line, finding_line = sys.argv[1:9]
 body = open(tpl_path, encoding="utf-8").read()
 replacements = {
     "[VERDICT: PASS|PASS+NOTES|FAIL]": f"[VERDICT: {verdict}]",
     "<40-char-head-sha>": sha,
     "<40-char-stable-patch-id>": pid,
     "- rebase_of: `<prior-verified-head-sha>` (delete unless rebase carry-forward)\n": "",
-    "<one-sentence structural, contract, and boundary verdict>": "Boundaries and contracts match the confirmed issue.",
-    "<one-sentence automated test, lint, and type-check verdict>": "Automated unit and lint checks pass on head.",
-    "<one-sentence independent runtime verification verdict>": "Runtime verification outcome recorded below.",
-    "<one-sentence diff, scope, and docs audit verdict>": "Diff stays scoped to the confirmed tasks.",
-    "<one-sentence remaining human acceptance summary, or None>": "Inspect summary before merge.",
+    "<PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>": gates_line,
+    "<1–3 lines checking change surface and architectural alignment against the confirmed issue.>": "Changes stay inside owning modules and match the confirmed issue.",
     "<independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>": exec_line,
-    "<representative scenarios/tasks, trial or seed count, randomization or boundary inputs; or N/A — <reason>>": "3 scenarios across 2 seeds with randomized inputs.",
-    "<pass rate and key observed measurements; or N/A — <reason>>": "6/6 passed with zero leaked processes.",
-    "<inline rendered images or videos for visually observable output, or N/A — <reason>>": "N/A — pure CLI text output.",
+    "<scenarios, seeds/inputs, and key observed metrics; or N/A — <reason>>": "3 scenarios across 2 seeds (6/6 passed, zero leaked processes).",
+    "<untested scenarios, environments, or edge cases; or None.>": "None.",
+    "<inline rendered images, plots, or videos; or N/A — <reason>>": "N/A — pure CLI text output.",
     "- `None.` (for `PASS`; delete the lines below when passing)\n- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, or violated issue line>\n- Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)": finding_line,
-    "<Item from issue or PR Acceptance section, or `None.`>": "Review rendered comment before merge.",
-    "<command>": "bash scripts/check.sh",
-    "<exit-code>": "0",
-    "<observed result>": "all checks passed",
-    "<path:line>": "src/app.py:12",
-    "<audit observation, baseline diff note, or raw trace excerpt>": "verified boundary conditions",
+    "<Ready to merge | Specific decision or additional runtime scenario needed from human>": "Ready to merge.",
 }
 for old, new in replacements.items():
     assert old in body, f"missing template anchor: {old!r}"
@@ -474,7 +466,7 @@ write_fixture "acme_demo-issue-5.json" <<'EOF'
 {
   "number": 5,
   "state": "OPEN",
-  "body": "## Task: Dual-audience verdict regression",
+  "body": "## Task: Compact verdict regression",
   "comments": [
     {"createdAt": "2026-12-01T01:00:00Z", "isMinimized": false, "body": "[CONFIRMED]"}
   ]
@@ -484,7 +476,7 @@ write_fixture "acme_demo-prlist-issue-5.json" <<'EOF'
 [{"number": 50, "state": "OPEN", "updatedAt": "2026-12-01T02:00:00Z"}]
 EOF
 
-dual_fail_body="$(dual_body_json "FAIL" "$sha1" "$pid1" "blocked (GPU host unavailable)" "- Blocking (\`FAIL\` only): \`src/run.py:10\` — live L3 blocked.")"
+compact_fail_body="$(compact_verdict_json "FAIL" "$sha1" "$pid1" "static/tests PASS, runtime BLOCKED (GPU unavailable)" "blocked (GPU host unavailable)" "- Blocking (\`FAIL\` only): \`src/run.py:10\` — live runtime check blocked.")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,
@@ -492,18 +484,18 @@ write_fixture "acme_demo-pr-50.json" <<EOF
   "isDraft": false,
   "headRefOid": "$sha1",
   "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-  "comments": [{"createdAt": "2026-12-01T03:00:00Z", "isMinimized": false, "body": $dual_fail_body}],
+  "comments": [{"createdAt": "2026-12-01T03:00:00Z", "isMinimized": false, "body": $compact_fail_body}],
   "reviews": []
 }
 EOF
-run_case "dual-audience template FAIL" 5
-expect_kv "dual-audience template FAIL" "verdict=FAIL"
-expect_kv "dual-audience template FAIL" "verdict_sha=$sha1"
-expect_kv "dual-audience template FAIL" "verdict_patch_id=$pid1"
-expect_kv "dual-audience template FAIL" "verdict_matches_head=yes"
-expect_kv "dual-audience template FAIL" "next_role=owner"
+run_case "compact verdict template FAIL" 5
+expect_kv "compact verdict template FAIL" "verdict=FAIL"
+expect_kv "compact verdict template FAIL" "verdict_sha=$sha1"
+expect_kv "compact verdict template FAIL" "verdict_patch_id=$pid1"
+expect_kv "compact verdict template FAIL" "verdict_matches_head=yes"
+expect_kv "compact verdict template FAIL" "next_role=owner"
 
-dual_pass_notes_body="$(dual_body_json "PASS+NOTES" "$sha2" "$pid1" "independent" "- Non-blocking (\`PASS+NOTES\`): \`src/run.py:22\` — optional flag (follow-up: \`#88\`)")"
+compact_pass_notes_body="$(compact_verdict_json "PASS+NOTES" "$sha2" "$pid1" "PASS" "independent" "- Non-blocking (\`PASS+NOTES\`): \`src/run.py:22\` — optional flag (follow-up: \`#88\`)")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,
@@ -511,18 +503,18 @@ write_fixture "acme_demo-pr-50.json" <<EOF
   "isDraft": false,
   "headRefOid": "$sha2",
   "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-  "comments": [{"createdAt": "2026-12-01T04:00:00Z", "isMinimized": false, "body": $dual_pass_notes_body}],
+  "comments": [{"createdAt": "2026-12-01T04:00:00Z", "isMinimized": false, "body": $compact_pass_notes_body}],
   "reviews": []
 }
 EOF
-run_case "dual-audience template PASS+NOTES" 5
-expect_kv "dual-audience template PASS+NOTES" "verdict=PASS+NOTES"
-expect_kv "dual-audience template PASS+NOTES" "verdict_sha=$sha2"
-expect_kv "dual-audience template PASS+NOTES" "verdict_patch_id=$pid1"
-expect_kv "dual-audience template PASS+NOTES" "verdict_matches_head=yes"
-expect_kv "dual-audience template PASS+NOTES" "next_role=human-merge"
+run_case "compact verdict template PASS+NOTES" 5
+expect_kv "compact verdict template PASS+NOTES" "verdict=PASS+NOTES"
+expect_kv "compact verdict template PASS+NOTES" "verdict_sha=$sha2"
+expect_kv "compact verdict template PASS+NOTES" "verdict_patch_id=$pid1"
+expect_kv "compact verdict template PASS+NOTES" "verdict_matches_head=yes"
+expect_kv "compact verdict template PASS+NOTES" "next_role=human-merge"
 
-dual_pass_body="$(dual_body_json "PASS" "$sha2" "$pid1" "independent" "- \`None.\`")"
+compact_pass_body="$(compact_verdict_json "PASS" "$sha2" "$pid1" "PASS" "independent" "- \`None.\`")"
 write_fixture "acme_demo-pr-50.json" <<EOF
 {
   "number": 50,
@@ -530,15 +522,15 @@ write_fixture "acme_demo-pr-50.json" <<EOF
   "isDraft": false,
   "headRefOid": "$sha2",
   "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-  "comments": [{"createdAt": "2026-12-01T05:00:00Z", "isMinimized": false, "body": $dual_pass_body}],
+  "comments": [{"createdAt": "2026-12-01T05:00:00Z", "isMinimized": false, "body": $compact_pass_body}],
   "reviews": []
 }
 EOF
-run_case "dual-audience template PASS" 5
-expect_kv "dual-audience template PASS" "verdict=PASS"
-expect_kv "dual-audience template PASS" "verdict_sha=$sha2"
-expect_kv "dual-audience template PASS" "verdict_patch_id=$pid1"
-expect_kv "dual-audience template PASS" "verdict_matches_head=yes"
-expect_kv "dual-audience template PASS" "next_role=human-merge"
+run_case "compact verdict template PASS" 5
+expect_kv "compact verdict template PASS" "verdict=PASS"
+expect_kv "compact verdict template PASS" "verdict_sha=$sha2"
+expect_kv "compact verdict template PASS" "verdict_patch_id=$pid1"
+expect_kv "compact verdict template PASS" "verdict_matches_head=yes"
+expect_kv "compact verdict template PASS" "next_role=human-merge"
 
 echo "[OK] issue-status.sh"

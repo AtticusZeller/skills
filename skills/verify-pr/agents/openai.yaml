@@ -1,6 +1,6 @@
 interface:
   display_name: "Verify PR"
-  short_description: "Independent Verifier: audit PR against issue, independently run L2/L3 checks, validate dual-audience verdict, and post."
-  default_prompt: "Use $verify-pr to independently verify this pull request against its confirmed issue, run L2 and domain-appropriate L3 checks, validate the dual-audience verdict with check-verdict.sh, and post it."
+  short_description: "Independent Verifier: silently re-run static/test checks, collect independent runtime evidence, validate compact verdict, and post."
+  default_prompt: "Use $verify-pr to independently verify this pull request on headRefOid, silently re-run repo static/test checks, collect multi-scenario runtime evidence and gaps, validate the compact verdict with check-verdict.sh, and post it."
 policy:
   allow_implicit_invocation: false
