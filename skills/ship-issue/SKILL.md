@@ -28,7 +28,7 @@ Work strictly inside the printed `worktree`.
 
 ## 3. Run baseline gates silently
 
-Own the complete local baseline gates from target-repo `AGENTS.md` (static checks, automated tests, and minimal happy-path runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
+Run target-repo `AGENTS.md` gates (static checks, automated tests, and runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
 
 Optional repo hooks (skip if absent):
 - **`repo-docs`**: sync allowlisted docs and run its check in the final commit before marking ready.
