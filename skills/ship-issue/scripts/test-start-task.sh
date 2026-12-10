@@ -34,7 +34,11 @@ case "$1 $2" in
     [[ "$4" == -R ]] || { echo "issue view without -R: $*" >&2; exit 1; }
     file="$FAKE_GH/${5//\//_}-$3.exists"
     [[ -f "$file" ]] || { echo "issue $5#$3 not found" >&2; exit 1; }
-    echo "$3"
+    if [[ -s "$file" ]]; then
+      cat "$file"
+    else
+      echo "feat: implement issue $3"
+    fi
     ;;
   "issue edit")
     echo "FORBIDDEN: start-task.sh must never call gh issue edit" >&2
@@ -50,7 +54,14 @@ chmod +x "$tmp_dir/bin/gh"
 export PATH="$tmp_dir/bin:$PATH"
 
 touch_issue() {
-  : >"$FAKE_GH/${2:-acme_demo}-$1.exists"
+  local num="$1"
+  local repo_key="${2:-acme_demo}"
+  local title="${3:-}"
+  if [[ -n "$title" ]]; then
+    printf '%s\n' "$title" >"$FAKE_GH/${repo_key}-${num}.exists"
+  else
+    : >"$FAKE_GH/${repo_key}-${num}.exists"
+  fi
 }
 
 run() {
@@ -200,5 +211,10 @@ diff -u "$template_file" "$tmp_dir/tpl1" || fail "--template output differs from
 diff -u "$tmp_dir/tpl1" "$tmp_dir/tpl2" || fail "--template output not idempotent"
 
 expect_fail "--template with issue number" "cannot be combined" --template 7
+
+touch_issue 24 acme_demo "[RFC] Unified simulation boundary"
+expect_fail "RFC issue rejected" "has an \[RFC\] title" 24 --repo acme/demo
+touch_issue 25 acme_demo "[rfc / Roadmap] Q3 architecture"
+expect_fail "RFC topic issue rejected" "has an \[RFC\] title" 25 --repo acme/demo
 
 echo "[OK] start-task.sh"

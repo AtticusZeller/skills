@@ -91,8 +91,11 @@ if [[ -z "$repo" ]]; then
 fi
 repo_name="${repo##*/}"
 
-gh issue view "$issue" -R "$repo" --json number --jq .number >/dev/null ||
+issue_title="$(gh issue view "$issue" -R "$repo" --json title --jq .title)" ||
   die "cannot read issue #$issue in $repo"
+if [[ "$issue_title" =~ ^[[:space:]]*\[[Rr][Ff][Cc]([[:space:]]*/[^]]+)?\]([[:space:]]|$) ]]; then
+  die "issue #$issue in $repo has an [RFC] title ('$issue_title'); split it into a single-owner implementation issue via /plan-issue before starting a task"
+fi
 
 repo_of_url() {
   local url="${1%/}"

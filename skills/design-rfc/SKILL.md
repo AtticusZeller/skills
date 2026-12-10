@@ -1,12 +1,12 @@
 ---
 name: design-rfc
-description: Lightweight workflow to create or iterate a GitHub design RFC issue before implementation planning. Aligns goals, module and interface boundaries, and expected verification evidence without implementation details or gate checklists, then hands off converged decisions to plan-issue. Use for /design-rfc.
+description: Lightweight workflow to create or iterate a GitHub design RFC, roadmap, or tracking issue before implementation planning. Aligns goals, module and interface boundaries, and expected verification evidence without implementation details or gate checklists, then hands off converged decisions to plan-issue. Use for /design-rfc.
 disable-model-invocation: true
 ---
 
 # Design RFC
 
-Author or update a lightweight GitHub design RFC issue to align on architecture and verification goals before implementation planning.
+Author or update a lightweight GitHub design RFC, roadmap, or tracking issue to align on architecture and verification goals before implementation planning.
 
 ## Scope
 
@@ -20,6 +20,12 @@ Keep implementation details, file-by-file change lists, and repo gate commands o
 ## Workflow
 
 1. Read relevant codebase boundaries (use `/how` or `/why` when helpful) so the proposal rests on verified repo facts.
-2. Open or update the RFC issue in the target repo (`gh issue create` / `gh issue edit` with `-R <owner/repo>`), keeping open choices explicit as options.
-3. Iterate in comments or issue edits until the human settles the design.
+2. Create or update the RFC issue via the helper script (`--help` lists flags; it enforces the `[RFC]` / `[RFC / <Topic>]` title prefix and attaches the repo's `rfc` label when present):
+
+```bash
+bash <this-skill>/scripts/rfc-issue.sh create --title "<title>" [--topic "<topic>"] [--repo owner/repo] --body-file <path>
+bash <this-skill>/scripts/rfc-issue.sh edit <issue> [--repo owner/repo] [--title "<title>"] [--topic "<topic>"] [--body-file <path>]
+```
+
+3. Iterate in comments or issue edits until the human settles the design, keeping open choices explicit as options.
 4. Once converged, hand the RFC link to `/plan-issue` to split it into single-owner implementation contract issue(s) (`1 issue = 1 owner = 1 PR`).

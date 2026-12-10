@@ -532,4 +532,26 @@ expect_kv "compact verdict template PASS" "verdict_patch_id=$pid1"
 expect_kv "compact verdict template PASS" "verdict_matches_head=yes"
 expect_kv "compact verdict template PASS" "next_role=human-merge"
 
+write_fixture "acme_demo-issue-6.json" <<'EOF'
+{"number":6,"title":"[RFC] Unified simulation boundary","state":"OPEN","body":"## Goal\nDesign discussion.","comments":[]}
+EOF
+if bash "$script" 6 >/dev/null 2>"$tmp_dir/err"; then
+  fail "[RFC] issue should fail in issue-status.sh"
+fi
+grep -q "belong to /design-rfc" "$tmp_dir/err" || fail "unexpected error for [RFC] issue: $(cat "$tmp_dir/err")"
+
+write_fixture "acme_demo-issue-7.json" <<'EOF'
+{"number":7,"title":"[rfc / Roadmap] Q3 architecture","state":"OPEN","body":"## Goal\nRoadmap.","comments":[]}
+EOF
+if bash "$script" 7 >/dev/null 2>"$tmp_dir/err"; then
+  fail "[RFC / Roadmap] issue should fail in issue-status.sh"
+fi
+grep -q "belong to /design-rfc" "$tmp_dir/err" || fail "unexpected error for [RFC / Roadmap] issue: $(cat "$tmp_dir/err")"
+
+write_fixture "acme_demo-issue-8.json" <<'EOF'
+{"number":8,"title":"feat(design-rfc): enforce [RFC] title prefix","state":"OPEN","body":"## Task: Ship","comments":[]}
+EOF
+run_case "implementation issue mentioning [RFC] mid-title" 8
+expect_kv "implementation issue mentioning [RFC] mid-title" "next_role=human-confirm"
+
 echo "[OK] issue-status.sh"
