@@ -102,8 +102,13 @@ if [[ -z "$repo" ]]; then
     die "cannot resolve the GitHub repository; pass --repo"
 fi
 
-issue_json="$(gh issue view "$issue" -R "$repo" --json number,state,body,comments)" ||
+issue_json="$(gh issue view "$issue" -R "$repo" --json number,title,state,body,comments)" ||
   die "cannot read issue #$issue in $repo"
+
+issue_title="$(jq -r '.title // ""' <<<"$issue_json")"
+if jq -en --arg t "$issue_title" '($t | gsub("^\\s+"; "") | test("^\\[RFC(?:\\s*/\\s*[^\\]]+)?\\](?:\\s|$)"; "i"))' >/dev/null; then
+  die "issue #$issue in $repo has an [RFC] title ('$issue_title'); design/roadmap/tracking RFCs belong to /design-rfc, not /plan-issue. Split it into single-owner implementation issue(s) without an [RFC] prefix."
+fi
 
 pr_number="$opt_pr"
 if [[ -z "$pr_number" ]]; then
