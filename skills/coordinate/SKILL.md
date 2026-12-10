@@ -13,6 +13,7 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 | Workflow | When to use | Playbook |
 |---|---|---|
 | Issue delivery | Design, plan, implement, and verify a repo issue through one PR | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
+| Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
 Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
 
@@ -26,4 +27,4 @@ Read <abs-path-to-this-skill>/references/worker.md before anything else.
 
 Follow that line with the active playbook's dispatch fields, scope, and expected receipt format. Reuse existing deterministic scripts from the atomic skills instead of restating their checks in prose.
 
-Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md` and `pstack/skills/poteto-mode/worker.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
+Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
