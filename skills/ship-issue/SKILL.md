@@ -28,7 +28,7 @@ Work strictly inside the printed `worktree`.
 
 ## 3. Run baseline gates silently
 
-Run target-repo `AGENTS.md` gates (static checks, automated tests, and runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
+Own the complete local baseline gates from target-repo `AGENTS.md` (static checks, automated tests, and minimal happy-path runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
 
 Optional repo hooks (skip if absent):
 - **`repo-docs`**: sync allowlisted docs and run its check in the final commit before marking ready.
@@ -38,4 +38,4 @@ Optional repo hooks (skip if absent):
 
 1. Push `issue-<N>` (`git push -u <remote> issue-<N>`).
 2. In solo mode (no Coordinator), open/update the PR (`gh pr create` / `gh pr edit`) using the verbatim PR template, mark ready (`gh pr ready`), rebase onto `<remote>/<base>` if required, and babysit CI until green. Refresh `Head SHA` after every push.
-3. Resolve confirmed findings from independent `/verify-pr` and reply with a concise 3–5 line completion summary (status, PR link, head SHA, risks/gaps).
+3. Resolve confirmed findings from independent `/verify-pr` (promoting any failing repro probe from Verifier into a permanent regression test alongside the root-cause fix), re-run affected gates, push, and reply with a concise 3–5 line completion summary (status, PR link, head SHA, risks/gaps).
