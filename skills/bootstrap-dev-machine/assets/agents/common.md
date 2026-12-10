@@ -3,7 +3,7 @@
 - **Worktrees**: By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
 - **Linear history**: Always keep history linear—`git rebase main` first (resolve conflicts during rebase), then integrate via `git merge --ff-only`.
 - **Parallel agents**: Partition work by non-overlapping scope before starting. When integrating, merge conflict-free branches first; for conflicting branches, have the agent rebase onto the updated `main` and `--ff-only` merge, repeating sequentially.
-- **Base branch protection**: Never commit directly to or push to `main` (or the default base branch) unless the user explicitly asks; feature or issue branches may be committed and pushed as part of an authorized workflow (such as `/ship-issue` or `/coordinate`).
+- **Base branch protection**: Only commit to or push the base branch when the user explicitly asks you to.
 
 ## Python
 
