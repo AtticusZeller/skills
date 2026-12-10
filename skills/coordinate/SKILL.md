@@ -19,7 +19,7 @@ Add new coordination modes (such as parallel review, bakeoffs, or experiment loo
 
 ## 2. Kick off every worker with the base contract
 
-Start every dispatched worker prompt (via `/orchestration` or subagents) with:
+Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting. Start every dispatched worker prompt with:
 
 ```text
 Read <abs-path-to-this-skill>/references/worker.md before anything else.
