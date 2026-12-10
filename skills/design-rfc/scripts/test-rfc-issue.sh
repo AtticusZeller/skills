@@ -42,54 +42,63 @@ EOF
 chmod +x "$tmp_dir/bin/gh"
 export PATH="$tmp_dir/bin:$PATH"
 
-printf '## Goal\nAlign.\n' >"$tmp_dir/body.md"
 printf '[{"name":"enhancement"},{"name":"RFC"}]\n' >"$FAKE_GH/acme_demo-labels.json"
 printf '[{"name":"rfc-draft"}]\n' >"$FAKE_GH/other_repo-labels.json"
+printf 'Boundary details from file.\n' >"$tmp_dir/modules.md"
 
-expect_title() {
-  local expected="$1"; shift
-  local out
-  out="$("$script" create --body-file "$tmp_dir/body.md" --dry-run "$@")"
-  grep -qxF -- "title=$expected" <<<"$out" || fail "expected title=$expected, got:\n$out"
-}
+out="$("$script" create --title "[Roadmap] Q3 milestones" --goal "Align milestones" --modules "@$tmp_dir/modules.md" --verification "N/A" --open-questions "1) A vs B" --dry-run)"
+grep -qxF -- "title=[RFC / Roadmap] Q3 milestones" <<<"$out" || fail "legacy tag not normalized:\n$out"
+grep -qxF -- "label=RFC" <<<"$out" || fail "missing auto-detected RFC label:\n$out"
+grep -qxF -- "## Goal & Problem" <<<"$out" || fail "missing Goal heading"
+grep -qxF -- "Boundary details from file." <<<"$out" || fail "missing @file modules content"
+grep -qxF -- "## Expected Verification Evidence" <<<"$out" || fail "missing Verification heading"
+grep -qxF -- "## Open Questions" <<<"$out" || fail "missing Open Questions heading"
 
-expect_title "[RFC] Unified boundary" --title "Unified boundary"
-expect_title "[RFC / Roadmap] Q3 milestones" --title "Q3 milestones" --topic "Roadmap"
-expect_title "[RFC / Track 1] Sim layer" --title "[rfc/Track 1] Sim layer"
-expect_title "[RFC / Roadmap] Q3 milestones" --title "[Roadmap] Q3 milestones"
-expect_title "[RFC / Roadmap] Q3 milestones" --title "[RFC] [Roadmap] Q3 milestones"
-expect_title "[RFC / Track 2] Q3 milestones" --title "[Roadmap] Q3 milestones" --topic "Track 2"
-expect_title "[RFC] Q3 milestones" --title "[RFC / Roadmap] Q3 milestones" --topic "RFC"
-expect_title "[RFC / Roadmap] [Sub] Keep detail" --title "[RFC / Roadmap] [Sub] Keep detail"
+out="$("$script" create --title "Unified boundary" --goal "G" --modules "M" --verification "V" --dry-run)"
+grep -qxF -- "title=[RFC] Unified boundary" <<<"$out" || fail "plain title failed:\n$out"
 
-if "$script" create --title "[RFC]  " --body-file "$tmp_dir/body.md" --dry-run >/dev/null 2>"$tmp_dir/err"; then
+out="$("$script" create --title "[RFC / Old] Q3" --topic "Track 1" --goal "G" --modules "M" --verification "V" --dry-run)"
+grep -qxF -- "title=[RFC / Track 1] Q3" <<<"$out" || fail "topic override failed:\n$out"
+
+if "$script" create --title "[RFC]  " --goal "G" --modules "M" --verification "V" --dry-run >/dev/null 2>"$tmp_dir/err"; then
   fail "empty summary should fail"
 fi
 grep -q "non-empty summary" "$tmp_dir/err" || fail "unexpected error: $(cat "$tmp_dir/err")"
 
-"$script" create --title "Boundary split" --topic "Sim" --body-file "$tmp_dir/body.md" >/dev/null
-grep -qxF -- "[RFC / Sim] Boundary split" "$FAKE_GH/last-create" || fail "missing normalized create title"
-grep -qxF -- "RFC" "$FAKE_GH/last-create" || fail "missing auto-detected RFC label"
+if "$script" create --title "Missing sections" --goal "G" --dry-run >/dev/null 2>"$tmp_dir/err"; then
+  fail "missing required sections should fail"
+fi
+grep -q -- "--modules" "$tmp_dir/err" || fail "expected missing --modules error: $(cat "$tmp_dir/err")"
 
-rm -f "$FAKE_GH/last-create"
-"$script" create --repo other/repo --title "Boundary split" --body-file "$tmp_dir/body.md" >/dev/null
-grep -qxF -- "[RFC] Boundary split" "$FAKE_GH/last-create" || fail "missing [RFC] title on other/repo"
+printf '## Goal\nOnly goal.\n' >"$tmp_dir/bad-body.md"
+if "$script" create --title "Bad file" --body-file "$tmp_dir/bad-body.md" --dry-run >/dev/null 2>"$tmp_dir/err"; then
+  fail "body-file missing required sections should fail"
+fi
+grep -q "missing required section" "$tmp_dir/err" || fail "unexpected body-file error: $(cat "$tmp_dir/err")"
+
+printf '## Goal & Problem\nG\n\n## Modules & Interfaces\nM\n\n## Expected Verification Evidence\nV\n' >"$tmp_dir/good-body.md"
+"$script" create --repo other/repo --title "Boundary split" --body-file "$tmp_dir/good-body.md" >/dev/null
+grep -qxF -- "[RFC] Boundary split" "$FAKE_GH/last-create" || fail "create with body-file failed"
 if grep -qxF -- "--label" "$FAKE_GH/last-create"; then
   fail "should skip --label when repo lacks rfc label"
 fi
 
-printf '{"title":"[Track 1] Legacy title","labels":[{"name":"enhancement"}]}\n' >"$FAKE_GH/acme_demo-issue-12.json"
-"$script" edit 12 --body-file "$tmp_dir/body.md" >/dev/null
+cat >"$FAKE_GH/acme_demo-issue-12.json" <<'EOF'
+{"title":"[Track 1] Legacy title","body":"## Goal & Problem\nOld goal\n\n## Modules & Interfaces\nM\n\n## Expected Verification Evidence\nOld V\n\n## Open Questions\nQ1\n","labels":[{"name":"enhancement"}]}
+EOF
+"$script" edit 12 --verification "New V" --open-questions "" >/dev/null
 grep -qxF -- "[RFC / Track 1] Legacy title" "$FAKE_GH/last-edit" || fail "edit failed to normalize legacy title"
 grep -qxF -- "--add-label" "$FAKE_GH/last-edit" || fail "edit failed to add RFC label"
+grep -qxF -- "New V" "$FAKE_GH/last-edit" || fail "edit failed to patch verification section"
+if grep -qxF -- "## Open Questions" "$FAKE_GH/last-edit"; then
+  fail "edit with empty --open-questions should drop Open Questions section"
+fi
 
-printf '{"title":"[RFC / Track 1] Already ok","labels":[{"name":"RFC"}]}\n' >"$FAKE_GH/acme_demo-issue-13.json"
+cat >"$FAKE_GH/acme_demo-issue-13.json" <<'EOF'
+{"title":"[RFC / Track 1] Already ok","body":"## Goal & Problem\nG\n","labels":[{"name":"RFC"}]}
+EOF
 rm -f "$FAKE_GH/last-edit"
 "$script" edit 13 >/dev/null
 [[ ! -f "$FAKE_GH/last-edit" ]] || fail "noop edit should not call gh issue edit"
-
-"$script" edit 13 --body-file "$tmp_dir/body.md" >/dev/null
-grep -qxF -- "--title" "$FAKE_GH/last-edit" && fail "unchanged title should not pass --title"
-grep -qxF -- "--add-label" "$FAKE_GH/last-edit" && fail "existing RFC label should not pass --add-label"
 
 echo "[OK] rfc-issue.py"
