@@ -17,12 +17,9 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 
 Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
 
-## 2. Choose dispatch backend and inject the base contract
+## 2. Kick off every worker with the base contract
 
-- **Default to `/orchestration` (Orca workers)** for all stateful, worktree/branch, implementation, and independent review roles (`Owner`, `Verifier`, cross-agent or cross-model dispatch). Fall back to built-in subagents only when Orca is unavailable in the environment or the user explicitly asks for subagents.
-- **Read-only reconnaissance** in the current workspace (such as `Scout` runs for `/how` or `/why`) may use lightweight read-only subagents unless the user asks for Orca workers.
-
-Start every dispatched worker prompt with:
+Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting. Start every dispatched worker prompt with:
 
 ```text
 Read <abs-path-to-this-skill>/references/worker.md before anything else.
