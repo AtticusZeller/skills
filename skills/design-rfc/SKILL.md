@@ -1,6 +1,6 @@
 ---
 name: design-rfc
-description: Lightweight workflow to create or iterate a GitHub design RFC, roadmap, or tracking issue before implementation planning. Enforces the [RFC] title prefix, aligns goals, module and interface boundaries, and expected verification evidence without implementation details or gate checklists, then hands off converged decisions to plan-issue. Use for /design-rfc.
+description: Lightweight workflow to create or iterate a GitHub design RFC, roadmap, or tracking issue before implementation planning. Aligns goals, module and interface boundaries, and expected verification evidence without implementation details or gate checklists, then hands off converged decisions to plan-issue. Use for /design-rfc.
 disable-model-invocation: true
 ---
 
