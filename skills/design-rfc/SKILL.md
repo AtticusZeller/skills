@@ -8,24 +8,21 @@ disable-model-invocation: true
 
 Author or update a lightweight GitHub design RFC, roadmap, or tracking issue to align on architecture and verification goals before implementation planning.
 
-## Scope
-
-Cover only the three items needed to align with the human:
-1. **Goal & problem**: what capability or change is needed and why now (link existing specs instead of restating them).
-2. **Modules & interfaces**: owning modules, subsystem boundaries, public interfaces, and key trade-offs or non-goals.
-3. **Expected verification evidence**: runtime scenarios, metrics, or visual artifacts that will prove the design works (or `N/A` if not needed).
-
-Keep implementation details, file-by-file change lists, and repo gate commands out of the design RFC.
-
 ## Workflow
 
 1. Read relevant codebase boundaries (use `/how` or `/why` when helpful) so the proposal rests on verified repo facts.
-2. Create or update the RFC issue via the helper script (`--help` lists flags; it enforces the `[RFC]` / `[RFC / <Topic>]` title prefix and attaches the repo's `rfc` label when present):
+2. Create or update the RFC issue via the CLI helper (`--help` lists flags; it enforces the `[RFC]` / `[RFC / <Topic>]` title prefix, renders or validates the 3 RFC sections, and attaches `rfc` label when present). Keep implementation details, file-by-file change lists, and repo gate commands out of the RFC; link existing specs instead of restating them:
 
 ```bash
-uv run <this-skill>/scripts/rfc-issue.py create --title "<title>" [--topic "<topic>"] [--repo owner/repo] --body-file <path>
-uv run <this-skill>/scripts/rfc-issue.py edit <issue> [--repo owner/repo] [--title "<title>"] [--topic "<topic>"] [--body-file <path>]
+uv run <this-skill>/scripts/rfc-issue.py create --title "<title>" [--topic "<topic>"] [--repo owner/repo] \
+  --goal "<goal & problem>" --modules "<owning modules, interfaces, non-goals>" \
+  --verification "<runtime evidence or N/A>" [--open-questions "<options>"]
+
+uv run <this-skill>/scripts/rfc-issue.py edit <issue> [--repo owner/repo] [--title "<title>"] [--topic "<topic>"] \
+  [--goal "..."] [--modules "..."] [--verification "..."] [--open-questions "..."]
 ```
+
+Any section flag also accepts `@path` to read from a file, or pass `--body-file <path>` for a full Markdown draft.
 
 3. Iterate in comments or issue edits until the human settles the design, keeping open choices explicit as options.
 4. Once converged, hand the RFC link to `/plan-issue` to split it into single-owner implementation contract issue(s) (`1 issue = 1 owner = 1 PR`).
