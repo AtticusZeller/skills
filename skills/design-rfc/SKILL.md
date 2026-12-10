@@ -23,8 +23,8 @@ Keep implementation details, file-by-file change lists, and repo gate commands o
 2. Create or update the RFC issue via the helper script (`--help` lists flags; it enforces the `[RFC]` / `[RFC / <Topic>]` title prefix and attaches the repo's `rfc` label when present):
 
 ```bash
-bash <this-skill>/scripts/rfc-issue.sh create --title "<title>" [--topic "<topic>"] [--repo owner/repo] --body-file <path>
-bash <this-skill>/scripts/rfc-issue.sh edit <issue> [--repo owner/repo] [--title "<title>"] [--topic "<topic>"] [--body-file <path>]
+python3 <this-skill>/scripts/rfc-issue.py create --title "<title>" [--topic "<topic>"] [--repo owner/repo] --body-file <path>
+python3 <this-skill>/scripts/rfc-issue.py edit <issue> [--repo owner/repo] [--title "<title>"] [--topic "<topic>"] [--body-file <path>]
 ```
 
 3. Iterate in comments or issue edits until the human settles the design, keeping open choices explicit as options.

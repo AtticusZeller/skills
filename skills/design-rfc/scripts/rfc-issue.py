@@ -1,6 +1,4 @@
-#!/usr/bin/env bash
-set -Eeuo pipefail
-exec python3 - "$@" <<'PY'
+#!/usr/bin/env python3
 import argparse
 import json
 import re
@@ -69,7 +67,7 @@ def find_rfc_label(repo: str) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser(
-        prog="rfc-issue.sh",
+        prog="rfc-issue.py",
         description="Create or edit a GitHub RFC/roadmap/tracking issue with [RFC] title prefix and optional rfc label.",
     )
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -128,4 +126,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-PY
