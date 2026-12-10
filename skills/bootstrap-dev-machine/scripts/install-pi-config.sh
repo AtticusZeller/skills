@@ -38,7 +38,7 @@ elif [[ -e "$settings" ]]; then
   merged="$(jq --slurpfile defaults "$assets/settings.json" '($defaults[0] * .) as $merged | select(. != $merged) | $merged' "$settings")"
 fi
 
-for file in APPEND_SYSTEM.md extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
+for file in extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
   target="$agent_dir/$file"
   if [[ -e "$target" || -L "$target" ]]; then
     echo "[INFO] Preserved existing $target"

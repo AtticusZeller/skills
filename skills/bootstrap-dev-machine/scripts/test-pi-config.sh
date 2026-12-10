@@ -15,9 +15,10 @@ agent="$HOME/.pi/agent"
 bash "$installer" --dry-run >/dev/null
 [[ ! -e "$HOME/.pi" ]]
 bash "$installer" >/dev/null
-for file in settings.json APPEND_SYSTEM.md extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
+for file in settings.json extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
   cmp "$assets/$file" "$agent/$file"
 done
+[[ ! -e "$agent/APPEND_SYSTEM.md" ]]
 [[ -L "$agent/AGENTS.md" ]]
 cmp "$HOME/.codex/AGENTS.md" "$agent/AGENTS.md"
 [[ ! -e "$agent/extensions/tokyo-footer/test.mjs" ]]
