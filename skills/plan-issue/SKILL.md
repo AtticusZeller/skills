@@ -27,14 +27,13 @@ Markers parsed from the first non-empty comment line: `[READY-FOR-CONFIRM]`, `[C
 
 ## 3. Author or revise the issue
 
-Use this template for implementation issues (use `/design-rfc` for open-ended design, roadmap, or tracking issues). Fetch the skeleton verbatim:
+Use this template for implementation issues (use `/design-rfc` for open-ended design discussions). Fetch the skeleton verbatim:
 
 ```bash
 bash <this-skill>/scripts/issue-status.sh --template
 ```
 
 - Open the issue in the repo whose code changes (`-R <owner/repo>`); split large features or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
-- Title implementation contract issues with a concrete delivery summary (for example, `feat(<scope>): ...` or `fix(<scope>): ...`), without `[RFC]` prefixes; reserve `[RFC]` and `[RFC / <Topic>]` titles exclusively for `/design-rfc` design, roadmap, and tracking issues.
 - Follow the template sections verbatim: keep only the matching Feature or Bug bullet, omit routine gate commands, and delete empty optional sections.
 - On `[STOP-THE-LINE]`, align with the human, update the issue body to the current plan only, and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
 
