@@ -30,6 +30,8 @@ Work strictly inside the printed `worktree`.
 
 Run target-repo `AGENTS.md` gates (static checks, automated tests, and runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
 
+For each expensive or scarce runtime run, test a clean commit and record its full `head_sha`, the scenarios exercised, and their local raw artifact paths (metrics, logs, doctor output, keyframes as applicable). Keep those artifacts available for review and report the paths with their original SHA even if the branch advances.
+
 Optional repo hooks (skip if absent):
 - **`repo-docs`**: sync allowlisted docs and run its check in the final commit before marking ready.
 - **`show-me-your-work`**: keep uncommitted `$(git rev-parse --absolute-git-dir)/decisions.tsv` locally; distill `## Decisions` and cross-model `## Attention` (`reviewed by <model>`) into the PR body.

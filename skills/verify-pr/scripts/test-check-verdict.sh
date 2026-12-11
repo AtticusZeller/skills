@@ -69,6 +69,10 @@ cat >"$tmp_dir/valid-pass.md" <<EOF
 EOF
 expect_pass "valid PASS independent with visual" "$tmp_dir/valid-pass.md"
 
+sed "s|^- Tested: .*|- Tested: Audited owner GPU regression logs, metrics and keyframes at $sha1 (3/3 scenes passed); independently ran 2 held-out layouts and a missing-depth probe (2/2 completed, invalid input rejected).|" \
+  "$tmp_dir/valid-pass.md" >"$tmp_dir/same-head-incremental.md"
+expect_pass "same-head artifact audit plus independent held-out runs" "$tmp_dir/same-head-incremental.md"
+
 cat "$tmp_dir/valid-pass.md" | bash "$script" - >/dev/null 2>"$tmp_dir/err" ||
   fail "stdin '-' mode failed: $(cat "$tmp_dir/err")"
 
@@ -234,8 +238,10 @@ expect_fail "shell prompt forbidden" "$tmp_dir/bad-shell-prompt.md" "shell promp
 sed 's/9\/9 passed/<pass-rate>/' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-placeholder.md"
 expect_fail "unreplaced placeholder" "$tmp_dir/bad-placeholder.md" "unreplaced template placeholder"
 
+sed 's/- Tested: .*/- Tested: Audited same-head owner artifacts only; no independent run./' \
+  "$tmp_dir/same-head-incremental.md" >"$tmp_dir/audit-only.md"
 sed 's/- Execution: independent/- Execution: blocked (GPU occupied)/' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-pass-blocked.md"
+  "$tmp_dir/audit-only.md" >"$tmp_dir/bad-pass-blocked.md"
 expect_fail "PASS with Execution blocked" "$tmp_dir/bad-pass-blocked.md" "cannot issue '\[VERDICT: PASS\]' when runtime Execution is 'blocked'"
 
 sed 's/^\[VERDICT: PASS\]$/[VERDICT: PASS+NOTES]/; s/- Execution: independent/- Execution: blocked (stub weights only)/' \
@@ -249,9 +255,12 @@ sed 's/- Execution: not-applicable (.*)/- Execution: not-applicable/' \
   "$tmp_dir/valid-not-applicable.md" >"$tmp_dir/bad-na-no-reason.md"
 expect_fail "not-applicable without reason" "$tmp_dir/bad-na-no-reason.md" "'not-applicable' requires a non-empty reason"
 
-sed 's/- Execution: independent/- Execution: skipped (reviewed PR logs)/' \
-  "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-skipped-mode.md"
+sed 's/- Execution: independent/- Execution: skipped (reviewed owner artifacts)/' \
+  "$tmp_dir/audit-only.md" >"$tmp_dir/bad-skipped-mode.md"
 expect_fail "invalid Execution skipped" "$tmp_dir/bad-skipped-mode.md" "invalid Execution value"
+
+sed 's/^- Tested: .*/- Tested:/' "$tmp_dir/same-head-incremental.md" >"$tmp_dir/bad-empty-tested.md"
+expect_fail "independent with empty Tested" "$tmp_dir/bad-empty-tested.md" "requires non-empty '- Tested:'"
 
 sed '/^- Tested:/d' "$tmp_dir/valid-pass.md" >"$tmp_dir/bad-missing-tested.md"
 expect_fail "independent missing Tested" "$tmp_dir/bad-missing-tested.md" "requires non-empty '- Tested:'"
