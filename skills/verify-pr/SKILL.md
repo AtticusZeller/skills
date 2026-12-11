@@ -28,7 +28,7 @@ Read the confirmed issue and changed files in full (not only hunks), check out `
 4. **Contract & repo rules**: verify all confirmed issue criteria are met with no unrequested scope creep, and check compliance with `AGENTS.md`, allowlisted `repo-docs`, and repository soft rules.
 5. **PR accuracy (human-facing)**: verify PR Summary / Delivery Receipt claims match the actual diff.
 
-Classify broken architecture/shortcuts, false-confidence tests hiding real defects, provably wrong behavior, or blocked required runtime (`Execution: blocked (<reason>)`) as `Blocking` (`[VERDICT: FAIL]`). Record incremental metrics, visuals, and honest `Not Covered (Gaps)`. Escalate unexecutable contracts with `[STOP-THE-LINE]`.
+Classify broken architecture/shortcuts, false-confidence tests hiding real defects, provably wrong behavior, or blocked required runtime (`Execution: blocked (<reason>)`) as `Blocking` (`[VERDICT: FAIL]`). Every runtime finding on visual, GUI, simulation, rendered, or perceptual surfaces (especially under `FAIL` and `PASS+NOTES`) MUST attach a concrete screenshot, keyframe, or overlay image path tied to that finding (and inline it in solo PR comments); only purely non-visual CLI or text surfaces may state an explicit `N/A — <reason>`. Record incremental metrics, visuals, and honest `Not Covered (Gaps)`. Escalate unexecutable contracts with `[STOP-THE-LINE]`.
 
 ## 3. Validate and publish verdict (solo mode)
 
@@ -40,4 +40,4 @@ bash <this-skill>/scripts/check-verdict.sh <verdict-file>
 gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<alt>...]
 ```
 
-Drop unverified findings, file `follow-up: #<issue>` for every `Non-blocking` note under `PASS+NOTES`, and reply in chat in `<= 5` lines (verdict, gaps, findings, human decision).
+Drop unverified findings, attach per-finding screenshots/keyframes/overlays inline for visual runtime findings, file `follow-up: #<issue>` for every `Non-blocking` note under `PASS+NOTES`, and reply in chat in `<= 5` lines (verdict, gaps, findings with visual links, human decision).

@@ -414,22 +414,34 @@ def strip_reason(text_val: str) -> str:
 if "runtime" in sections:
     runtime_fields: dict[str, str] = {}
     active_key: str | None = None
+    active_indent = 0
     field_re = re.compile(
         r"^\s*-\s+(?:\*\*(Execution|Tested|Not Covered(?:\s*\(Gaps\))?|Visuals):?\*\*:?|"
         r"(Execution|Tested|Not Covered(?:\s*\(Gaps\))?|Visuals):)\s*(.*)$",
         re.IGNORECASE,
     )
+    runtime_bullet_re = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$")
     for _lineno, line in sections["runtime"]:
+        indent = len(line[: len(line) - len(line.lstrip(" \t"))].expandtabs(4))
         fm = field_re.match(line)
         if fm:
             raw_key = (fm.group(1) or fm.group(2)).lower()
             key = "gaps" if raw_key.startswith("not covered") else raw_key
             runtime_fields[key] = fm.group(3).strip()
             active_key = key
-        elif active_key is not None and line.strip() and not re.match(r"^\s*-\s+", line):
+            active_indent = indent
+            continue
+        if not line.strip():
+            continue
+        bullet_match = runtime_bullet_re.match(line)
+        if bullet_match:
+            if active_key is not None and indent > active_indent:
+                child_text = bullet_match.group(1).strip()
+                runtime_fields[active_key] = (runtime_fields[active_key] + " " + child_text).strip()
+            else:
+                active_key = None
+        elif active_key is not None:
             runtime_fields[active_key] = (runtime_fields[active_key] + " " + line.strip()).strip()
-        elif re.match(r"^\s*-\s+", line):
-            active_key = None
 
     exec_raw = runtime_fields.get("execution", "").strip()
     mode: str | None = None

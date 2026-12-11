@@ -603,4 +603,78 @@ $(cat "$tmp_dir/valid-pass.md")
 EOF
 expect_fail "duplicate Findings section rejected" "$tmp_dir/bad-duplicate-findings-section.md" "duplicate section '### Findings / Follow-ups'"
 
+cat >"$tmp_dir/valid-fail-per-finding-visuals.md" <<EOF
+[VERDICT: FAIL]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 2 simulation scenes across 3 seeds; seed 2 clipped gripper into table and HUD overlapped status label.
+- Not Covered (Gaps): Headless batch replay without GUI.
+- Visuals:
+  - Blocking (\`src/sim/render.py:88\`): ![Seed 2 gripper clip](./seed2-clip.png)
+  - Non-blocking (\`src/ui/hud.tsx:42\`): ![HUD overlap](./hud-overlap.png)
+
+### Findings / Follow-ups
+
+- Blocking (\`FAIL\` only): \`src/sim/render.py:88\` — gripper clips table surface on seed 2 ([keyframe](./seed2-clip.png))
+- Non-blocking (\`PASS+NOTES\`): \`src/ui/hud.tsx:42\` — HUD overlaps status label at 1280px ([screenshot](./hud-overlap.png), follow-up: \`#104\`)
+
+### Human Decision
+
+- Hold merge until the blocking seed 2 collision is fixed.
+EOF
+expect_pass "FAIL with indented per-finding visuals and finding visual links passes" "$tmp_dir/valid-fail-per-finding-visuals.md"
+
+cat >"$tmp_dir/valid-pass-notes-per-finding-visual.md" <<EOF
+[VERDICT: PASS+NOTES]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 UI viewport widths (1280px, 1440px, 1920px); all interactions succeeded with minor label wrap at 1280px.
+- Not Covered (Gaps): Mobile narrow viewports (< 768px).
+- Visuals:
+  - Non-blocking (\`src/ui/hud.tsx:42\`): ![HUD wrap at 1280px](./hud-wrap.png)
+
+### Findings / Follow-ups
+
+- Non-blocking (\`PASS+NOTES\`): \`src/ui/hud.tsx:42\` — status label wraps onto two lines at 1280px (visual: \`./hud-wrap.png\`, follow-up: \`#104\`)
+
+### Human Decision
+
+- Ready to merge; visual polish tracked in follow-up \`#104\`.
+EOF
+expect_pass "PASS+NOTES with indented per-finding visual and visual path + follow-up passes" "$tmp_dir/valid-pass-notes-per-finding-visual.md"
+
+cat >"$tmp_dir/bad-indented-visuals-bare-na.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 CLI smoke tests (3/3 passed).
+- Not Covered (Gaps): None.
+- Visuals:
+  - N/A
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "independent indented Visuals bare N/A rejected" "$tmp_dir/bad-indented-visuals-bare-na.md" "'- Visuals: N/A' must include a concrete reason"
+
 echo "[OK] check-verdict.sh"

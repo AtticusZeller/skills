@@ -32,9 +32,9 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Layered Audit (Arch / Tests / Rules / Summary): <architecture & abstractions, test rigor, issue contract & repo soft rules, and PR Summary accuracy>
 - Detailed Runtime Evidence: <untested scenarios, adversarial probes (with minimal repro if failed), exact counts, metrics, offline scans>
-- Visuals: <local paths to rendered images/videos to attach, or N/A — <reason>>
+- Visuals: <local paths to screenshots/keyframes/overlays mapped to each runtime finding and scenario (required for every visual/GUI/sim/rendered finding under FAIL or PASS+NOTES), or N/A — <reason> for purely non-visual CLI/text surfaces>
 - Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
-- Findings: <None. | Blocking: `<path:line>` — ... | Non-blocking: `<path:line>` — ... (suggested follow-up)>
+- Findings: <None. | Blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`, suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra runtime scenario>
 ```
 
@@ -52,8 +52,8 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL] — <PR URL>
-- Runtime Evidence: <1-line scenario count & outcome + visual note if any>
+- Runtime Evidence: <1-line scenario count & outcome + clickable visual link(s) (`[label](<url-or-path>)`) or `N/A — <reason>`>
 - Not Covered (Gaps): <gaps or None.>
-- Findings: <blocking/non-blocking summary or None.>
+- Findings: <blocking/non-blocking summary with clickable visual link (`[label](<url-or-path>)`) per visual/runtime finding, or None.>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
