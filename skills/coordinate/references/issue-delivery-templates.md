@@ -10,7 +10,9 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Role: <ship-issue | verify-pr>
 - Target: <owner/repo>#<issue> (PR #<pr> when verify-pr)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
-- Overrides: <narrowed verification scope, extra runtime scenarios, or None.>
+- Overrides: <task-specific constraints, if any; include both scopes below for verify-pr>
+  - Audit existing Owner runs: <exact head_sha matching headRefOid; covered scenarios → local raw artifact paths, or None.>
+  - Run independently: <uncovered checks, adversarial/negative probes, unseen held-out tasks; affected scenarios requiring re-run and why>
 ```
 
 ## 2. Owner -> Coordinator (Delivery Receipt)
@@ -20,6 +22,10 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix implemented>
 - Checks Run: <static/test/runtime gates run and pass status; detail only failures or narrowed scope>
+- Expensive/scarce runtime evidence: <None if not run; otherwise repeat the fields below per run>
+  - head_sha: `<40-char SHA actually exercised>`
+  - Covered scenarios: <scenario IDs and seeds/configurations exercised>
+  - Local raw artifact paths: <map scenarios to metrics, logs, doctor output, and keyframes as applicable>
 - Risks / Not Proven: <anomalies, pre-existing repo issues, uncovered paths, or None.>
 ```
 
@@ -31,7 +37,8 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Gates: <CI green (not re-run) | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Layered Audit (Arch / Tests / Rules / Summary): <architecture & abstractions, test rigor, issue contract & repo soft rules, and PR Summary accuracy>
-- Detailed Runtime Evidence: <untested scenarios, adversarial probes (with minimal repro if failed), exact counts, metrics, offline scans>
+- Audited same-SHA Owner artifacts: <scenarios → local raw paths, invariants checked, and audit outcome; or None.>
+- Verifier's independent runs: <incremental/held-out scenarios, adversarial probes or required re-runs and why; counts, metrics, raw paths, minimal repro if failed; or reason not run>
 - Visuals: <local paths to screenshots/keyframes/overlays mapped to each runtime finding and scenario (required for every visual/GUI/sim/rendered finding under FAIL or PASS+NOTES), or N/A — <reason> for purely non-visual CLI/text surfaces>
 - Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`, suggested follow-up)>
