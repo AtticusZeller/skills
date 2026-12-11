@@ -33,7 +33,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 
 | Items | Rule |
 | --- | --- |
-| `statusline-script`, `statusline-setting`, `herdr`, `p10k` | Exact match. `statusline-setting` also accepts the herdr web UI (Ovis) wrapper script when it runs the installer command unchanged. |
+| `statusline-script`, `statusline-setting`, `herdr`, `antigravity-minimal-agent`, `p10k` | Exact match. `statusline-setting` also accepts the herdr web UI (Ovis) wrapper script when it runs the installer command unchanged. |
 | `ghostty`, `zshrc` | The repo's non-comment lines must be the start of the local file; extra lines after them are fine. On macOS the Mac assets and the Application Support Ghostty path are compared. |
 | `tmux-local` | The repo's defaults block must appear in order somewhere in the file, since the upstream part is not repo-owned. |
 | `codex-agents` | Every `##` section of the rendered template must appear unchanged; extra local sections are allowed anywhere. Blocks other tools manage between `<!-- NAME begin -->` and `<!-- NAME end -->` are left out. |
@@ -78,6 +78,7 @@ To check an already configured Linux or macOS machine against the repo, run `bas
 - `assets/tmux-defaults.conf`: mouse support and right-click menus enabled on fresh tmux installations.
 - `assets/ghostty-config.ghostty`: Ghostty 1.3+ configuration template deployed to `$XDG_CONFIG_HOME/ghostty/config.ghostty`.
 - `assets/agents/{common,macos}.md`: composable shared and macOS-specific global instruction fragments assembled by `install-machine-handoff.sh`.
+- `assets/antigravity/minimal.md` and `scripts/install-antigravity-agent.sh`: minimal Antigravity custom agent deployed to `~/.gemini/config/agents/minimal.md` when absent.
 
 ## Completion Criteria
 

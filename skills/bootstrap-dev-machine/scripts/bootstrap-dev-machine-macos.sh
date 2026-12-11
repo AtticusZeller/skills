@@ -126,6 +126,9 @@ prompt_args=(--target-home "$HOME")
 herdr_args=(--config-dir "${HOME}/.config/herdr")
 [[ "$dry_run" != true ]] || herdr_args+=(--dry-run)
 bash "${script_dir}/install-herdr-config.sh" "${herdr_args[@]}"
+agy_agent_args=(--config-dir "${HOME}/.gemini/config/agents")
+[[ "$dry_run" != true ]] || agy_agent_args+=(--dry-run)
+bash "${script_dir}/install-antigravity-agent.sh" "${agy_agent_args[@]}"
 statusline_args=(--target-home "$HOME")
 [[ "$dry_run" != true ]] || statusline_args+=(--dry-run)
 bash "${script_dir}/install-claude-statusline.sh" "${statusline_args[@]}"
