@@ -677,4 +677,259 @@ cat >"$tmp_dir/bad-indented-visuals-bare-na.md" <<EOF
 EOF
 expect_fail "independent indented Visuals bare N/A rejected" "$tmp_dir/bad-indented-visuals-bare-na.md" "'- Visuals: N/A' must include a concrete reason"
 
+cat >"$tmp_dir/bad-indented-visuals-double-na.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 CLI smoke tests (3/3 passed).
+- Not Covered (Gaps): None.
+- Visuals:
+  - N/A
+  - N/A
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "independent indented Visuals double bare N/A rejected" "$tmp_dir/bad-indented-visuals-double-na.md" "'- Visuals: N/A' must include a concrete reason"
+
+cat >"$tmp_dir/bad-indented-visuals-double-tbd.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 CLI smoke tests (3/3 passed).
+- Not Covered (Gaps): None.
+- Visuals:
+  - TBD
+  - TBD
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "independent indented Visuals double TBD rejected" "$tmp_dir/bad-indented-visuals-double-tbd.md" "'- Visuals:' cannot be empty or bare stub"
+
+cat >"$tmp_dir/bad-indented-visuals-na-plus-finding.md" <<EOF
+[VERDICT: FAIL]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 2 simulation scenes across 3 seeds.
+- Not Covered (Gaps): None.
+- Visuals:
+  - N/A
+  - Blocking (\`src/sim/render.py:88\`): ![Seed 2 clip](./a.png)
+
+### Findings / Follow-ups
+
+- Blocking (\`FAIL\` only): \`src/sim/render.py:88\` — gripper clips table on seed 2 ([keyframe](./a.png))
+
+### Human Decision
+
+- Hold merge until fixed.
+EOF
+expect_fail "independent indented Visuals bare N/A mixed with image rejected" "$tmp_dir/bad-indented-visuals-na-plus-finding.md" "'- Visuals: N/A' must include a concrete reason"
+
+cat >"$tmp_dir/bad-indented-visuals-blank-line-prose.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 CLI smoke tests (3/3 passed).
+- Not Covered (Gaps): None.
+- Visuals:
+  - N/A
+
+Extra paragraph at column 0 should not act as a Visuals reason.
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "col-0 prose after blank line does not salvage bare N/A Visuals" "$tmp_dir/bad-indented-visuals-blank-line-prose.md" "'- Visuals: N/A' must include a concrete reason"
+
+cat >"$tmp_dir/bad-indented-visuals-clobber-tested.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: TBD
+- Not Covered (Gaps): None.
+- Visuals:
+  - Tested: ![shot](./shot.png)
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "indented child starting with Tested: under Visuals does not clobber Tested field" "$tmp_dir/bad-indented-visuals-clobber-tested.md" "'- Tested:' cannot be empty or bare stub"
+
+cat >"$tmp_dir/valid-indented-visuals-tested-label.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 2 UI flows across 2 seeds (4/4 passed).
+- Not Covered (Gaps): None.
+- Visuals:
+  - Tested: ![shot](./shot.png)
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_pass "indented child starting with Tested: under Visuals is accepted as a Visuals item" "$tmp_dir/valid-indented-visuals-tested-label.md"
+
+cat >"$tmp_dir/bad-indented-tested-double-tbd.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested:
+  - TBD
+  - TBD
+- Not Covered (Gaps): None.
+- Visuals: ![Overlay](./overlay.png)
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "independent indented Tested double TBD rejected" "$tmp_dir/bad-indented-tested-double-tbd.md" "'- Tested:' cannot be empty or bare stub"
+
+cat >"$tmp_dir/bad-indented-gaps-double-tbd.md" <<EOF
+[VERDICT: PASS]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 3 CLI smoke tests (3/3 passed).
+- Not Covered (Gaps):
+  - TBD
+  - TBD
+- Visuals: N/A — pure CLI text output.
+
+### Findings / Follow-ups
+
+- \`None.\`
+
+### Human Decision
+
+- Ready to merge.
+EOF
+expect_fail "independent indented Not Covered (Gaps) double TBD rejected" "$tmp_dir/bad-indented-gaps-double-tbd.md" "'- Not Covered \(Gaps\):' cannot be empty or bare stub"
+
+cat >"$tmp_dir/bad-labelled-per-finding-bare-na.md" <<EOF
+[VERDICT: FAIL]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 2 simulation scenes across 3 seeds.
+- Not Covered (Gaps): None.
+- Visuals:
+  - Blocking (\`src/sim/render.py:88\`): N/A
+
+### Findings / Follow-ups
+
+- Blocking (\`FAIL\` only): \`src/sim/render.py:88\` — parser failure on malformed scene file
+
+### Human Decision
+
+- Hold merge until fixed.
+EOF
+expect_fail "labelled per-finding bare N/A under Visuals rejected" "$tmp_dir/bad-labelled-per-finding-bare-na.md" "'- Visuals: N/A' must include a concrete reason"
+
+cat >"$tmp_dir/valid-labelled-per-finding-na-reason.md" <<EOF
+[VERDICT: FAIL]
+- head_sha: \`$sha1\`
+- patch_id: \`$pid1\`
+- gates: \`PASS\`
+
+### Runtime Evidence
+
+- Execution: independent
+- Tested: 2 CLI parser scenarios across 3 fixtures.
+- Not Covered (Gaps): None.
+- Visuals:
+  - Blocking (\`src/sim/render.py:88\`): N/A — pure CLI parser behavior
+
+### Findings / Follow-ups
+
+- Blocking (\`FAIL\` only): \`src/sim/render.py:88\` — parser fails on malformed config (visual: \`N/A — pure CLI parser behavior\`)
+
+### Human Decision
+
+- Hold merge until parser fix lands.
+EOF
+expect_pass "labelled per-finding N/A with concrete reason under Visuals passes" "$tmp_dir/valid-labelled-per-finding-na-reason.md"
+
+sed 's/^- Visuals:$/- Visuals: Per-finding overlays:/' \
+  "$tmp_dir/valid-fail-per-finding-visuals.md" >"$tmp_dir/valid-visuals-intro-colon-children.md"
+expect_pass "Visuals intro ending with colon followed by valid child bullets passes" "$tmp_dir/valid-visuals-intro-colon-children.md"
+
+sed 's/: N\/A$/:/' \
+  "$tmp_dir/bad-labelled-per-finding-bare-na.md" >"$tmp_dir/bad-labelled-per-finding-empty.md"
+expect_fail "labelled per-finding empty value after colon under Visuals rejected" "$tmp_dir/bad-labelled-per-finding-empty.md" "'- Visuals:' cannot be empty or bare stub"
+
 echo "[OK] check-verdict.sh"

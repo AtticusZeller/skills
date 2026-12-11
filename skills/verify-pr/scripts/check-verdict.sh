@@ -411,8 +411,17 @@ def strip_reason(text_val: str) -> str:
     return cleaned.strip()
 
 
+def mask_code_and_links(text_val: str) -> str:
+    masked = mask_inline_code(text_val)
+    return re.sub(
+        r"!?\[[^\]\n]*\]\([^)\n]*\)",
+        lambda m: "\x00" * len(m.group(0)),
+        masked,
+    )
+
+
 if "runtime" in sections:
-    runtime_fields: dict[str, str] = {}
+    runtime_fields: dict[str, dict[str, object]] = {}
     active_key: str | None = None
     active_indent = 0
     field_re = re.compile(
@@ -420,30 +429,57 @@ if "runtime" in sections:
         r"(Execution|Tested|Not Covered(?:\s*\(Gaps\))?|Visuals):)\s*(.*)$",
         re.IGNORECASE,
     )
-    runtime_bullet_re = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$")
+    runtime_bullet_re = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]+(.*)|[ \t]*)$")
     for _lineno, line in sections["runtime"]:
+        if not line.strip():
+            active_key = None
+            continue
         indent = len(line[: len(line) - len(line.lstrip(" \t"))].expandtabs(4))
-        fm = field_re.match(line)
+        fm = field_re.match(line) if (active_key is None or indent <= active_indent) else None
         if fm:
             raw_key = (fm.group(1) or fm.group(2)).lower()
             key = "gaps" if raw_key.startswith("not covered") else raw_key
-            runtime_fields[key] = fm.group(3).strip()
+            runtime_fields[key] = {"inline": fm.group(3).strip(), "items": []}
             active_key = key
             active_indent = indent
-            continue
-        if not line.strip():
             continue
         bullet_match = runtime_bullet_re.match(line)
         if bullet_match:
             if active_key is not None and indent > active_indent:
-                child_text = bullet_match.group(1).strip()
-                runtime_fields[active_key] = (runtime_fields[active_key] + " " + child_text).strip()
+                child_text = (bullet_match.group(1) or "").strip()
+                items = runtime_fields[active_key]["items"]
+                assert isinstance(items, list)
+                items.append(child_text)
             else:
                 active_key = None
-        elif active_key is not None:
-            runtime_fields[active_key] = (runtime_fields[active_key] + " " + line.strip()).strip()
+        elif active_key is not None and indent > active_indent:
+            items = runtime_fields[active_key]["items"]
+            assert isinstance(items, list)
+            if items:
+                items[-1] = (items[-1] + " " + line.strip()).strip()
+            else:
+                inline_val = str(runtime_fields[active_key]["inline"])
+                runtime_fields[active_key]["inline"] = (inline_val + " " + line.strip()).strip()
+        else:
+            active_key = None
 
-    exec_raw = runtime_fields.get("execution", "").strip()
+    def runtime_field_entries(key: str) -> list[str]:
+        entry = runtime_fields.get(key)
+        if not entry:
+            return []
+        vals: list[str] = []
+        inline_val = str(entry["inline"])
+        if inline_val:
+            vals.append(inline_val)
+        items = entry["items"]
+        assert isinstance(items, list)
+        vals.extend(str(item) for item in items)
+        return vals
+
+    def runtime_field_joined(key: str) -> str:
+        return " ".join(v for v in runtime_field_entries(key) if v).strip()
+
+    exec_raw = runtime_field_joined("execution")
     mode: str | None = None
     if not exec_raw:
         fail("runtime-execution", "missing '- Execution:' field in '### Runtime Evidence'")
@@ -481,60 +517,100 @@ if "runtime" in sections:
                     )
 
     if mode == "independent":
-        tested_val = runtime_fields.get("tested", "").strip()
-        if not tested_val:
+        na_prefix_re = re.compile(r"(?i)^`?n/?a`?(?:\b|$)(.*)$")
+        label_colon_re = re.compile(r"(?::(?=\s|$)|：)\s*")
+
+        tested_entries = runtime_field_entries("tested")
+        if not tested_entries:
             fail(
                 "runtime-evidence",
                 "Execution 'independent' requires non-empty '- Tested:' in '### Runtime Evidence'",
             )
-        elif is_empty_or_stub(tested_val):
-            fail(
-                "runtime-evidence",
-                f"'- Tested:' cannot be empty or bare stub ({tested_val!r}) when Execution is 'independent'",
-            )
-        elif re.match(r"(?i)^`?n/?a`?(?:\b|$)", tested_val):
-            fail(
-                "runtime-evidence",
-                "'- Tested:' cannot be N/A when Execution is 'independent'",
-            )
         else:
-            tested_no_urls = re.sub(r"https?://\S+", "", tested_val).strip()
-            if len(tested_no_urls) > 500:
-                fail(
-                    "runtime-evidence",
-                    f"'- Tested:' is too long ({len(tested_no_urls)} chars > 500); summarize scenario counts and key metrics for humans and move granular entity lists to the Coordinator handoff receipt",
-                )
+            tested_ok = True
+            for item in tested_entries:
+                if is_empty_or_stub(item):
+                    fail(
+                        "runtime-evidence",
+                        f"'- Tested:' cannot be empty or bare stub ({item!r}) when Execution is 'independent'",
+                    )
+                    tested_ok = False
+                    break
+                if na_prefix_re.match(item):
+                    fail(
+                        "runtime-evidence",
+                        "'- Tested:' cannot be N/A when Execution is 'independent'",
+                    )
+                    tested_ok = False
+                    break
+            if tested_ok:
+                tested_no_urls = re.sub(r"https?://\S+", "", runtime_field_joined("tested")).strip()
+                if len(tested_no_urls) > 500:
+                    fail(
+                        "runtime-evidence",
+                        f"'- Tested:' is too long ({len(tested_no_urls)} chars > 500); summarize scenario counts and key metrics for humans and move granular entity lists to the Coordinator handoff receipt",
+                    )
 
-        gaps_val = runtime_fields.get("gaps", "").strip()
-        if not gaps_val:
+        gaps_entries = runtime_field_entries("gaps")
+        if not gaps_entries:
             fail(
                 "runtime-evidence",
                 "Execution 'independent' requires non-empty '- Not Covered (Gaps):' in '### Runtime Evidence'",
             )
-        elif is_blank_or_placeholder_stub(gaps_val):
-            fail(
-                "runtime-evidence",
-                f"'- Not Covered (Gaps):' cannot be empty or bare stub ({gaps_val!r}) when Execution is 'independent'",
-            )
+        else:
+            for item in gaps_entries:
+                if is_blank_or_placeholder_stub(item):
+                    fail(
+                        "runtime-evidence",
+                        f"'- Not Covered (Gaps):' cannot be empty or bare stub ({item!r}) when Execution is 'independent'",
+                    )
+                    break
 
-        visuals_val = runtime_fields.get("visuals", "").strip()
-        if not visuals_val:
+        visuals_entry = runtime_fields.get("visuals")
+        visuals_inline = str(visuals_entry["inline"]) if visuals_entry else ""
+        visuals_items = [str(item) for item in visuals_entry["items"]] if visuals_entry else []
+        visuals_entries = runtime_field_entries("visuals")
+        if not visuals_entries:
             fail(
                 "runtime-evidence",
                 "Execution 'independent' requires non-empty '- Visuals:' in '### Runtime Evidence'",
             )
-        elif is_empty_or_stub(visuals_val):
-            fail(
-                "runtime-evidence",
-                f"'- Visuals:' cannot be empty or bare stub ({visuals_val!r}) when Execution is 'independent'",
-            )
         else:
-            na_match = re.match(r"(?i)^`?n/?a`?(?:\b|$)(.*)$", visuals_val)
-            if na_match and not strip_reason(na_match.group(1)):
-                fail(
-                    "runtime-evidence",
-                    "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
-                )
+            for idx_v, item in enumerate(visuals_entries):
+                is_intro_with_children = idx_v == 0 and bool(visuals_inline) and bool(visuals_items)
+                if is_empty_or_stub(item):
+                    fail(
+                        "runtime-evidence",
+                        f"'- Visuals:' cannot be empty or bare stub ({item!r}) when Execution is 'independent'",
+                    )
+                    break
+                na_match = na_prefix_re.match(item)
+                if na_match:
+                    if is_empty_or_stub(strip_reason(na_match.group(1))):
+                        fail(
+                            "runtime-evidence",
+                            "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
+                        )
+                        break
+                    continue
+                label_match = label_colon_re.search(mask_code_and_links(item))
+                if label_match:
+                    label_val = item[label_match.end() :].strip()
+                    if not label_val and is_intro_with_children:
+                        continue
+                    if is_empty_or_stub(label_val):
+                        fail(
+                            "runtime-evidence",
+                            f"'- Visuals:' cannot be empty or bare stub ({label_val!r}) when Execution is 'independent'",
+                        )
+                        break
+                    label_na = na_prefix_re.match(label_val)
+                    if label_na and is_empty_or_stub(strip_reason(label_na.group(1))):
+                        fail(
+                            "runtime-evidence",
+                            "'- Visuals: N/A' must include a concrete reason (e.g. 'N/A — pure CLI output')",
+                        )
+                        break
 
 
 def build_severity_prefix_re(keyword_pat: str) -> re.Pattern[str]:
