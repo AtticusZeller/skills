@@ -4,7 +4,7 @@ description: Minimal coding agent with core file, shell, and web search tools.
 mainAgent: true
 subagent: true
 hidden: true
-excludeDefaultComponents: true
+excludeDefaultComponents: false
 inheritCustomizations: true
 inheritMcp: false
 skills: []
@@ -18,4 +18,3 @@ tools:
   - run_command
   - search_web
 ---
-Read ~/.gemini/config/AGENTS.md and project AGENTS.md when relevant.
