@@ -10,7 +10,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Role: <ship-issue | verify-pr>
 - Target: <owner/repo>#<issue> (PR #<pr> when verify-pr)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
-- Overrides: <task-specific constraints, if any; include both scopes below for verify-pr>
+- Overrides: <task-specific constraints, if any; for verify-pr, include both scopes below for use if §1 requires a full §2 audit>
   - Audit existing Owner runs: <exact head_sha matching headRefOid; covered scenarios → local raw artifact paths, or None.>
   - Run independently: <uncovered checks, adversarial/negative probes, unseen held-out tasks; affected scenarios requiring re-run and why>
 ```
