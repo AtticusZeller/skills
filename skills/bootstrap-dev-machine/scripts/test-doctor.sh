@@ -63,9 +63,10 @@ ln -s "$tmp_dir/third" "$home/.gemini/config/skills/stray-antigravity"
 printf '{"version":3,"skills":{"third":{"source":"acme/skills"}}}\n' >"$home/.agents/.skill-lock.json"
 
 # Configs.
-mkdir -p "$home/.claude" "$home/.config/herdr" "$home/.config/ghostty" "$home/.config/tmux" "$home/.codex"
+mkdir -p "$home/.claude" "$home/.config/herdr" "$home/.config/ghostty" "$home/.config/tmux" "$home/.codex" "$home/.gemini/config/agents"
 bash "$repo/skills/bootstrap-dev-machine/scripts/install-claude-statusline.sh" >/dev/null
 cp "$assets/herdr-config.toml" "$home/.config/herdr/config.toml"
+cp "$assets/antigravity/minimal.md" "$home/.gemini/config/agents/minimal.md"
 printf '# my prompt\n' >"$home/.p10k.zsh"
 { printf '# my comment\n\n'; cat "$assets/ghostty-config.ghostty"; printf 'font-size = 99\n'; } \
   >"$home/.config/ghostty/config.ghostty"
@@ -111,6 +112,7 @@ grep -qx "repo: $repo" "$tmp_dir/out" || { cat "$tmp_dir/out" >&2; fail "skillse
 expect statusline-script OK
 expect statusline-setting OK
 expect herdr OK
+expect antigravity-minimal-agent OK
 expect p10k DRIFT
 expect ghostty OK
 expect tmux-local OK
