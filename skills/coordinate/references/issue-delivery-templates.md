@@ -28,10 +28,10 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL]
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
-- Gates: <PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
+- Gates: <CI green (not re-run) | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
-- Scope & Architecture Audit: <files/modules vs issue boundaries, ratchets, and PR Summary alignment>
-- Detailed Runtime Evidence: <per-scenario/entity breakdown, exact counts, metrics, offline scans>
+- Layered Audit (Arch / Tests / Rules / Summary): <architecture & abstractions, test rigor, issue contract & repo soft rules, and PR Summary accuracy>
+- Detailed Runtime Evidence: <untested scenarios, adversarial probes (with minimal repro if failed), exact counts, metrics, offline scans>
 - Visuals: <local paths to rendered images/videos to attach, or N/A — <reason>>
 - Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... | Non-blocking: `<path:line>` — ... (suggested follow-up)>

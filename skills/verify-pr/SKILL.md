@@ -1,31 +1,34 @@
 ---
 name: verify-pr
-description: Independent Verifier workflow to audit a ready pull request against its confirmed GitHub issue on headRefOid, silently re-run repo static/test checks, collect independent multi-scenario runtime evidence and coverage gaps, check rebase patch identity with patch-id.sh, validate a compact verdict with check-verdict.sh, and post PASS, PASS+NOTES, or FAIL (or return a Verification Receipt when dispatched under /coordinate). Run by an agent distinct from the PR author. Use for /verify-pr on a ready pull request.
+description: Independent Adversarial Verifier and Reviewer for a ready pull request on headRefOid. Audits architecture, test rigor, runtime behavior, contract/rule compliance, and PR accuracy without duplicating green CI, then outputs a validated verdict (or receipt under /coordinate). Run by an agent distinct from the PR author. Use for /verify-pr on a ready pull request.
 disable-model-invocation: true
 ---
 
 # Verify PR
 
-Independent Verifier role (distinct from the PR author): audit a ready pull request cold against its confirmed issue on `headRefOid` using read-only code inspection and local verification execution. When dispatched under `/coordinate`, follow its kickoff worker contract to return a detailed Verification Receipt instead of posting directly to GitHub.
+Independent Adversarial Verifier and Reviewer (distinct from the PR author): audit a ready pull request cold on `headRefOid` across five prioritized layers to catch blind spots that the author and CI miss. Stay strictly read-only on the PR branch (never commit or push to it). Under `/coordinate`, return a Verification Receipt instead of posting to GitHub.
 
-## 1. Check entry state and rebase patch-id
+## 1. Entry state, CI trust, and rebase patch-id
 
-Fetch issue, PR, and diff (`gh issue view <issue> -R <owner/repo> --json title,state,body,comments`, `gh pr view <pr> -R <owner/repo> --json number,state,isDraft,baseRefName,headRefName,headRefOid,body,comments,reviews,statusCheckRollup`, `gh pr diff <pr> -R <owner/repo>`). Proceed when the issue is `OPEN` and `[CONFIRMED]` with no open `[STOP-THE-LINE]`, PR is `OPEN` and non-draft, and CI is green or unconfigured. Bind your verdict strictly to `headRefOid`.
-
-Compute patch identity on a local checkout (`--help` lists flags and exit codes):
+Fetch issue, PR, and diff (`gh issue view <issue> -R <owner/repo> --json title,state,body,comments`, `gh pr view <pr> -R <owner/repo> --json number,state,isDraft,baseRefName,headRefName,headRefOid,body,comments,reviews,statusCheckRollup`, `gh pr diff <pr> -R <owner/repo>`). Proceed when the issue is `OPEN` and `[CONFIRMED]` with no open `[STOP-THE-LINE]`, PR is `OPEN` and non-draft, and CI is green or unconfigured. Bind the verdict to `headRefOid`.
 
 ```bash
 bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --head <head-sha> [--compare <prior-patch-id>]
 ```
 
-If `--compare` against a prior `PASS` or `PASS+NOTES` `patch_id` exits `0` and CI (or fast repo checks) is green, skip full runtime re-run and carry forward the verdict (`rebase_of`, `Execution: rebase-carry-forward`).
+If `--compare` against a prior `PASS` or `PASS+NOTES` `patch_id` exits `0` and CI (or local fallback when unconfigured) is green, carry forward the verdict (`rebase_of`, `Execution: rebase-carry-forward`). Otherwise, when `statusCheckRollup` is green on `headRefOid`, trust CI for static checks and existing tests (run only missing required repo gates); when CI is unconfigured, run target-repo `AGENTS.md` static/test gates once as a silent fallback (`[VERDICT: FAIL]` on failure).
 
-## 2. Re-run static/test checks silently and collect independent runtime evidence
+## 2. Audit cold in priority order
 
-Read the confirmed issue and changed files in full (not only hunks), then check out `headRefOid`:
-1. **Silent static/test re-run**: independently run target-repo `AGENTS.md` checks. Passing checks stay silent; if any fails, immediately return `[VERDICT: FAIL]`.
-2. **Independent runtime verification**: exercise broader or alternate scenarios using the repo's `verify-<repo>` skill (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up when repeatedly absent). Record metrics, visuals, and explicit `Not Covered (Gaps)`.
-3. **Architecture & shortcut audit**: check module boundaries, edge cases, cleanup, `PR Summary` accuracy, and allowlisted `repo-docs`; classify provably wrong runtime behavior, unscoped hardcoding in generic modules, or blocked required runtime verification (`Execution: blocked (<reason>)`) as `Blocking` (`[VERDICT: FAIL]`). Escalate unexecutable contracts with `[STOP-THE-LINE]`.
+Read the confirmed issue and changed files in full (not only hunks), check out `headRefOid` locally, and audit in order:
+
+1. **Architecture (highest)**: reject local symptom patches, unscoped hardcoding, or leftover shims when the root cause needs cleaner boundaries or a new module/abstraction.
+2. **Test rigor**: expose shallow happy-path-only tests or over-mocked assertions that pass even when real behavior breaks.
+3. **Runtime & read-only probes**: test real user paths and author-missed edge, error, and state cases via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up when repeatedly absent). Write and run temporary local read-only probes to try to break plausible flaws, then delete temp files; if a probe breaks the change, return `[VERDICT: FAIL]` with the minimal repro so the author fixes the root cause and promotes it to a permanent test.
+4. **Contract & repo rules**: verify all confirmed issue criteria are met with no unrequested scope creep, and check compliance with `AGENTS.md`, allowlisted `repo-docs`, and repository soft rules.
+5. **PR accuracy (human-facing)**: verify PR Summary / Delivery Receipt claims match the actual diff.
+
+Classify broken architecture/shortcuts, false-confidence tests hiding real defects, provably wrong behavior, or blocked required runtime (`Execution: blocked (<reason>)`) as `Blocking` (`[VERDICT: FAIL]`). Record incremental metrics, visuals, and honest `Not Covered (Gaps)`. Escalate unexecutable contracts with `[STOP-THE-LINE]`.
 
 ## 3. Validate and publish verdict (solo mode)
 

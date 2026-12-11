@@ -1,6 +1,12 @@
 interface:
   display_name: "Verify PR"
-  short_description: "Independently re-run checks and runtime verification on headRefOid, then post a compact verdict (or receipt under /coordinate)."
-  default_prompt: "Use $verify-pr to independently verify this pull request on headRefOid, silently re-run static/test checks, collect multi-scenario runtime evidence and gaps, and validate/post the verdict (or return a Verification Receipt under /coordinate)."
+  short_description: >-
+    Adversarially review a PR cold on headRefOid across architecture, tests,
+    runtime, rules, and PR accuracy, then post a verdict (or receipt).
+  default_prompt: >-
+    Use $verify-pr to review this pull request cold on headRefOid across
+    architecture, test rigor, runtime probes, repo rules, and PR accuracy,
+    then validate/post the verdict (or return a Verification Receipt under
+    /coordinate).
 policy:
   allow_implicit_invocation: false

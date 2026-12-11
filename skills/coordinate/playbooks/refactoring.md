@@ -30,7 +30,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
    - Synthesize Owner's Refactoring Receipt into a concise PR body (`start-task.sh --template` from `/ship-issue`) summarizing the structural reshape, behavior pin, equivalence proof, and reader-load delta, then open or update the PR on GitHub.
 
 4. **Dispatch independent Verifier (`/verify-pr` + refactoring audit)**:
-   - Dispatch a read-only Verifier distinct from Owner against PR `headRefOid` (`patch-id.sh` for rebase carry-forward). Alongside `/verify-pr` gates, Verifier independently audits five refactoring invariants and returns a Refactoring Verification Receipt (template 3):
+   - Dispatch a strictly read-only Verifier distinct from Owner against PR `headRefOid` (`patch-id.sh` for rebase carry-forward). Alongside `/verify-pr`, Verifier independently audits five refactoring invariants and returns a Refactoring Verification Receipt (template 3):
      1. Behavior pin captures observable behavior prior to structural moves (not typecheck/lint only).
      2. Legacy APIs, dead branches, and renamed symbols have no leftover shims or stale non-code references.
      3. Real-artifact equivalence proof passes independently.
