@@ -58,4 +58,24 @@ bootstrap_activate_venv() {
 add-zsh-hook chpwd bootstrap_activate_venv
 bootstrap_activate_venv
 
+agy() {
+  if [[ -f "$HOME/.gemini/config/agents/minimal.md" ]]; then
+    case "${1:-}" in
+      acp|agent|agentapi|agents|changelog|conversations|help|install|login|logout|mcp|mic-serve|models|plugin|plugins|remote-control|update|usage|-h|--help|--version)
+        command agy "$@"
+        return
+        ;;
+    esac
+    local arg
+    for arg in "$@"; do
+      case "$arg" in
+        --agent|--agent=*) command agy "$@"; return ;;
+      esac
+    done
+    command agy --agent minimal "$@"
+  else
+    command agy "$@"
+  fi
+}
+
 [[ ! -f "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"
