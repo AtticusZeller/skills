@@ -26,7 +26,7 @@ bash scripts/install-skills.sh --dry-run
 bash scripts/install-skills.sh
 ```
 
-To update, run `git pull` and `bash scripts/install-skills.sh` in the checkout. Run `npx skills update -g` to update global third-party skills.
+To update everything, run `git pull` and `bash scripts/install-skills.sh`. For small edits to personal skills, sync only those skills without reinstalling third-party repos or Context7: `bash scripts/install-skills.sh --skill <name>` or `bash scripts/install-skills.sh --changed [--base main]`. Run `npx skills update -g` to update global third-party skills.
 
 List the bundles or install `ml` in a project. Without `--target`, the installer uses the current directory.
 
@@ -79,7 +79,7 @@ Follow the [OfficeCLI installation guide](https://github.com/iOfficeAI/OfficeCLI
 
 ## Maintenance
 
-Before you commit, run these commands from the checkout:
+For small edits to existing skills, run scoped validation and sync only the changed skills (`bash scripts/validate-skills.sh --changed` and `bash scripts/install-skills.sh --changed`, or `--skill <name>`). For new/moved skills or `scripts/` / `manifests/` changes, run full validation before committing:
 
 ```bash
 bash scripts/validate-skills.sh

@@ -155,4 +155,33 @@ fi
 grep -qF "skills/new-skill/README.md" <<<"$out" || fail "missing path in skill README error: $out"
 grep -qF "do not add README files inside skill folders" <<<"$out" || fail "missing message in skill README error: $out"
 
-printf '[PASS] skills-manifest.mjs Layer-2 ratchet, README, and reference checks\n'
+f_resolve="$tmp_dir/resolve"
+mkdir -p "$f_resolve/manifests"
+cat >"$f_resolve/manifests/skills.json" <<'EOF'
+{
+  "version": 2,
+  "skillsets": { "machine": { "description": "m" } },
+  "bundles": { "ml": { "description": "ml" } },
+  "skills": [
+    { "name": "g1", "source": "personal", "scope": "global" },
+    { "name": "g2", "source": "personal", "scope": "global" },
+    { "name": "t1", "source": "personal", "scope": "skillset", "group": "machine" },
+    { "name": "b1", "source": "acme/ml", "scope": "bundle", "group": "ml" },
+    { "name": "ext", "source": "external-managed" }
+  ]
+}
+EOF
+resolved="$(SKILLS_MANIFEST="$f_resolve/manifests/skills.json" node "$manifest_cli" resolve g1 g2 g1 t1)"
+expected_resolved="$(printf 'global\t-\tpersonal\tg1,g2\nskillset\tmachine\tpersonal\tt1')"
+[[ "$resolved" == "$expected_resolved" ]] || fail "unexpected resolve output: $resolved"
+if SKILLS_MANIFEST="$f_resolve/manifests/skills.json" node "$manifest_cli" resolve nope 2>/dev/null; then
+  fail "unknown skill must fail resolve"
+fi
+if SKILLS_MANIFEST="$f_resolve/manifests/skills.json" node "$manifest_cli" resolve ext 2>/dev/null; then
+  fail "external-managed skill must fail resolve"
+fi
+if SKILLS_MANIFEST="$f_resolve/manifests/skills.json" node "$manifest_cli" resolve b1 2>/dev/null; then
+  fail "bundle skill must fail resolve"
+fi
+
+printf '[PASS] skills-manifest.mjs Layer-2 ratchet, README, reference, and resolve checks\n'
