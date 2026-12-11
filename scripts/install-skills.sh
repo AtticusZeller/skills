@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install every global and skillset skill listed in manifests/skills.json, and remove
-# global or skillset copies that the manifest no longer places there.
+# Install global and skillset skills from manifests/skills.json.
+# Supports full sync (default) or scoped sync (--skill / --changed).
 set -euo pipefail
 
 if [[ -s "$HOME/.nvm/nvm.sh" ]]; then
@@ -10,28 +10,65 @@ fi
 
 usage() {
   cat <<'EOF'
-Usage: install-skills.sh [--dry-run] [--skip-context7-setup]
+Usage: install-skills.sh [--skill <name> ...] [--changed [--base <ref>]] [--dry-run] [--skip-context7-setup]
 
-Installs scope "global" skills to ~/.agents/skills, ~/.claude/skills, and
-~/.gemini/config/skills, and each scope "skillset" group to
-$SKILLSETS_DIR/<group> (default ~/skillsets). Bundles are installed per
-repository with scripts/install-bundle.sh.
+Without --skill or --changed, installs every scope "global" skill to
+~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills, installs each
+scope "skillset" group to $SKILLSETS_DIR/<group> (default ~/skillsets), removes
+relocated copies, and runs scripts/setup-context7.sh.
 
-Global copies of skills whose scope is not global, and skillset copies no longer in
-their group, are removed with `npx -y skills remove`.
+With --skill <name> (repeatable) and/or --changed, syncs only the selected
+skills into their declared manifest scope and skips unrelated external sources,
+relocated removals, and Context7 setup. Use --base <ref> with --changed to
+include committed changes since <ref> in addition to uncommitted working-tree
+changes under skills/.
 EOF
 }
 
 dry_run=false
 run_context7=true
-for arg in "$@"; do
-  case "$arg" in
-    --dry-run) dry_run=true ;;
-    --skip-context7-setup) run_context7=false ;;
+changed_only=false
+base_ref=""
+selected_skills=()
+
+while (($#)); do
+  case "$1" in
+    --skill)
+      (($# >= 2)) || { echo "Missing value for --skill" >&2; usage >&2; exit 2; }
+      selected_skills+=("$2")
+      shift 2
+      ;;
+    --skill=*)
+      [[ -n "${1#--skill=}" ]] || { echo "Missing value for --skill" >&2; usage >&2; exit 2; }
+      selected_skills+=("${1#--skill=}")
+      shift
+      ;;
+    --changed)
+      changed_only=true
+      shift
+      ;;
+    --base)
+      (($# >= 2)) || { echo "Missing value for --base" >&2; usage >&2; exit 2; }
+      base_ref="$2"
+      shift 2
+      ;;
+    --base=*)
+      [[ -n "${1#--base=}" ]] || { echo "Missing value for --base" >&2; usage >&2; exit 2; }
+      base_ref="${1#--base=}"
+      shift
+      ;;
+    --dry-run) dry_run=true; shift ;;
+    --skip-context7-setup) run_context7=false; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $arg" >&2; usage >&2; exit 2 ;;
+    *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$base_ref" && "$changed_only" != true ]]; then
+  echo "Error: --base requires --changed" >&2
+  usage >&2
+  exit 2
+fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest_cli=(node "$repo_root/scripts/skills-manifest.mjs")
@@ -79,6 +116,62 @@ lock_names() {   # skills-lock.json -> installed skill names
   node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
     for (const n of Object.keys(l.skills ?? {})) console.log(n);' "$1"
 }
+
+collect_changed_skills() {
+  local base="$1" path name
+  git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1 || {
+    echo "Error: --changed requires a git checkout" >&2
+    exit 1
+  }
+  if [[ -n "$base" ]]; then
+    git -C "$repo_root" rev-parse --verify "${base}^{commit}" >/dev/null 2>&1 || {
+      echo "Error: invalid git base ref: $base" >&2
+      exit 1
+    }
+  fi
+  {
+    if [[ -n "$base" ]]; then
+      git -C "$repo_root" diff --name-only "$base...HEAD" -- skills/
+    fi
+    git -C "$repo_root" diff --name-only -- skills/
+    git -C "$repo_root" diff --cached --name-only -- skills/
+    git -C "$repo_root" ls-files --others --exclude-standard -- skills/
+  } | while IFS= read -r path; do
+    case "$path" in
+      skills/*/*)
+        name="${path#skills/}"
+        name="${name%%/*}"
+        [[ -d "$repo_root/skills/$name" ]] && printf '%s\n' "$name"
+        ;;
+    esac
+  done | sort -u
+}
+
+if [[ "$changed_only" == true ]]; then
+  changed_list="$(collect_changed_skills "$base_ref")"
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    selected_skills+=("$name")
+  done <<<"$changed_list"
+fi
+
+if [[ "$changed_only" == true || ${#selected_skills[@]} -gt 0 ]]; then
+  if ((${#selected_skills[@]} == 0)); then
+    printf '[INFO] No changed skills detected under skills/ (pass --skill <name> or --base <ref>)\n'
+    exit 0
+  fi
+  resolved="$("${manifest_cli[@]}" resolve "${selected_skills[@]}")"
+  while IFS=$'\t' read -r scope group source names; do
+    [[ -n "$scope" ]] || continue
+    add_args "$source" "$names"
+    if [[ "$scope" == global ]]; then
+      run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
+    elif [[ "$scope" == skillset ]]; then
+      run_in "$skillsets_dir/$group" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
+    fi
+  done <<<"$resolved"
+  exit 0
+fi
 
 while read -r name; do
   if [[ -e "$HOME/.agents/skills/$name" || -e "$HOME/.claude/skills/$name" || -e "$HOME/.gemini/config/skills/$name" ]]; then

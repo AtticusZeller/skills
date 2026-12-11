@@ -16,6 +16,7 @@ function usage() {
 
   installs global|skillset|bundle [group...]
                      <group>\\t<source>\\t<skill,skill> per install command
+  resolve <skill...> <scope>\\t<group>\\t<source>\\t<skill,skill> for selected skills
   relocated          managed skills whose scope is not global
   skillsets          skillset group names
   members <group>    skills in one skillset or bundle
@@ -33,6 +34,33 @@ function installs(scope, groups) {
     rows.set(key, [...(rows.get(key) ?? []), s.name]);
   }
   for (const [key, names] of rows) console.log(`${key}\t${names.join(",")}`);
+}
+
+function resolveSkills(names) {
+  if (!names.length) usage();
+  const byName = new Map(skills.map((s) => [s.name, s]));
+  const rows = new Map();
+  const seen = new Set();
+  for (const name of names) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const entry = byName.get(name);
+    if (!entry) {
+      console.error(`[FAIL] unknown skill in manifest: ${name}`);
+      process.exit(1);
+    }
+    if (entry.source === "external-managed") {
+      console.error(`[FAIL] ${name} is external-managed; use its own installer`);
+      process.exit(1);
+    }
+    if (entry.scope === "bundle") {
+      console.error(`[FAIL] ${name} has scope bundle (${entry.group}); use scripts/install-bundle.sh ${entry.group}`);
+      process.exit(1);
+    }
+    const key = `${entry.scope}\t${entry.group ?? "-"}\t${entry.source}`;
+    rows.set(key, [...(rows.get(key) ?? []), entry.name]);
+  }
+  for (const [key, groupNames] of rows) console.log(`${key}\t${groupNames.join(",")}`);
 }
 
 const DEFAULT_SKILL_WARN_LINES = 50;
@@ -213,6 +241,9 @@ switch (command) {
   case "installs":
     if (!["global", "skillset", "bundle"].includes(args[0])) usage();
     installs(args[0], args.slice(1));
+    break;
+  case "resolve":
+    resolveSkills(args);
     break;
   case "relocated":
     for (const s of managed) if (s.scope !== "global") console.log(s.name);

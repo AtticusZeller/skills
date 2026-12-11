@@ -24,13 +24,16 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 
 | Check | Command |
 |---|---|
-| Full validation | `bash scripts/validate-skills.sh` |
+| Scoped validation (skill-only edits) | `bash scripts/validate-skills.sh --changed` (or `--skill <name>`) |
+| Scoped local sync (skill-only edits) | `bash scripts/install-skills.sh --changed` (or `--skill <name>`) |
+| Full validation (`scripts/`, `manifests/`, new/moved skills) | `bash scripts/validate-skills.sh` |
 | Local discovery & dry-run | `npx skills add . --list --full-depth && bash scripts/install-skills.sh --dry-run` |
 | Post-push discovery | `npx skills add AtticusZeller/skills --list --full-depth` |
 
 ## Workflow Hooks
 
-- **Adding a skill**: create `skills/<name>/{SKILL.md,agents/openai.yaml}`, add its scope to `manifests/skills.json` (manual-only unless it should trigger implicitly), run `/eval`, validate, and install locally with `bash scripts/install-skills.sh`.
+- **Small edits to existing skills**: sync only affected skills with `bash scripts/install-skills.sh --changed` (or `--skill <name>`) and run scoped validation `bash scripts/validate-skills.sh --changed` (or `--skill <name>`) instead of full validation/reinstall.
+- **Adding or moving a skill**: create `skills/<name>/{SKILL.md,agents/openai.yaml}`, add its scope to `manifests/skills.json` (manual-only unless it should trigger implicitly), run `/eval`, run full validation (`bash scripts/validate-skills.sh`), and install locally with `bash scripts/install-skills.sh`.
 - **Publishing**: confirm `git status --short` contains only intended files, push to `main`, then run post-push discovery.
 
 ## Enforcement

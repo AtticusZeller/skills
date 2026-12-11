@@ -67,6 +67,56 @@ bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
 diff -u "$expected" "$NPX_LOG" || fail "install-skills.sh commands"
 
 : >"$NPX_LOG"
+bash "$repo_root/scripts/install-skills.sh" --skill g1 --skill t1 --dry-run >"$tmp_dir/scoped-dry"
+[[ ! -s "$NPX_LOG" ]] || fail "scoped dry run executed commands"
+[[ "$(grep -cF 'npx -y skills ' "$tmp_dir/scoped-dry")" == 2 ]] || fail "scoped dry run should preview exactly two commands"
+if grep -qF 'setup-context7.sh' "$tmp_dir/scoped-dry" || grep -qF 'acme/skills' "$tmp_dir/scoped-dry" || grep -qF 'skills remove' "$tmp_dir/scoped-dry"; then
+  fail "scoped dry run must skip unrelated repos, removals, and Context7"
+fi
+
+bash "$repo_root/scripts/install-skills.sh" --skill g1 --skill t1 --skill g1 >/dev/null
+printf '%s\n' \
+  "$PWD|-y skills add $repo_root --full-depth --skill g1 -g -a codex -a claude-code -a pi -a antigravity -y" \
+  "$SKILLSETS_DIR/tools|-y skills add $repo_root --full-depth --skill t1 -a codex -a claude-code -a pi -a antigravity -y" \
+  >"$expected"
+diff -u "$expected" "$NPX_LOG" || fail "scoped install-skills.sh commands"
+
+if bash "$repo_root/scripts/install-skills.sh" --skill b1 2>/dev/null; then fail "bundle skill accepted by install-skills.sh --skill"; fi
+if bash "$repo_root/scripts/install-skills.sh" --skill ext 2>/dev/null; then fail "external-managed skill accepted by install-skills.sh --skill"; fi
+if bash "$repo_root/scripts/install-skills.sh" --skill nope 2>/dev/null; then fail "unknown skill accepted by install-skills.sh --skill"; fi
+if bash "$repo_root/scripts/install-skills.sh" --base HEAD 2>/dev/null; then fail "--base without --changed accepted"; fi
+
+git_repo="$tmp_dir/git-repo"
+mkdir -p "$git_repo/scripts" "$git_repo/manifests" "$git_repo/skills/g1" "$git_repo/skills/t1"
+cp "$repo_root/scripts/install-skills.sh" "$repo_root/scripts/skills-manifest.mjs" "$git_repo/scripts/"
+cp "$SKILLS_MANIFEST" "$git_repo/manifests/skills.json"
+printf -- '---\nname: g1\ndescription: d\n---\n' >"$git_repo/skills/g1/SKILL.md"
+printf -- '---\nname: t1\ndescription: d\n---\n' >"$git_repo/skills/t1/SKILL.md"
+git -C "$git_repo" init -q
+git -C "$git_repo" config user.email "test@example.com"
+git -C "$git_repo" config user.name "Test"
+git -C "$git_repo" add -A
+git -C "$git_repo" commit -q -m "init"
+
+: >"$NPX_LOG"
+SKILLS_MANIFEST="$git_repo/manifests/skills.json" bash "$git_repo/scripts/install-skills.sh" --changed >"$tmp_dir/changed-clean"
+[[ ! -s "$NPX_LOG" ]] || fail "--changed on clean tree should not run npx"
+grep -qF 'No changed skills detected' "$tmp_dir/changed-clean" || fail "--changed on clean tree missing info message"
+
+printf 'edit\n' >>"$git_repo/skills/g1/SKILL.md"
+SKILLS_MANIFEST="$git_repo/manifests/skills.json" bash "$git_repo/scripts/install-skills.sh" --changed >/dev/null
+printf '%s\n' \
+  "$PWD|-y skills add $git_repo --full-depth --skill g1 -g -a codex -a claude-code -a pi -a antigravity -y" \
+  >"$expected"
+diff -u "$expected" "$NPX_LOG" || fail "--changed should sync only modified skill g1"
+
+git -C "$git_repo" add skills/g1/SKILL.md
+git -C "$git_repo" commit -q -m "edit g1"
+: >"$NPX_LOG"
+SKILLS_MANIFEST="$git_repo/manifests/skills.json" bash "$git_repo/scripts/install-skills.sh" --changed --base HEAD~1 >/dev/null
+diff -u "$expected" "$NPX_LOG" || fail "--changed --base HEAD~1 should sync committed skill g1"
+
+: >"$NPX_LOG"
 bash "$repo_root/scripts/install-bundle.sh" --target "$tmp_dir/proj" ml own >/dev/null
 printf '%s\n' \
   "$tmp_dir/proj|-y skills add acme/ml --skill b1 -a codex -a claude-code -a pi -a antigravity -y" \
