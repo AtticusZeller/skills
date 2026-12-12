@@ -4,6 +4,11 @@
   "readOutputMode": "hidden",
   "searchOutputMode": "hidden",
   "registerToolOverrides": {
-    "bash": false
+    "bash": false,
+    "grep": false,
+    "find": false,
+    "ls": false,
+    "edit": false,
+    "write": false
   }
 }

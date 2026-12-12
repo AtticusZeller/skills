@@ -15,7 +15,7 @@ agent="$HOME/.pi/agent"
 bash "$installer" --dry-run >/dev/null
 [[ ! -e "$HOME/.pi" ]]
 bash "$installer" >/dev/null
-for file in settings.json extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
+for file in settings.json subagents.json extensions/compact-bash.ts extensions/pi-tool-display/config.json extensions/tokyo-footer/index.ts; do
   cmp "$assets/$file" "$agent/$file"
 done
 [[ ! -e "$agent/APPEND_SYSTEM.md" ]]
@@ -34,6 +34,7 @@ export PI_CODING_AGENT_DIR="$tmp/alternate dir"
 agent="$PI_CODING_AGENT_DIR"
 mkdir -p "$agent/extensions/tokyo-footer"
 printf 'local footer\n' > "$agent/extensions/tokyo-footer/index.ts"
+printf '{"workflowsEnabled":true}\n' > "$agent/subagents.json"
 printf 'local instructions\n' > "$agent/AGENTS.md"
 printf 'local prompt\n' > "$agent/APPEND_SYSTEM.md"
 printf '%s\n' '{"defaultModel":"custom","compaction":{"reserveTokens":12345,"enabled":false},"packages":["npm:custom"],"unrelated":{"keep":true}}' > "$agent/settings.json"
@@ -43,6 +44,7 @@ cmp "$tmp/before.json" "$agent/settings.json"
 [[ ! -e "$agent/extensions/compact-bash.ts" ]]
 bash "$installer" >/dev/null
 [[ $(cat "$agent/extensions/tokyo-footer/index.ts") == 'local footer' ]]
+[[ $(cat "$agent/subagents.json") == '{"workflowsEnabled":true}' ]]
 [[ $(cat "$agent/AGENTS.md") == 'local instructions' ]]
 [[ $(cat "$agent/APPEND_SYSTEM.md") == 'local prompt' ]]
 jq -e --slurpfile defaults "$assets/settings.json" --slurpfile before "$tmp/before.json" '. == ($defaults[0] * $before[0])' "$agent/settings.json" >/dev/null
