@@ -12,7 +12,7 @@ Verify that a skill changes real agent behavior in a fresh workspace — never r
 
 Run Tier 1 for every new or substantially changed skill before merging.
 
-1. **Prepare an isolated sandbox outside the repo** (`scripts/prepare-eval.sh --help` lists all flags):
+1. **Prepare an isolated sandbox outside the repo** via `scripts/prepare-eval.sh`:
 
    ```bash
    bash scripts/prepare-eval.sh --slug <task-slug> --skill <path/to/skills/candidate> [--copy-from <fixture-dir>] [--git-init]
@@ -24,7 +24,7 @@ Run Tier 1 for every new or substantially changed skill before merging.
 
 3. **Run a fresh isolated worker.** Launch a fresh agent or subagent rooted in the sandbox with zero parent history. Never run the eval inside the authoring session or against the live skills checkout.
 
-4. **Audit the actual transcript** (`scripts/inspect-transcript.py --help` covers Antigravity, Claude Code, Codex, and Pi):
+4. **Audit the actual transcript** via `scripts/inspect-transcript.py` (supports Antigravity, Claude Code, Codex, and Pi):
 
    ```bash
    scripts/inspect-transcript.py --transcript <path/to/transcript.jsonl> --skill <name>

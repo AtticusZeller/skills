@@ -33,5 +33,5 @@ Code, configuration, tests, and git history are the source of truth for facts th
 ## Checks
 
 1. Read `docs/.docs-allowlist` and any docs-directory rules before editing. Update allowlisted docs with the final code commit before verification. Record completed runs in `experiments.md` when applicable.
-2. Use `scripts/init-docs-check.sh --help` for starter allowlists, `AGENTS.md` (`--print agents`), and hook templates.
+2. Use `scripts/init-docs-check.sh` to generate starter allowlists, `AGENTS.md` (`--print agents`), and hook templates.
 3. Before committing, run `bash <this-skill>/scripts/check-docs.sh docs --readme --agents` for root doc lengths and `docs/` policy (use `--readme-only` / `--agents-only` without `docs/`). See [checker usage](references/check-docs.md) for flags and hook setup.
