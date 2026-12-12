@@ -6,34 +6,25 @@ disable-model-invocation: true
 
 # Create a Verification Skill
 
-Give a repository a repeatable, cold-reader runtime verification skill (`verify-<repo>`) that
-`ship-issue` and `verify-pr` can discover and run.
+Give a repository a repeatable, cold-reader runtime verification skill (`verify-<repo>`) that `ship-issue` and `verify-pr` can discover and run.
 
-## 1. Survey the repository (read-only)
+## 1. Survey and confirm (read-only)
 
-Inspect the codebase without editing files; ask only what cannot be observed:
-- **Surface & topology:** entry points (robotics/sim, ML/perception, CLI/API, web UI), local vs remote hosts, virtualenvs, and multi-service dependencies.
-- **Launch & isolation:** documented startup, ready signals, ports, GPU/disk/state isolation, and staged-code import verification (`module.__file__` / binary path).
-- **Scenarios & evidence:** representative happy, randomized/multi-seed, and negative/boundary cases; metrics and visual/trace artifacts; offline vs live/GPU separation. Note any broken base startup to fix first.
+Inspect the repo's real surfaces, startup/isolation requirements, and existing failure modes without editing files; ask only what cannot be observed, and note any broken base startup to fix first. File a contract issue via `/plan-issue` covering `verify-<repo>` (and any base fixes), wait for `[CONFIRMED]`, then work in its `/ship-issue` worktree.
 
-## 2. Confirm issue and enter worktree
+## 2. Author `verify-<repo>`
 
-Do not write files before confirmation. File a contract issue via `plan-issue` covering
-`verify-<repo>` (and any base fixes), wait for confirmation, then work in its `ship-issue` worktree.
+Write `.agents/skills/verify-<repo>/SKILL.md` (`name: verify-<repo>`, `description`) + `agents/openai.yaml` (implicit invocation enabled), and symlink `.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Consult [references/runtime-surfaces.md](references/runtime-surfaces.md) and include five concrete sections (no placeholders):
 
-## 3. Author `verify-<repo>`
-
-Write `.agents/skills/verify-<repo>/SKILL.md` (`name: verify-<repo>`, `description`) + `agents/openai.yaml` (implicit invocation enabled), and symlink `.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Consult [references/runtime-surfaces.md](references/runtime-surfaces.md) and include five grounded sections (no placeholders):
-
-1. **Environment & Launch:** host/venv setup, startup order, usable-ready signals, staged-code check.
-2. **Doctor:** read-only preflight check (versions, assets, GPU/disk, ports, exclusive lock), run before driving and after any failure.
+1. **Environment & Launch:** host/venv setup, startup order, ready signals, staged-code import/binary check.
+2. **Doctor:** read-only preflight check (versions, assets, GPU/disk, ports, exclusive lock), run before driving and after failure.
 3. **Scenarios:** split concrete commands into an author regression suite and a verifier suite (uncovered paths, adversarial/boundary probes, held-out tasks); extract `scenarios/*.md` only when multiple suites exist.
 4. **Evidence:** keep raw metrics, logs, side-effect checks, and visual/trace artifacts in one git-ignored path surviving cleanup, tagged with `head_sha` and scenario→artifact paths; separate offline mocks from live GPU/hardware proof.
 5. **Cleanup:** stop only PIDs started by this run (never by process name), verify zero leftover processes/ports/scratch files, and keep evidence intact.
 
-## 4. Prove end to end and deliver
+## 3. Prove end to end and deliver
 
-Run one full pass (launch, doctor, one representative scenario, evidence check, cleanup, confirm evidence survives and zero leaked processes/ports). Never treat an unexecuted skill as done; list any unexercised target or stand-in gap, then deliver via `ship-issue` and `verify-pr`.
+Run one full pass (launch, doctor, representative scenario, evidence check, cleanup) and verify evidence survives with zero leaked processes/ports. List any unexercised target or stand-in gap, then deliver via `/ship-issue` and `/verify-pr`.
 
 ---
 

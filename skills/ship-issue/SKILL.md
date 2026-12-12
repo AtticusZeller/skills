@@ -6,13 +6,11 @@ disable-model-invocation: true
 
 # Ship Issue
 
-**1 issue = 1 owner = 1 pull request.** Implement a confirmed issue in a dedicated worktree, pass repo baseline checks, and deliver one ready PR (when dispatched under `/coordinate`, follow its kickoff worker contract to return a Delivery Receipt instead of writing to GitHub). Merging, pushing to base, editing the issue body, and closing issues remain with the human.
+**1 issue = 1 owner = 1 pull request.** Implement a confirmed issue in a dedicated worktree, pass repo gates, and deliver one ready PR (under `/coordinate`, return a Delivery Receipt instead of writing to GitHub). Leave merging, issue edits, and closing to the human.
 
 ## 1. Check entry gate and create worktree
 
-Fetch the issue (`gh issue view <issue> -R <owner/repo> --json title,state,body,comments`). Proceed when the issue is `OPEN`, has `[CONFIRMED]`, and has no open `[STOP-THE-LINE]`; otherwise hand back to `/plan-issue` or the human.
-
-From a checkout of that repo, create or reuse the worktree and fetch the PR template (`--help` lists flags):
+Fetch the issue via `gh`; proceed when `OPEN`, `[CONFIRMED]`, and free of open `[STOP-THE-LINE]` (otherwise hand back to `/plan-issue` or the human). Create/reuse the worktree and fetch the PR template:
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
@@ -24,20 +22,15 @@ Work strictly inside the printed `worktree`.
 ## 2. Implement and escalate broken assumptions
 
 - Implement every task item strictly inside confirmed scope and fix root causes cleanly.
-- If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options) before resuming.
+- If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
 
 ## 3. Run baseline gates silently
 
-Run target-repo `AGENTS.md` gates (static checks, automated tests, and runtime smoke, or the confirmed issue's narrowed scope) in order and stop at the first failure. Passing checks stay silent (`Repo checks: PASS` with no parenthetical list); record any failure, deviation, or narrowed scope only under `## Risks / Not Proven`.
+Run target-repo `AGENTS.md` gates (or the issue's narrowed scope) in order, stopping at the first failure. Keep passing checks silent (`Repo checks: PASS`); report failures, deviations, or narrowing only under `## Risks / Not Proven`. For runtime checks, run on a clean commit, keep local raw artifacts for review, and record the tested `head_sha`, scenarios, and artifact paths.
 
-For runtime checks, run on a clean commit, keep local raw artifacts for review, and record the tested `head_sha`, scenarios, and artifact paths.
-
-Optional repo hooks (skip if absent):
-- **`repo-docs`**: sync allowlisted docs and run its check in the final commit before marking ready.
-- **`show-me-your-work`**: keep uncommitted `$(git rev-parse --absolute-git-dir)/decisions.tsv` locally; distill `## Decisions` and cross-model `## Attention` (`reviewed by <model>`) into the PR body.
+Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and check in the final commit); `show-me-your-work` (keep `decisions.tsv` local and distill `## Decisions` / `## Attention` into the PR body).
 
 ## 4. Push, publish PR (solo mode), and answer verification
 
-1. Push `issue-<N>` (`git push -u <remote> issue-<N>`).
-2. In solo mode (no Coordinator), open/update the PR (`gh pr create` / `gh pr edit`) using the verbatim PR template, mark ready (`gh pr ready`), rebase onto `<remote>/<base>` if required, and babysit CI until green. Refresh `Head SHA` after every push.
-3. Resolve confirmed findings from independent `/verify-pr` (promoting any failing repro probe from Verifier into a permanent regression test alongside the root-cause fix), re-run affected gates, push, and reply with a concise 3–5 line completion summary (status, PR link, head SHA, risks/gaps).
+1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template, mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
+2. On `/verify-pr` findings, fix root causes, promote any failing repro probe to a permanent regression test, re-run affected gates, push, and reply in 3–5 lines (status, PR link, head SHA, risks/gaps).

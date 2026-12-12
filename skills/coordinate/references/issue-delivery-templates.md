@@ -20,10 +20,10 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ```markdown
 - Status: READY-FOR-PR | READY-FOR-REVERIFY | BLOCKED
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
-- Summary of Changes: <modules/interfaces changed and capability or fix implemented>
-- Checks Run: <static/test/runtime gates run and pass status; detail only failures or narrowed scope>
+- Summary of Changes: <modules/interfaces changed and capability or fix>
+- Checks Run: <gates run and pass status; detail only failures or narrowing>
 - Runtime Evidence: <None, or `head_sha` | scenarios | local raw artifact paths>
-- Risks / Not Proven: <anomalies, pre-existing repo issues, uncovered paths, or None.>
+- Risks / Not Proven: <anomalies, uncovered paths, or None.>
 ```
 
 ## 3. Verifier -> Coordinator (Verification Receipt)
@@ -31,15 +31,15 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL]
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
-- Gates: <CI green (not re-run) | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
+- Gates: <CI green | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
-- Layered Audit (Arch / Tests / Rules / Summary): <architecture & abstractions, test rigor, issue contract & repo soft rules, and PR Summary accuracy>
+- Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
 - Independent runs: <incremental/adversarial/held-out probes or re-runs, metrics, raw paths, minimal repro if failed, or reason not run>
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
-- Visuals: <local paths to screenshots/keyframes/overlays mapped to each runtime finding and scenario (required for every visual/GUI/sim/rendered finding under FAIL or PASS+NOTES), or N/A — <reason> for purely non-visual CLI/text surfaces>
-- Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
-- Findings: <None. | Blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`, suggested follow-up)>
-- Human Decision: <Ready to merge | specific choice or extra runtime scenario>
+- Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
+- Not Covered (Gaps): <untested scenarios/edges, or None.>
+- Findings: <None. | Blocking: `<path:line>` — ... (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
+- Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
 
 ## 4. Worker -> Coordinator (`[STOP-THE-LINE]` Escalation)
@@ -49,15 +49,15 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Blocked: <affected task(s) or verification step>
 - Evidence: <observed fact, failing invariant, or upstream change>
 - Options: <1) ... | 2) ...>
-- Need: <human/Coordinator decision required before resuming>
+- Need: <decision required before resuming>
 ```
 
 ## 5. Coordinator -> Human (Decision Relay, <= 5 lines)
 
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL] — <PR URL>
-- Runtime Evidence: <1-line scenario count & outcome + clickable visual link(s) (`[label](<url-or-path>)`) or `N/A — <reason>`>
+- Runtime Evidence: <1-line scenario outcome + clickable visual link(s) or `N/A — <reason>`>
 - Not Covered (Gaps): <gaps or None.>
-- Findings: <blocking/non-blocking summary with clickable visual link (`[label](<url-or-path>)`) per visual/runtime finding, or None.>
+- Findings: <blocking/non-blocking summary with clickable visual link per visual finding, or None.>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```

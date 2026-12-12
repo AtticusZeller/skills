@@ -6,35 +6,33 @@ disable-model-invocation: true
 
 # Verify PR
 
-Independent Adversarial Verifier and Reviewer (distinct from the PR author): audit a ready pull request cold on `headRefOid` across five prioritized layers to catch blind spots that the author and CI miss. Stay strictly read-only on the PR branch (never commit or push to it). Under `/coordinate`, return a Verification Receipt instead of posting to GitHub.
+Independent Adversarial Verifier and Reviewer (distinct from the PR author): audit a ready PR cold on `headRefOid` strictly read-only (never commit or push to the PR branch). Under `/coordinate`, return a Verification Receipt instead of writing to GitHub.
 
-## 1. Entry state, CI trust, and rebase patch-id
+## 1. Entry state, CI trust, and rebase carry-forward
 
-Fetch issue, PR, and diff (`gh issue view <issue> -R <owner/repo> --json title,state,body,comments`, `gh pr view <pr> -R <owner/repo> --json number,state,isDraft,baseRefName,headRefName,headRefOid,body,comments,reviews,statusCheckRollup`, `gh pr diff <pr> -R <owner/repo>`). Proceed when the issue is `OPEN` and `[CONFIRMED]` with no open `[STOP-THE-LINE]`, PR is `OPEN` and non-draft, and CI is green or unconfigured. Bind the verdict to `headRefOid`.
+Fetch issue, PR metadata, and diff via `gh`. Proceed when the issue is `OPEN` and `[CONFIRMED]` (no open `[STOP-THE-LINE]`), the PR is `OPEN` and non-draft, and CI is green or unconfigured. Bind the verdict to `headRefOid` and compute `patch_id`:
 
 ```bash
 bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --head <head-sha> [--compare <prior-patch-id>]
 ```
 
-Trust green `statusCheckRollup` on `headRefOid` for static checks and existing tests (run only missing required gates); when CI is unconfigured, run target-repo `AGENTS.md` static/test gates once silently (`[VERDICT: FAIL]` on failure).
-
-Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only when `--compare` exits `0`, gates are green, and the base diff does not affect the PR's runtime behavior.
+Trust green CI on `headRefOid` for static checks and existing tests (run only missing required gates); when CI is unconfigured, run target-repo `AGENTS.md` static/test gates once silently (`[VERDICT: FAIL]` on failure). Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only when `--compare` exits `0`, gates are green, and the base diff does not affect the PR's runtime behavior.
 
 ## 2. Audit cold in priority order
 
-Read the confirmed issue and changed files in full (not only hunks), check out `headRefOid` locally, and audit in order:
+Read the confirmed issue and changed files in full, check out `headRefOid`, and audit in order:
 
-1. **Architecture (highest)**: reject local symptom patches, unscoped hardcoding, or leftover shims when the root cause needs cleaner boundaries or a new module/abstraction.
-2. **Test rigor**: expose shallow happy-path-only tests or over-mocked assertions that pass even when real behavior breaks.
-3. **Runtime & read-only probes**: focus independent execution on uncovered paths, adversarial/negative probes, and held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up when repeatedly absent). Audit Owner's same-SHA raw artifacts instead of repeating identical runs (re-run only when evidence is missing, stale, or suspect); `Execution: independent` still requires checks you actually ran, separated from audited artifacts in `- Tested:`. Use temporary local read-only probes to break plausible flaws, delete temp files, and return `[VERDICT: FAIL]` with the minimal repro on failure so the author fixes the root cause and promotes it to a permanent test.
-4. **Contract & repo rules**: verify all confirmed issue criteria are met with no unrequested scope creep, and check compliance with `AGENTS.md`, allowlisted `repo-docs`, and repository soft rules.
-5. **PR accuracy (human-facing)**: verify PR Summary / Delivery Receipt claims match the actual diff.
+1. **Architecture (highest)**: reject symptom patches, unscoped hardcoding, or leftover shims when the root cause needs cleaner boundaries or abstractions.
+2. **Test rigor**: expose shallow happy-path-only tests or over-mocked assertions that hide broken behavior.
+3. **Runtime & read-only probes**: focus independent execution on uncovered paths, adversarial/negative probes, and held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` when repeatedly absent). Audit Owner's same-SHA raw artifacts instead of repeating identical runs (re-run only when evidence is missing, stale, or suspect); `Execution: independent` still requires checks you actually ran, separated from audited artifacts in `- Tested:`. Use temporary local read-only probes to break plausible flaws, delete temp files, and return `[VERDICT: FAIL]` with a minimal repro so the author fixes the root cause and promotes it to a permanent test.
+4. **Contract & repo rules**: verify confirmed issue criteria with no unrequested scope creep, plus `AGENTS.md`, allowlisted `repo-docs`, and repository conventions.
+5. **PR accuracy**: verify PR Summary / Delivery Receipt claims match the diff.
 
-Classify broken architecture/shortcuts, false-confidence tests hiding real defects, provably wrong behavior, or blocked required runtime (`Execution: blocked (<reason>)`) as `Blocking` (`[VERDICT: FAIL]`). Every runtime finding on visual, GUI, simulation, rendered, or perceptual surfaces (especially under `FAIL` and `PASS+NOTES`) MUST attach a concrete screenshot, keyframe, or overlay image path tied to that finding (and inline it in solo PR comments); only purely non-visual CLI or text surfaces may state an explicit `N/A — <reason>`. Record incremental metrics, visuals, and honest `Not Covered (Gaps)`. Escalate unexecutable contracts with `[STOP-THE-LINE]`.
+Classify broken architecture, false-confidence tests, provably wrong behavior, or blocked required runtime as `Blocking` (`[VERDICT: FAIL]`). Attach a concrete visual path for every visual/GUI/sim/rendered runtime finding, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
 
 ## 3. Validate and publish verdict (solo mode)
 
-In solo mode (no Coordinator), draft from the verbatim skeleton (no `<details>`, no passing command logs, keep `- Tested:` high-level), validate, and post with inline visuals:
+Draft from the verbatim template, pass `check-verdict.sh` (enforces layout, gate consistency, `Execution`, visuals, and follow-up format), and publish:
 
 ```bash
 bash <this-skill>/scripts/patch-id.sh --template
@@ -42,4 +40,4 @@ bash <this-skill>/scripts/check-verdict.sh <verdict-file>
 gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<alt>...]
 ```
 
-Drop unverified findings, attach per-finding screenshots/keyframes/overlays inline for visual runtime findings, file `follow-up: #<issue>` for every `Non-blocking` note under `PASS+NOTES`, and reply in chat in `<= 5` lines (verdict, gaps, findings with visual links, human decision).
+Drop unverified findings, file follow-up issues for `PASS+NOTES` non-blocking items, and reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
