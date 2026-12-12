@@ -10,9 +10,9 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Role: <ship-issue | verify-pr>
 - Target: <owner/repo>#<issue> (PR #<pr> when verify-pr)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
-- Overrides: <task-specific constraints, or None; for verify-pr with Owner runtime runs, list both:>
-  - Audit: <head_sha; covered scenarios -> local raw artifact paths, or None.>
-  - Run: <uncovered/adversarial/held-out probes, plus any required re-runs>
+- Overrides: <task-specific constraints, or None; for verify-pr, list both:>
+  - Run: <uncovered, adversarial, and held-out probes, plus any required re-runs>
+  - Audit: <Owner runtime head_sha; covered scenarios -> local raw artifact paths, or None.>
 ```
 
 ## 2. Owner -> Coordinator (Delivery Receipt)
@@ -22,7 +22,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix implemented>
 - Checks Run: <static/test/runtime gates run and pass status; detail only failures or narrowed scope>
-- Expensive runtime evidence: <None, or per run: `head_sha` | covered scenarios/seeds | local raw artifact paths>
+- Runtime Evidence: <None, or per run: `head_sha` | covered scenarios/seeds | local raw artifact paths>
 - Risks / Not Proven: <anomalies, pre-existing repo issues, uncovered paths, or None.>
 ```
 
