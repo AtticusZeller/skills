@@ -1,20 +1,25 @@
-# Runtime Verification Surfaces
+# Runtime evidence by application
 
-Pick every row that fits the repository or PR (prefer target-repo `verify-<repo>` or `AGENTS.md`
-runtime commands first). Exercise representative coverage — never one trivial happy path — and attach
-observable visuals inline in PR verdicts via `--attach <file>#<alt>` (`N/A — <reason>` only when
-non-visual).
+Use the runtime commands in `verify-<repo>` or `AGENTS.md` first. Exercise each applicable row through real user entry points, not internal setters or test backdoors. Check side effects with a second read-only query, even when the command reports success or claims a dry run.
 
-| Surface | Launch & Isolation | Drive & Coverage | Metrics & Artifacts | Cleanup & Hygiene |
-|---|---|---|---|---|
-| **Robotics / Simulation** | Remote GPU/local host, isolated venvs per stack, multi-service startup & real ready signals (scene/health/handshake), `module.__file__` staged-code check, exclusive GPU/port reservation | Multi-task/scene rollouts across multiple seeds with randomization; privileged vs non-privileged & invalid-arg negative paths (zero state corruption) | Success rate (`k/n`), steps, failure/abort counts, `NaN/Inf=0`, physical/cross-camera error; RGB/depth renders, decoded MP4 frames, trace `events.jsonl` | Kill by PID only (never `pkill python`); verify 0 GPU procs (`nvidia-smi`), ports free, `/tmp` removed, evidence preserved |
-| **ML / Perception / Data** | Locked env, real weights (no stubs unless scoped), seed & device pinning | Representative samples/seeds including edge/empty inputs and protocol boundaries | Accuracy/error bounds, `NaN/Inf=0`, shape/dtype, latency; mask/box/depth/3D overlays or plots | Stop spawned workers by PID; clear temp caches; keep artifact plots |
-| **Backend / API / CLI** | Dedicated port & temp data dir, migrations/seeds complete before ready | Existing harnesses first, else subprocess/PTY or HTTP/RPC client; happy, invalid, boundary, idempotent rerun | Exit/status codes, response schema, persisted side effects, latency (`N/A — non-visual` unless charts) | Stop started PIDs; verify 0 leaked procs/ports; keep evidence logs |
-| **Frontend / UI** | Dedicated port & clean browser profile | Existing Playwright/Cypress first, else browser/CDP with stable handles (ARIA, `data-testid`, routes — not coordinates); desktop + narrow, interactive/empty/error flows | Zero console/network errors, pass counts, verified DOM/backend state; inline screenshots or recordings | Close started browser/server PIDs; preserve screenshots/recordings |
+| Application | Launch and isolation | Representative scenarios | Minimum evidence for offline diagnosis |
+|---|---|---|---|
+| Robotics or simulation | Isolate each stack. Reserve the GPU and ports. Check `module.__file__` and each service handshake. | Vary tasks, scenes, seeds, and access privileges. Check that invalid arguments leave state unchanged. | Link each rollout and step to the service reply, state change, and relevant RGB, depth, or video frame. Record successes out of attempts, steps, aborts, nonfinite values, and physical or camera error. |
+| Models or data pipelines | Pin the environment, real weights, seed, and device. | Include edge cases, empty inputs, and protocol boundaries. | Link sample IDs and processing stages to shapes, types, nonfinite values, latency, error bounds, and relevant plots or overlays. Keep individual outcomes behind aggregate scores. |
+| Command line or backend | Use temporary data and a dedicated port where needed. Finish migrations and seeding before readiness checks. | Drive the existing client or test driver through valid, invalid, boundary, and idempotency checks. | Link each invocation to its exit code, request and response status, schema check, latency, and persisted effect. Keep the underlying error when a client translates it. |
+| Browser | Use a clean profile and a dedicated port. Prefer existing browser tests and stable selectors over coordinates. | Exercise interactive, empty, and error states at desktop and narrow widths. | Link actions to console or network errors, requests, and screenshots or recordings. Retain pass counts and compare the rendered state with the backend state. |
 
-## Non-negotiable proof rules
+After cleanup, check that workers, browsers, and servers have exited. Verify that reserved ports and devices are free. For GPU runs, check `nvidia-smi`. Keep the evidence outside temporary data and caches.
 
-- **Real user path only:** never drive internal setters or test-only backdoors; verify side effects
-  with a second read-only check rather than trusting exit codes or dry-run names.
-- **Explicit gap disclosure:** separate offline mock runs from live GPU/hardware proof, and list
-  every setup step skipped by a stand-in environment (container, local mock, alternate sim version).
+Attach visual proof inline in PR verdicts with `--attach <file>#<alt>`. For nonvisual results, give `N/A` and the reason. List setup steps a stand-in skipped.
+
+## Failure cases
+
+Use these cases to check the offline commands against saved records. Follow the same call across attempts and components. Event order alone does not establish cause.
+
+| Saved record | What the reader should conclude |
+|---|---|
+| A prerequisite check returns nonzero. The caller takes an allowed fallback and continues. | Cite the branch and the next successful step. The check did not stop the task. |
+| An attempt fails, then a retry of the same call succeeds. | Mark the failure as recovered. Look for a later unrecovered failure before assigning a cause. |
+| A client reports a generic error after a nested call throws. The query exits successfully. | Cite both events and their link. Report the underlying exception separately from the client error. The query status describes only the read. |
+| A process stops before it writes a summary. | Find the last confirmed step in the partial trace. Report the outcome as unknown unless other evidence proves it. Identify the missing record that would settle it. |
