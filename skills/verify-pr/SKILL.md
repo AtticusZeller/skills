@@ -18,7 +18,7 @@ bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --hea
 
 Trust green `statusCheckRollup` on `headRefOid` for static checks and existing tests (run only missing required gates); when CI is unconfigured, run target-repo `AGENTS.md` static/test gates once silently (`[VERDICT: FAIL]` on failure).
 
-Carry forward (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only a prior **Verifier** `PASS`/`PASS+NOTES` when `--compare` exits `0`, gates are green, and the old-to-new base diff changes no runtime behavior, dependency, or config exercised by the PR; otherwise (including unknown base impact) run §2 on `headRefOid`.
+Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only when `--compare` exits `0`, gates are green, and the base diff does not affect the PR's runtime behavior.
 
 ## 2. Audit cold in priority order
 
@@ -26,9 +26,7 @@ Read the confirmed issue and changed files in full (not only hunks), check out `
 
 1. **Architecture (highest)**: reject local symptom patches, unscoped hardcoding, or leftover shims when the root cause needs cleaner boundaries or a new module/abstraction.
 2. **Test rigor**: expose shallow happy-path-only tests or over-mocked assertions that pass even when real behavior breaks.
-3. **Runtime & read-only probes**: focus Verifier runtime budget on uncovered paths, adversarial/negative probes, and unseen held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up when repeatedly absent).
-   - **Independent probes (primary)**: `Execution: independent` requires checks you actually ran (artifact audit or pasted PR text alone never qualifies); in `- Tested:`, separate your own runs/re-runs from audited Owner artifacts. Write temporary local read-only probes to challenge plausible flaws, delete temp files, and return `[VERDICT: FAIL]` with a minimal repro on failure so the author fixes the root cause and promotes it to a permanent test.
-   - **Same-SHA deduplication**: audit Owner's local raw runtime artifacts when `head_sha == headRefOid` and paths map cleanly to covered scenarios; verify claimed invariants from raw outputs instead of repeating identical runs. Re-run affected scenarios on `headRefOid` if artifacts are missing, unreadable, SHA-mismatched, or show discrepancies.
+3. **Runtime & read-only probes**: focus independent execution on uncovered paths, adversarial/negative probes, and held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` as a non-blocking follow-up when repeatedly absent). Audit Owner's same-SHA raw artifacts instead of repeating identical runs (re-run only when evidence is missing, stale, or suspect); `Execution: independent` still requires checks you actually ran, separated from audited artifacts in `- Tested:`. Use temporary local read-only probes to break plausible flaws, delete temp files, and return `[VERDICT: FAIL]` with the minimal repro on failure so the author fixes the root cause and promotes it to a permanent test.
 4. **Contract & repo rules**: verify all confirmed issue criteria are met with no unrequested scope creep, and check compliance with `AGENTS.md`, allowlisted `repo-docs`, and repository soft rules.
 5. **PR accuracy (human-facing)**: verify PR Summary / Delivery Receipt claims match the actual diff.
 
