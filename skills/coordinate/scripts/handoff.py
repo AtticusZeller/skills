@@ -1,0 +1,446 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+EXECUTION_RE = re.compile(
+    r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
+)
+COORDINATE_ROOT = Path(__file__).resolve().parent.parent
+WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
+
+
+def die(message: str, code: int = 2) -> None:
+    print(f"[ERROR] {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def read_value(raw: str | None, field: str, required: bool = True, default: str = "") -> str:
+    if raw is None:
+        if required:
+            die(f"missing required option: --{field}")
+        return default
+    if raw.startswith("@") and len(raw) > 1:
+        path = Path(raw[1:])
+        if not path.is_file():
+            die(f"--{field}: file not found: {path}")
+        value = path.read_text(encoding="utf-8").strip()
+    else:
+        value = raw.strip()
+    if required and not value:
+        die(f"--{field} must be non-empty")
+    return value or default
+
+
+def require_sha40(raw: str | None, field: str) -> str:
+    value = read_value(raw, field, required=True)
+    if not SHA40_RE.match(value):
+        die(f"--{field} must be a 40-char hex SHA, got: {value!r}")
+    return value.lower()
+
+
+def validate_execution(raw: str, verdict: str, rebase_of: str | None) -> tuple[str, str | None]:
+    match = EXECUTION_RE.match(raw)
+    if not match:
+        die(
+            f"--execution must be independent, rebase-carry-forward, "
+            f"not-applicable (<reason>), or blocked (<reason>); got: {raw!r}"
+        )
+    mode = match.group(1)
+    reason = (match.group(2) or "").strip()
+    if mode in ("not-applicable", "blocked") and not reason:
+        die(f"--execution '{mode}' requires a non-empty reason in parentheses")
+    if mode in ("independent", "rebase-carry-forward") and reason:
+        die(f"--execution '{mode}' does not take a parenthetical reason")
+    if mode == "blocked" and verdict in ("PASS", "PASS+NOTES"):
+        die(f"cannot issue verdict {verdict!r} when --execution is 'blocked'")
+    resolved_rebase: str | None = None
+    if mode == "rebase-carry-forward":
+        if not rebase_of:
+            die("--execution 'rebase-carry-forward' requires --rebase-of <40-hex>")
+        resolved_rebase = require_sha40(rebase_of, "rebase-of")
+    elif rebase_of:
+        resolved_rebase = require_sha40(rebase_of, "rebase-of")
+    return raw, resolved_rebase
+
+
+def format_field(label: str, value: str) -> str:
+    if "\n" not in value:
+        return f"- {label}: {value}"
+    indented = "\n".join(f"  {line}" if line else "" for line in value.splitlines())
+    return f"- {label}:\n{indented}"
+
+
+def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
+    playbook = args.playbook
+    role = read_value(args.role, "role")
+    valid_roles = (
+        {"ship-issue", "verify-pr"} if playbook == "issue-delivery" else {"scout", "owner", "verifier"}
+    )
+    if role not in valid_roles:
+        die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
+
+    target = read_value(args.target, "target")
+    base = read_value(args.base, "base")
+    worktree = read_value(args.worktree, "worktree")
+
+    lines = [
+        f"Read {WORKER_CONTRACT} before anything else.",
+        format_field("Playbook", playbook),
+        format_field("Role", role),
+        format_field("Target", target),
+        format_field("Base / Worktree", f"{base} | {worktree}"),
+    ]
+
+    if playbook == "issue-delivery":
+        if role == "verify-pr":
+            run_scope = read_value(args.run, "run")
+            audit_scope = read_value(args.audit, "audit", required=False, default="None.")
+            extra = read_value(args.overrides, "overrides", required=False, default="")
+            header = f"- Overrides: {extra}" if extra else "- Overrides:"
+            lines.append(header)
+            lines.append(f"  - Run: {run_scope}")
+            lines.append(f"  - Audit: {audit_scope}")
+        else:
+            overrides = read_value(args.overrides, "overrides", required=False, default="None.")
+            lines.append(format_field("Overrides", overrides))
+    else:
+        contract = read_value(args.contract, "contract")
+        overrides = read_value(args.overrides, "overrides", required=False, default="None.")
+        lines.append(format_field("Pinned Contract & Target Shape", contract))
+        lines.append(format_field("Out of Scope / Overrides", overrides))
+
+    subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
+    return "\n".join(lines) + "\n", subject, "dispatch", None
+
+
+def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
+    playbook = args.playbook
+    status = args.status
+    branch = read_value(args.branch, "branch")
+    head_sha = require_sha40(args.head_sha, "head-sha")
+    checks = read_value(args.checks, "checks")
+    risks = read_value(args.risks, "risks")
+
+    lines = [
+        format_field("Status", status),
+        format_field("Branch / Head SHA", f"{branch} (`{head_sha}`)"),
+    ]
+    if playbook == "issue-delivery":
+        lines.append(format_field("Summary of Changes", read_value(args.summary, "summary")))
+        lines.append(format_field("Checks Run", checks))
+        lines.append(
+            format_field("Runtime Evidence", read_value(args.runtime_evidence, "runtime-evidence"))
+        )
+        lines.append(format_field("Risks / Not Proven", risks))
+    else:
+        lines.append(format_field("Structure Changed", read_value(args.structure, "structure")))
+        lines.append(format_field("Behavior Pin", read_value(args.pin, "pin")))
+        lines.append(
+            format_field("Legacy APIs Deleted", read_value(args.legacy_deleted, "legacy-deleted"))
+        )
+        lines.append(format_field("Equivalence Proof", read_value(args.equivalence, "equivalence")))
+        lines.append(format_field("Reader-Load Delta", read_value(args.reader_load, "reader-load")))
+        lines.append(format_field("Checks Run", checks))
+        lines.append(format_field("Reverted / Split Out", read_value(args.reverted, "reverted")))
+        lines.append(format_field("Risks / Not Proven", risks))
+
+    subject = args.subject or f"[delivery] {branch} {status}"
+    outcome = "failed" if status == "BLOCKED" else "succeeded"
+    return "\n".join(lines) + "\n", subject, "worker_done", outcome
+
+
+def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
+    playbook = args.playbook
+    verdict = args.verdict
+    head_sha = require_sha40(args.head_sha, "head-sha")
+    patch_id = require_sha40(args.patch_id, "patch-id")
+    gates = read_value(args.gates, "gates")
+    execution_raw = read_value(args.execution, "execution")
+    execution, rebase_of = validate_execution(execution_raw, verdict, args.rebase_of)
+    visuals = read_value(args.visuals, "visuals")
+    gaps = read_value(args.gaps, "gaps")
+    findings = read_value(args.findings, "findings")
+    decision = read_value(args.decision, "decision")
+
+    sha_line = f"`{head_sha}` | `{patch_id}`"
+    if rebase_of:
+        sha_line += f" (rebase_of: `{rebase_of}`)"
+
+    lines = [
+        format_field("Verdict", f"[VERDICT: {verdict}]"),
+        format_field("Head SHA / Patch ID", sha_line),
+        format_field("Gates", gates),
+        format_field("Execution", execution),
+    ]
+    if playbook == "issue-delivery":
+        lines.append(
+            format_field(
+                "Layered Audit (Arch / Tests / Rules / Summary)",
+                read_value(args.layered_audit, "layered-audit"),
+            )
+        )
+        lines.append(format_field("Independent runs", read_value(args.runs, "runs")))
+        lines.append(
+            format_field(
+                "Audited Owner artifacts", read_value(args.owner_artifacts, "owner-artifacts")
+            )
+        )
+    else:
+        lines.append(
+            format_field("Pin & Equivalence Audit", read_value(args.pin_audit, "pin-audit"))
+        )
+        lines.append(
+            format_field(
+                "Legacy Cleanup & Scope Audit", read_value(args.legacy_audit, "legacy-audit")
+            )
+        )
+        lines.append(
+            format_field(
+                "Reader-Load Verdict", read_value(args.reader_load_verdict, "reader-load-verdict")
+            )
+        )
+
+    lines.extend(
+        [
+            format_field("Visuals", visuals),
+            format_field("Not Covered (Gaps)", gaps),
+            format_field("Findings", findings),
+            format_field("Human Decision", decision),
+        ]
+    )
+
+    subject = args.subject or f"[verdict:{verdict}] {head_sha[:7]}"
+    outcome = "failed" if verdict == "FAIL" else "succeeded"
+    return "\n".join(lines) + "\n", subject, "worker_done", outcome
+
+
+def render_stop_the_line(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
+    blocked = read_value(args.blocked, "blocked")
+    evidence = read_value(args.evidence, "evidence")
+    options = read_value(args.options, "options")
+    need = read_value(args.need, "need")
+    lines = [
+        "[STOP-THE-LINE]",
+        format_field("Blocked", blocked),
+        format_field("Evidence", evidence),
+        format_field("Options", options),
+        format_field("Need", need),
+    ]
+    short_blocked = blocked.splitlines()[0][:60]
+    subject = args.subject or f"[STOP-THE-LINE] {short_blocked}"
+    return "\n".join(lines) + "\n", subject, "escalation", "failed"
+
+
+def resolve_orca_cli() -> str:
+    if os.environ.get("ORCA_CLI_COMMAND"):
+        return os.environ["ORCA_CLI_COMMAND"]
+    if os.environ.get("ORCA_DEV_REPO_ROOT"):
+        return "orca-dev"
+    if sys.platform.startswith("linux") and not (
+        os.environ.get("ORCA_TERMINAL_HANDLE") or os.environ.get("ORCA_PANE_KEY")
+    ):
+        return "orca-ide"
+    return "orca"
+
+
+def add_common_output_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--subject", help="Override canonical Orca --subject")
+    parser.add_argument("--out", help="Write rendered Markdown body to this file")
+    parser.add_argument("--json", action="store_true", help="Emit JSON metadata and body to stdout")
+    parser.add_argument("--send", action="store_true", help="Send via Orca orchestration send")
+    parser.add_argument("--dry-run", action="store_true", help="With --send, print command only")
+    parser.add_argument("--to", help="With --send, Orca recipient (e.g. dispatch:<id>)")
+    parser.add_argument("--task-id", help="With --send, Orca --task-id")
+    parser.add_argument("--dispatch-id", help="With --send, Orca --dispatch-id")
+    parser.add_argument("--run-id", help="With --send, Orca --run")
+    parser.add_argument("--interrupt", action="store_true", help="With --send, pass --interrupt")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="handoff.py",
+        description=(
+            "Validate, render, and optionally send structured coordinate handoff messages. "
+            "Every value option accepts @path to read multiline content from a file. "
+            "Pass extra Orca flags after '--' when using --send."
+        ),
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_disp = sub.add_parser("dispatch", help="Render Coordinator -> Worker Dispatch Brief")
+    p_disp.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
+    p_disp.add_argument("--role", required=True)
+    p_disp.add_argument("--target", required=True)
+    p_disp.add_argument("--base", required=True)
+    p_disp.add_argument("--worktree", required=True)
+    p_disp.add_argument("--run", help="Required for issue-delivery/verify-pr")
+    p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")
+    p_disp.add_argument("--contract", help="Required for refactoring")
+    p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
+    add_common_output_args(p_disp)
+
+    p_deliv = sub.add_parser("delivery-receipt", help="Render Owner -> Coordinator Receipt")
+    p_deliv.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
+    p_deliv.add_argument(
+        "--status", required=True, choices=["READY-FOR-PR", "READY-FOR-REVERIFY", "BLOCKED"]
+    )
+    p_deliv.add_argument("--branch", required=True)
+    p_deliv.add_argument("--head-sha", required=True)
+    p_deliv.add_argument("--checks", required=True)
+    p_deliv.add_argument("--risks", required=True)
+    p_deliv.add_argument("--summary", help="Required for issue-delivery")
+    p_deliv.add_argument("--runtime-evidence", help="Required for issue-delivery")
+    p_deliv.add_argument("--structure", help="Required for refactoring")
+    p_deliv.add_argument("--pin", help="Required for refactoring")
+    p_deliv.add_argument("--legacy-deleted", help="Required for refactoring")
+    p_deliv.add_argument("--equivalence", help="Required for refactoring")
+    p_deliv.add_argument("--reader-load", help="Required for refactoring")
+    p_deliv.add_argument("--reverted", help="Required for refactoring")
+    add_common_output_args(p_deliv)
+
+    p_ver = sub.add_parser(
+        "verification-receipt", help="Render Verifier -> Coordinator Verification Receipt"
+    )
+    p_ver.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
+    p_ver.add_argument("--verdict", required=True, choices=["PASS", "PASS+NOTES", "FAIL"])
+    p_ver.add_argument("--head-sha", required=True)
+    p_ver.add_argument("--patch-id", required=True)
+    p_ver.add_argument("--rebase-of", help="Required when --execution is rebase-carry-forward")
+    p_ver.add_argument("--gates", required=True)
+    p_ver.add_argument("--execution", required=True)
+    p_ver.add_argument("--visuals", required=True)
+    p_ver.add_argument("--gaps", required=True)
+    p_ver.add_argument("--findings", required=True)
+    p_ver.add_argument("--decision", required=True)
+    p_ver.add_argument("--layered-audit", help="Required for issue-delivery")
+    p_ver.add_argument("--runs", help="Required for issue-delivery")
+    p_ver.add_argument("--owner-artifacts", help="Required for issue-delivery")
+    p_ver.add_argument("--pin-audit", help="Required for refactoring")
+    p_ver.add_argument("--legacy-audit", help="Required for refactoring")
+    p_ver.add_argument("--reader-load-verdict", help="Required for refactoring")
+    add_common_output_args(p_ver)
+
+    p_stop = sub.add_parser("stop-the-line", help="Render Worker -> Coordinator [STOP-THE-LINE]")
+    p_stop.add_argument("--blocked", required=True)
+    p_stop.add_argument("--evidence", required=True)
+    p_stop.add_argument("--options", required=True)
+    p_stop.add_argument("--need", required=True)
+    add_common_output_args(p_stop)
+
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    if "--" in argv:
+        idx = argv.index("--")
+        parsed_argv, extra_orca = argv[:idx], argv[idx + 1 :]
+    else:
+        parsed_argv, extra_orca = argv, []
+
+    args = build_parser().parse_args(parsed_argv)
+    if extra_orca and not args.send:
+        die("extra Orca flags after '--' require --send")
+    if args.dry_run and not args.send:
+        die("--dry-run requires --send")
+    if (args.to or args.task_id or args.dispatch_id or args.run_id or args.interrupt) and not args.send:
+        die("--to/--task-id/--dispatch-id/--run-id/--interrupt require --send")
+
+    renderers = {
+        "dispatch": render_dispatch,
+        "delivery-receipt": render_delivery_receipt,
+        "verification-receipt": render_verification_receipt,
+        "stop-the-line": render_stop_the_line,
+    }
+    body, subject, orca_type, outcome = renderers[args.command](args)
+
+    out_path: Path | None = None
+    if args.out and not (args.send and args.dry_run):
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(body, encoding="utf-8")
+
+    if args.send:
+        orca_cli = resolve_orca_cli()
+        if args.dry_run:
+            body_file_arg = args.out or "<temp-body-file>"
+        else:
+            if out_path is None:
+                fd, tmp_name = tempfile.mkstemp(prefix="coordinate-handoff-", suffix=".md")
+                os.close(fd)
+                out_path = Path(tmp_name)
+                out_path.write_text(body, encoding="utf-8")
+            body_file_arg = str(out_path)
+
+        cmd = [
+            orca_cli,
+            "orchestration",
+            "send",
+            "--subject",
+            subject,
+            "--type",
+            orca_type,
+            "--body-file",
+            body_file_arg,
+        ]
+        if outcome:
+            cmd.extend(["--outcome", outcome])
+        if args.to:
+            cmd.extend(["--to", args.to])
+        if args.task_id:
+            cmd.extend(["--task-id", args.task_id])
+        if args.dispatch_id:
+            cmd.extend(["--dispatch-id", args.dispatch_id])
+        if args.run_id:
+            cmd.extend(["--run", args.run_id])
+        if args.interrupt:
+            cmd.append("--interrupt")
+        cmd.extend(extra_orca)
+
+        if args.dry_run:
+            print(" ".join(shlex.quote(part) for part in cmd))
+            return 0
+
+        proc = subprocess.run(cmd, check=False)
+        if proc.returncode != 0:
+            print(
+                f"[ERROR] Orca send failed (rc={proc.returncode}); body file preserved at {out_path}",
+                file=sys.stderr,
+            )
+        return proc.returncode
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "subject": subject,
+                    "type": orca_type,
+                    "outcome": outcome,
+                    "body_file": str(out_path) if out_path else None,
+                    "body": body,
+                },
+                ensure_ascii=False,
+            )
+        )
+    elif out_path is not None:
+        print(f"subject={subject}")
+        print(f"type={orca_type}")
+        if outcome:
+            print(f"outcome={outcome}")
+        print(f"body_file={out_path}")
+    else:
+        sys.stdout.write(body)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
