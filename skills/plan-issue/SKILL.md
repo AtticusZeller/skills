@@ -36,4 +36,4 @@ bash <this-skill>/scripts/issue-status.sh --template
 ## 3. Confirm and hand off
 
 - Share only the issue link with the human and wait for explicit confirmation (`[CONFIRMED]` on GitHub, or post `[CONFIRMED]` quoting conversation confirmation and date).
-- For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial `--ff-only` merge order. Once `[CONFIRMED]`, hand off to `/ship-issue` (or `/coordinate`).
+- For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial merge order. Once `[CONFIRMED]`, hand off to `/ship-issue` (or `/coordinate`).

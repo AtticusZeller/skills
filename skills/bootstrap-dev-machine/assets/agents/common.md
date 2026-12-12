@@ -1,8 +1,8 @@
 ## Git Preferences
 
 - **Worktrees**: By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
-- **Linear history**: Always keep history linear—`git rebase main` first (resolve conflicts during rebase), then integrate via `git merge --ff-only`.
-- **Parallel agents**: Partition work by non-overlapping scope before starting. When integrating, merge conflict-free branches first; for conflicting branches, have the agent rebase onto the updated `main` and `--ff-only` merge, repeating sequentially.
+- **Linear history**: Land each PR or branch on `main` as a single linear commit—use squash-merge for GitHub PRs (`gh pr merge --squash`), or locally run `git rebase main` (resolve conflicts and verify on the branch), then `git merge --squash --ff-only <branch>` and `git commit` on `main`.
+- **Parallel agents**: Partition work by non-overlapping scope before starting. Integrate branches sequentially—land conflict-free branches first, and for each remaining branch rebase onto the updated `main`, re-verify, and land via the same squash-merge workflow.
 - **Base branch protection**: Only commit to or push the base branch when the user explicitly asks you to.
 
 ## Python
