@@ -21,6 +21,6 @@ Add new coordination modes (such as parallel review, bakeoffs, or experiment loo
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-Use `scripts/handoff.py` (`--help` lists subcommands and flags) for templated handoffs (worker kickoff via `dispatch --start`, follow-up dispatches via `--send`, receipts, and `[STOP-THE-LINE]`); use native Orca CLI directly for ad-hoc questions, status pings, or replies outside those templates.
+Use `scripts/handoff.py` for worker kickoffs (`dispatch --start`) and follow-up dispatches (`dispatch --send`); use native Orca CLI for anything outside those handoffs.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
