@@ -1,6 +1,6 @@
 # Playbook: Refactoring
 
-Multi-agent workflow for behavior-preserving structural changes. The contract stays fixed while structure changes. Coordinator owns the contract, GitHub publishing (RFCs, issues, PRs, verdicts, follow-ups), and human communication. Send agent-to-agent messages via `../scripts/handoff.py` (`--playbook refactoring`); schemas and the human-facing Decision Relay live in [refactoring-templates.md](../references/refactoring-templates.md).
+Multi-agent workflow for behavior-preserving structural changes. The contract stays fixed while structure changes. Coordinator owns the contract, GitHub publishing (RFCs, issues, PRs, verdicts, follow-ups), and human communication. Message schemas live in [refactoring-templates.md](../references/refactoring-templates.md).
 
 ## Scope & Routing Boundaries
 

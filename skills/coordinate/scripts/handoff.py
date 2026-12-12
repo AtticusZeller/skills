@@ -258,7 +258,7 @@ def add_common_output_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", help="Write rendered Markdown body to this file")
     parser.add_argument("--json", action="store_true", help="Emit JSON metadata and body to stdout")
     parser.add_argument("--send", action="store_true", help="Send via Orca orchestration send")
-    parser.add_argument("--dry-run", action="store_true", help="With --send, print command only")
+    parser.add_argument("--dry-run", action="store_true", help="With --start or --send, print command only")
     parser.add_argument("--to", help="With --send, Orca recipient (e.g. dispatch:<id>)")
     parser.add_argument("--task-id", help="With --send, Orca --task-id")
     parser.add_argument("--dispatch-id", help="With --send, Orca --dispatch-id")
@@ -270,9 +270,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="handoff.py",
         description=(
-            "Validate, render, and optionally send structured coordinate handoff messages. "
+            "Validate, render, and optionally send or start structured coordinate handoffs. "
             "Every value option accepts @path to read multiline content from a file. "
-            "Pass extra Orca flags after '--' when using --send."
+            "Pass extra Orca flags after '--' when using --start or --send."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -287,6 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")
     p_disp.add_argument("--contract", help="Required for refactoring")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
+    p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
     p_deliv = sub.add_parser("delivery-receipt", help="Render Owner -> Coordinator Receipt")
@@ -348,10 +349,14 @@ def main(argv: list[str]) -> int:
         parsed_argv, extra_orca = argv, []
 
     args = build_parser().parse_args(parsed_argv)
-    if extra_orca and not args.send:
-        die("extra Orca flags after '--' require --send")
-    if args.dry_run and not args.send:
-        die("--dry-run requires --send")
+    start_worker = bool(getattr(args, "start", False))
+    if start_worker and args.send:
+        die("--start and --send are mutually exclusive")
+    orca_mode = start_worker or args.send
+    if extra_orca and not orca_mode:
+        die("extra Orca flags after '--' require --start or --send")
+    if args.dry_run and not orca_mode:
+        die("--dry-run requires --start or --send")
     if (args.to or args.task_id or args.dispatch_id or args.run_id or args.interrupt) and not args.send:
         die("--to/--task-id/--dispatch-id/--run-id/--interrupt require --send")
 
@@ -364,47 +369,51 @@ def main(argv: list[str]) -> int:
     body, subject, orca_type, outcome = renderers[args.command](args)
 
     out_path: Path | None = None
-    if args.out and not (args.send and args.dry_run):
+    if args.out and not (orca_mode and args.dry_run):
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(body, encoding="utf-8")
 
-    if args.send:
+    if orca_mode:
         orca_cli = resolve_orca_cli()
         if args.dry_run:
-            body_file_arg = args.out or "<temp-body-file>"
+            file_arg = args.out or ("<temp-spec-file>" if start_worker else "<temp-body-file>")
         else:
             if out_path is None:
-                fd, tmp_name = tempfile.mkstemp(prefix="coordinate-handoff-", suffix=".md")
+                prefix = "coordinate-spec-" if start_worker else "coordinate-handoff-"
+                fd, tmp_name = tempfile.mkstemp(prefix=prefix, suffix=".md")
                 os.close(fd)
                 out_path = Path(tmp_name)
                 out_path.write_text(body, encoding="utf-8")
-            body_file_arg = str(out_path)
+            file_arg = str(out_path)
 
-        cmd = [
-            orca_cli,
-            "orchestration",
-            "send",
-            "--subject",
-            subject,
-            "--type",
-            orca_type,
-            "--body-file",
-            body_file_arg,
-        ]
-        if outcome:
-            cmd.extend(["--outcome", outcome])
-        if args.to:
-            cmd.extend(["--to", args.to])
-        if args.task_id:
-            cmd.extend(["--task-id", args.task_id])
-        if args.dispatch_id:
-            cmd.extend(["--dispatch-id", args.dispatch_id])
-        if args.run_id:
-            cmd.extend(["--run", args.run_id])
-        if args.interrupt:
-            cmd.append("--interrupt")
-        cmd.extend(extra_orca)
+        if start_worker:
+            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *extra_orca]
+        else:
+            cmd = [
+                orca_cli,
+                "orchestration",
+                "send",
+                "--subject",
+                subject,
+                "--type",
+                orca_type,
+                "--body-file",
+                file_arg,
+            ]
+            if outcome:
+                cmd.extend(["--outcome", outcome])
+            if args.to:
+                cmd.extend(["--to", args.to])
+            if args.task_id:
+                cmd.extend(["--task-id", args.task_id])
+            if args.dispatch_id:
+                cmd.extend(["--dispatch-id", args.dispatch_id])
+            if args.run_id:
+                cmd.extend(["--run", args.run_id])
+            if args.interrupt:
+                cmd.append("--interrupt")
+            cmd.extend(extra_orca)
 
         if args.dry_run:
             print(" ".join(shlex.quote(part) for part in cmd))
@@ -412,8 +421,9 @@ def main(argv: list[str]) -> int:
 
         proc = subprocess.run(cmd, check=False)
         if proc.returncode != 0:
+            action = "worker-start" if start_worker else "send"
             print(
-                f"[ERROR] Orca send failed (rc={proc.returncode}); body file preserved at {out_path}",
+                f"[ERROR] Orca {action} failed (rc={proc.returncode}); file preserved at {out_path}",
                 file=sys.stderr,
             )
         return proc.returncode
