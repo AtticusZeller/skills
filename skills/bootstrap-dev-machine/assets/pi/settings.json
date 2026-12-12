@@ -2,6 +2,10 @@
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "high",
+  "defaultTools": [
+    "read",
+    "bash"
+  ],
   "collapseChangelog": false,
   "compaction": {
     "enabled": true
@@ -13,10 +17,9 @@
   "packages": [
     "npm:@tintinweb/pi-subagents",
     "npm:pi-web-access",
-    "npm:pi-hermes-memory",
-    "npm:pi-lens",
     "npm:@xzzpig/pi-tool-display",
-    "npm:@tmustier/pi-session-recap@0.6.1"
+    "npm:@tmustier/pi-session-recap@0.6.1",
+    "npm:@aliou/pi-processes"
   ],
   "extensions": [
     "-builtin:mcp"
