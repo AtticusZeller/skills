@@ -20,6 +20,8 @@
 
 ## Command Execution
 
+- Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for all text/code exploration and editing.
+- Reserve file-read tools (`read` / `read_file`) strictly for multimodal files (images, PDFs, audio, video).
 - Run short, one-off commands directly in the shell. Write longer or reusable scripts to a temporary file under `/tmp` before editing and executing them.
 
 ## Library Docs
