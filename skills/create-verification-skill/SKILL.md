@@ -1,30 +1,47 @@
 ---
 name: create-verification-skill
-description: Generate a repository-local runtime verification skill, named verify- plus the repository name, that launches real entry points or services, drives representative scenarios, captures quantitative and visual evidence, and cleans up safely. Use for /create-verification-skill or when a repository lacks scripted runtime verification.
+description: Generate a repository-local runtime verification skill that runs real scenarios, saves evidence, and lets another agent diagnose failures after cleanup. Use for /create-verification-skill or when a repository lacks scripted runtime verification.
 disable-model-invocation: true
 ---
 
-# Create a Verification Skill
+# Create a verification skill
 
-Give a repository a repeatable, cold-reader runtime verification skill (`verify-<repo>`) that `ship-issue` and `verify-pr` can discover and run.
+## 1. Survey the repository and confirm scope
 
-## 1. Survey and confirm (read-only)
+Inspect the real entry points, isolation requirements, startup failures, and saved records without changing files. Use [runtime evidence by application](references/runtime-surfaces.md) to check what a reader can learn after shutdown.
 
-Inspect the repo's real surfaces, startup/isolation requirements, and existing failure modes without editing files; ask only what cannot be observed, and note any broken base startup to fix first. File a contract issue via `/plan-issue` covering `verify-<repo>` (and any base fixes), wait for `[CONFIRMED]`, then work in its `/ship-issue` worktree.
+- Prefer existing commands, reports, test drivers, or queries that work offline. Document them directly.
+- If readers must repeatedly join files by hand, add an executable query tool and regression tests in the target repository. Keep parsing code out of the skill text.
+- If the application never records a necessary fact, describe the gap and propose a separate issue. Leave application code unchanged.
 
-## 2. Author `verify-<repo>`
+Ask only about facts you cannot observe. File a `/plan-issue` contract for `verify-<repo>`, any startup fixes, and any query tooling. Wait for `[CONFIRMED]`, then work in the `/ship-issue` worktree.
 
-Write `.agents/skills/verify-<repo>/SKILL.md` (`name: verify-<repo>`, `description`) + `agents/openai.yaml` (implicit invocation enabled), and symlink `.claude/skills/verify-<repo> -> ../../.agents/skills/verify-<repo>`. Consult [references/runtime-surfaces.md](references/runtime-surfaces.md) and include five concrete sections (no placeholders):
+## 2. Write `verify-<repo>`
 
-1. **Environment & Launch:** host/venv setup, startup order, ready signals, staged-code import/binary check.
-2. **Doctor:** read-only preflight check (versions, assets, GPU/disk, ports, exclusive lock), run before driving and after failure.
-3. **Scenarios:** split concrete commands into an author regression suite and a verifier suite (uncovered paths, adversarial/boundary probes, held-out tasks); extract `scenarios/*.md` only when multiple suites exist.
-4. **Evidence:** keep raw metrics, logs, side-effect checks, and visual/trace artifacts in one git-ignored path surviving cleanup, tagged with `head_sha` and scenario→artifact paths; separate offline mocks from live GPU/hardware proof.
-5. **Cleanup:** stop only PIDs started by this run (never by process name), verify zero leftover processes/ports/scratch files, and keep evidence intact.
+Create `.agents/skills/verify-<repo>/SKILL.md` with a matching `name` and a `description` for discovery by `ship-issue` and `verify-pr`. Enable implicit invocation in `agents/openai.yaml`. Link `.claude/skills/verify-<repo>` to `../../.agents/skills/verify-<repo>`.
 
-## 3. Prove end to end and deliver
+Give runnable commands for each step:
 
-Run one full pass (launch, doctor, representative scenario, evidence check, cleanup) and verify evidence survives with zero leaked processes/ports. List any unexercised target or stand-in gap, then deliver via `/ship-issue` and `/verify-pr`.
+1. **Launch.** Specify the host, isolated environments, startup order, and readiness signals. Check that the running code or binary matches the checkout.
+2. **Doctor.** Check versions, assets, disk space, GPU availability, ports, and exclusive locks without changing state. Run `doctor` before scenarios and after a failure.
+3. **Scenarios.** Separate author regressions from verifier probes for uncovered paths, boundaries, and held-out tasks. Use `scenarios/*.md` only for multiple suites.
+4. **Evidence.** Archive raw metrics, logs, side-effect checks, and relevant visuals or traces in one ignored directory. Map each scenario and `head_sha` to its artifacts. Redact credentials and private data.
+5. **Cleanup.** Stop only processes this run started, by PID. Check for leftover processes, ports, and scratch files. Preserve the archive.
+6. **Offline diagnosis.** Provide read-only commands for each step below. No step may start a service, perform an action under test, or trigger a retry.
+   1. List saved runs and select one by ID, even if its summary is missing.
+   2. Show the revision, scenario, inputs, process status, and task outcome. Distinguish a failed query from a failed task or missing evidence.
+   3. Trace the failed call to raw events. Show the last good step, retries, recoveries, and the first unrecovered failure. Link inner and outer statuses.
+   4. Identify what the records cannot establish and the smallest check that could resolve each gap. Do not run those checks.
+
+Use machine-readable results for batches and nested calls. Cite relative paths or event IDs so readers can open large artifacts on demand.
+
+## 3. Prove the skill works after shutdown
+
+Launch the application, run `doctor`, exercise representative scenarios, and clean up. Verify that the archive survives. Include the [failure cases](references/runtime-surfaces.md#failure-cases) that apply to the repository.
+
+Give a fresh agent only the generated skill, the archive, and access to the documented offline commands. Require the agent to trace the failure across components and identify where the evidence ends. A new analysis script or a rerun invalidates the check. Keep the actual commands, evidence locations, and observations for both passed and failed checks.
+
+Report untested cases and distinguish stand-ins from live hardware results. Deliver via `/ship-issue` and `/verify-pr`.
 
 ---
 
