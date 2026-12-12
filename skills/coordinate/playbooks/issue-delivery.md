@@ -1,6 +1,6 @@
 # Playbook: Issue Delivery
 
-Multi-agent GitHub delivery loop across `design-rfc`, `plan-issue`, `ship-issue`, and `verify-pr`. Coordinator is the sole GitHub publisher and sole human-facing voice. Send agent-to-agent messages via `../scripts/handoff.py` (`--playbook issue-delivery`); schemas and the human-facing Decision Relay live in [issue-delivery-templates.md](../references/issue-delivery-templates.md).
+Multi-agent GitHub delivery loop across `design-rfc`, `plan-issue`, `ship-issue`, and `verify-pr`. Coordinator is the sole GitHub publisher and sole human-facing voice. Message schemas live in [issue-delivery-templates.md](../references/issue-delivery-templates.md).
 
 ## Workflow
 

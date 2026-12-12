@@ -115,7 +115,7 @@ cat >"$tmp/orca-stub" <<'EOF'
 printf '%s\n' "$@" >"$ORCA_ARGS_LOG"
 body_file=""
 while (($#)); do
-  if [[ "$1" == "--body-file" ]]; then body_file="$2"; shift 2; continue; fi
+  if [[ "$1" == "--body-file" || "$1" == "--spec-file" ]]; then body_file="$2"; shift 2; continue; fi
   shift
 done
 [[ -f "$body_file" ]] && cp "$body_file" "$ORCA_BODY_COPY"
@@ -150,4 +150,17 @@ fi
 [[ -f "$tmp/failed.md" ]] || fail "body file must be preserved on Orca send failure"
 grep -qF "$tmp/failed.md" "$tmp/fail.err" || fail "stderr must print preserved body file path"
 
-printf '[PASS] coordinate handoff.py validation, rendering, and Orca send wrapper\n'
+start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch   --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current   --start --dry-run -- --environment local --worktree current --agent antigravity)"
+grep -qF "orchestration worker-start --spec-file '<temp-spec-file>' --environment local --worktree current --agent antigravity" <<<"$start_dry" || fail "bad --start dry-run: $start_dry"
+
+ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/start-args.log" ORCA_BODY_COPY="$tmp/start-spec.md"   python3 "$handoff" dispatch   --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current   --start --out "$tmp/spec-out.md" -- --environment local --worktree current --agent antigravity
+grep -qxF "worker-start" "$tmp/start-args.log" || fail "missing worker-start verb"
+grep -qxF -- "--spec-file" "$tmp/start-args.log" || fail "missing --spec-file"
+grep -qxF "antigravity" "$tmp/start-args.log" || fail "missing passthrough agent"
+cmp "$tmp/spec-out.md" "$tmp/start-spec.md" || fail "spec file mismatch"
+
+if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current --start --send 2>/dev/null; then
+  fail "--start and --send together must fail"
+fi
+
+printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

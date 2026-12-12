@@ -17,15 +17,10 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 
 Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
 
-## 2. Kick off and exchange messages via `handoff.py`
+## 2. Dispatch workers via `handoff.py`
 
-Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting. Render and send all agent-to-agent handoffs (`dispatch`, `delivery-receipt`, `verification-receipt`, `stop-the-line`) through `scripts/handoff.py` (`--help` lists required flags; auto-injects `references/worker.md` kickoff on `dispatch` and maps canonical Orca `--subject`/`--type`/`--outcome`):
+Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-```bash
-python3 <this-skill>/scripts/handoff.py dispatch --playbook <playbook> --role <role> ... --out /tmp/spec.md
-python3 <this-skill>/scripts/handoff.py <subcommand> ... --send [--to dispatch:<id>] [-- <extra-orca-flags>]
-```
-
-Pass `--out /tmp/spec.md` to `ORCA orchestration worker-start --spec-file /tmp/spec.md`, or use `--send` for follow-ups and receipts. Keep human-facing Decision Relays in the playbook's `references/*-templates.md`.
+Use `scripts/handoff.py` (`--help` lists subcommands and flags) for templated handoffs (worker kickoff via `dispatch --start`, follow-up dispatches via `--send`, receipts, and `[STOP-THE-LINE]`); use native Orca CLI directly for ad-hoc questions, status pings, or replies outside those templates.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
