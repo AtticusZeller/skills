@@ -1,8 +1,8 @@
 ---
 name: minimal
-description: Minimal coding agent with core file, shell, and web search tools.
+description: Minimal coding agent with bash, file reading, subagent delegation, web search, and URL fetch.
 mainAgent: true
-subagent: true
+subagent: false
 hidden: true
 excludeDefaultComponents: false
 inheritCustomizations: true
@@ -12,9 +12,14 @@ plugins: []
 agents: []
 commandExecutionPolicy: auto
 tools:
-  - read_file
-  - edit_file
-  - write_file
   - run_command
+  - read_file
+  - define_subagent
+  - invoke_subagent
   - search_web
+mcpServers:
+  - name: fetch
+    command: uvx
+    args:
+      - mcp-server-fetch
 ---
