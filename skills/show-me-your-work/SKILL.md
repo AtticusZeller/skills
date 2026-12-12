@@ -25,7 +25,7 @@ ts	phase	decision	why	evidence	result
 2026-06-01T10:30:00Z	auth	reverted cookie rewrite, patched delimiter check	full rewrite broke legacy signed tokens	git reset --hard 4d8e21a, tests/test_auth.py:142	reverted, 19/19 pass
 ```
 
-Append rows with `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>` (see `scripts/log.sh --help` for header creation, UTC timestamping, and TSV/formula sanitization).
+Append rows with `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>` (handles header creation, UTC timestamps, and TSV/formula sanitization).
 
 Log decisions and checkpoints, not every shell command: design forks and rejected alternatives; completed work with verification; pivots, rollbacks, or discarded subagent output with trigger; blockers surfaced or failing gates fixed; one row per iteration in loops. Keep history strictly append-only — never edit or delete prior rows; supersede a bad call or inaccurate claim with a new row and resolving evidence. Prefer evidence from committed tests or scripts over one-off manual checks.
 

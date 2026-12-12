@@ -20,7 +20,7 @@ Keep implementation details, file-by-file change lists, and repo gate commands o
 ## Workflow
 
 1. Read relevant codebase boundaries (use `/how` or `/why` when helpful) so the proposal rests on verified repo facts.
-2. Create or update the RFC issue via the CLI helper (`--help` lists flags; enforces prefix, section layout, and `rfc` label):
+2. Create or update the RFC issue via `scripts/rfc-issue.py` (enforces prefix, section layout, and `rfc` label):
 
 ```bash
 uv run <this-skill>/scripts/rfc-issue.py create --title "<title>" [--topic "<topic>"] [--repo owner/repo] \
