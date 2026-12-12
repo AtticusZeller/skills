@@ -10,9 +10,9 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Role: <ship-issue | verify-pr>
 - Target: <owner/repo>#<issue> (PR #<pr> when verify-pr)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
-- Overrides: <task-specific constraints, or None; for verify-pr, list both:>
-  - Run: <uncovered, adversarial, and held-out probes, plus any required re-runs>
-  - Audit: <Owner runtime head_sha; covered scenarios -> local raw artifact paths, or None.>
+- Overrides: <task-specific constraints, or None; for verify-pr:>
+  - Run: <uncovered, adversarial, and held-out probes>
+  - Audit: <Owner runtime head_sha and scenario -> artifact paths, or None.>
 ```
 
 ## 2. Owner -> Coordinator (Delivery Receipt)
@@ -22,7 +22,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix implemented>
 - Checks Run: <static/test/runtime gates run and pass status; detail only failures or narrowed scope>
-- Runtime Evidence: <None, or per run: `head_sha` | covered scenarios/seeds | local raw artifact paths>
+- Runtime Evidence: <None, or `head_sha` | scenarios | local raw artifact paths>
 - Risks / Not Proven: <anomalies, pre-existing repo issues, uncovered paths, or None.>
 ```
 
@@ -34,8 +34,8 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Gates: <CI green (not re-run) | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Layered Audit (Arch / Tests / Rules / Summary): <architecture & abstractions, test rigor, issue contract & repo soft rules, and PR Summary accuracy>
+- Independent runs: <incremental/adversarial/held-out probes or re-runs, metrics, raw paths, minimal repro if failed, or reason not run>
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
-- Independent runs: <incremental/held-out probes or re-runs, counts/metrics, raw paths, minimal repro if failed, or reason not run>
 - Visuals: <local paths to screenshots/keyframes/overlays mapped to each runtime finding and scenario (required for every visual/GUI/sim/rendered finding under FAIL or PASS+NOTES), or N/A — <reason> for purely non-visual CLI/text surfaces>
 - Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (visual: `<local-image-path>` | `N/A — <reason>`, suggested follow-up)>

@@ -27,8 +27,8 @@ Write `.agents/skills/verify-<repo>/SKILL.md` (`name: verify-<repo>`, `descripti
 
 1. **Environment & Launch:** host/venv setup, startup order, usable-ready signals, staged-code check.
 2. **Doctor:** read-only preflight check (versions, assets, GPU/disk, ports, exclusive lock), run before driving and after any failure.
-3. **Scenarios:** split concrete commands into an author regression suite and a verifier suite (uncovered paths, negative/boundary probes, held-out tasks); extract `scenarios/*.md` only when multiple suites exist.
-4. **Evidence:** store raw logs, metrics, side-effect checks, and visual/trace artifacts in one git-ignored path surviving cleanup, tagged with exact `head_sha` and scenario→artifact paths; separate offline mocks from live GPU/hardware proof.
+3. **Scenarios:** split concrete commands into an author regression suite and a verifier suite (uncovered paths, adversarial/boundary probes, held-out tasks); extract `scenarios/*.md` only when multiple suites exist.
+4. **Evidence:** keep raw metrics, logs, side-effect checks, and visual/trace artifacts in one git-ignored path surviving cleanup, tagged with `head_sha` and scenario→artifact paths; separate offline mocks from live GPU/hardware proof.
 5. **Cleanup:** stop only PIDs started by this run (never by process name), verify zero leftover processes/ports/scratch files, and keep evidence intact.
 
 ## 4. Prove end to end and deliver
