@@ -28,7 +28,7 @@ Read the confirmed issue and changed files in full, check out `headRefOid`, and 
 4. **Contract & repo rules**: verify confirmed issue criteria with no unrequested scope creep, plus `AGENTS.md`, allowlisted `repo-docs`, and repository conventions.
 5. **PR accuracy**: verify PR Summary / Delivery Receipt claims match the diff.
 
-Reserve `Blocking` (`[VERDICT: FAIL]`) for defects with real engineering, deployment, entrypoint, functional, architecture-boundary, privilege, or merge-CI impact; downgrade contrived or unreachable edge cases (such as synthetic extreme inputs, forged archives, or unused optional flags) to `Non-blocking` or omit them. Attach a concrete visual path for every visual/GUI/sim/rendered runtime finding, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
+Reserve `Blocking` (`[VERDICT: FAIL]`) for real engineering, architecture-boundary, or privilege defects; downgrade contrived or unreachable edge cases (such as synthetic extreme inputs, forged archives, or unused optional flags) to `Non-blocking` or omit them. Attach a concrete visual path for every visual/GUI/sim/rendered runtime finding, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
 
 ## 3. Validate and publish verdict (solo mode)
 
