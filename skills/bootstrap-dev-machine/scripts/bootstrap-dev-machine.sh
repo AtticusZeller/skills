@@ -512,6 +512,10 @@ phase "Antigravity minimal agent"
 agy_agent_args=(--config-dir "${HOME}/.gemini/config/agents")
 [[ "${dry_run}" != true ]] || agy_agent_args+=(--dry-run)
 bash "${script_dir}/install-antigravity-agent.sh" "${agy_agent_args[@]}"
+phase "Codex minimal profile"
+codex_profile_args=(--config-dir "${HOME}/.codex")
+[[ "${dry_run}" != true ]] || codex_profile_args+=(--dry-run)
+bash "${script_dir}/install-codex-profile.sh" "${codex_profile_args[@]}"
 phase "Claude Code statusline"
 statusline_args=(--target-home "${HOME}")
 [[ "${dry_run}" != true ]] || statusline_args+=(--dry-run)

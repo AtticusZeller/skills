@@ -139,6 +139,7 @@ items=(
   "statusline-setting|exact-json|${tmp_dir}/statusline.json|${claude_dir}/settings.json"
   "herdr|exact|${asset_dir}/herdr-config.toml|${xdg}/herdr/config.toml"
   "antigravity-minimal-agent|exact|${asset_dir}/antigravity/minimal.md|${HOME}/.gemini/config/agents/minimal.md"
+  "codex-minimal-profile|exact|${asset_dir}/codex/minimal.config.toml|${HOME}/.codex/minimal.config.toml"
   "p10k|exact|${asset_dir}/p10k.zsh|${HOME}/.p10k.zsh"
   "ghostty|prefix|${ghostty_item}"
   "tmux-local|contains|${asset_dir}/tmux-defaults.conf|${xdg}/tmux/tmux.conf.local"
