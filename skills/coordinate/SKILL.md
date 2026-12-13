@@ -23,4 +23,8 @@ Default to `/orchestration` (Orca workers) for execution and review roles (`Owne
 
 Use `scripts/handoff.py` for worker kickoffs (`dispatch --start`) and follow-up dispatches (`dispatch --send`); use native Orca CLI for anything outside those handoffs.
 
+## 3. Guard parallel merges
+
+When parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
+
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
