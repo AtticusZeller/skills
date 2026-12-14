@@ -13,6 +13,46 @@ sha1="0123456789abcdef0123456789abcdef01234567"
 sha2="fedcba9876543210fedcba9876543210fedcba98"
 sha3="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
+out_plan_disp="$tmp/plan-dispatch.md"
+plan_meta="$(python3 "$handoff" dispatch \
+  --playbook issue-delivery \
+  --role plan-issue \
+  --target "example/repo" \
+  --base main \
+  --goal "Fix stale cache after reconnect" \
+  --constraints "Preserve public API; no schema changes" \
+  --evidence "/tmp/repro.log" \
+  --hypotheses "Might be missing reset hook (unverified)" \
+  --out "$out_plan_disp")"
+grep -qxF "Read ${worker_md} before anything else." "$out_plan_disp" || fail "missing worker.md kickoff line in plan dispatch"
+grep -qxF -- "- Role: plan-issue" "$out_plan_disp" || fail "missing plan-issue role"
+grep -qxF -- "- Base / Worktree: main | read-only (no implementation worktree yet)" "$out_plan_disp" || fail "missing default plan worktree"
+grep -qxF -- "- Goal: Fix stale cache after reconnect" "$out_plan_disp" || fail "missing Goal"
+grep -qxF -- "- Constraints / Auth: Preserve public API; no schema changes" "$out_plan_disp" || fail "missing Constraints / Auth"
+grep -qxF -- "- Primary Evidence: /tmp/repro.log" "$out_plan_disp" || fail "missing Primary Evidence"
+grep -qxF -- "- Unverified Hypotheses: Might be missing reset hook (unverified)" "$out_plan_disp" || fail "missing Unverified Hypotheses"
+grep -qxF "subject=[dispatch] issue-delivery/plan-issue example/repo" <<<"$plan_meta" || fail "bad plan dispatch subject: $plan_meta"
+
+if python3 "$handoff" dispatch --playbook issue-delivery --role plan-issue --target "example/repo" --base main 2>/dev/null; then
+  fail "plan-issue dispatch without --goal must fail"
+fi
+
+ship_disp="$(python3 "$handoff" dispatch \
+  --playbook issue-delivery \
+  --role ship-issue \
+  --target "example/repo#42" \
+  --base main \
+  --worktree /tmp/wt-42 \
+  --deltas "Keep default timeout unchanged per human confirmation")"
+grep -qxF -- "- Confirmed Deltas: Keep default timeout unchanged per human confirmation" <<<"$ship_disp" || fail "missing Confirmed Deltas"
+
+if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "example/repo" --base main --worktree /tmp/wt 2>/dev/null; then
+  fail "ship-issue dispatch without #<issue> must fail"
+fi
+if python3 "$handoff" dispatch --playbook issue-delivery --role verify-pr --target "example/repo" --base main --worktree /tmp/wt 2>/dev/null; then
+  fail "verify-pr dispatch without #<issue> must fail"
+fi
+
 out_disp="$tmp/dispatch.md"
 meta="$(python3 "$handoff" dispatch \
   --playbook issue-delivery \
@@ -24,13 +64,18 @@ meta="$(python3 "$handoff" dispatch \
   --audit "$sha1 -> /tmp/run.log" \
   --out "$out_disp")"
 grep -qxF "Read ${worker_md} before anything else." "$out_disp" || fail "missing worker.md kickoff line"
-grep -qxF "  - Run: Test invalid SHA rejection and --send failure preservation" "$out_disp" || fail "missing Run scope"
+grep -qxF "  - Run Clues: Test invalid SHA rejection and --send failure preservation" "$out_disp" || fail "missing Run Clues"
 grep -qxF "  - Audit: $sha1 -> /tmp/run.log" "$out_disp" || fail "missing Audit scope"
 grep -qxF "subject=[dispatch] issue-delivery/verify-pr AtticusZeller/skills#103 (PR #104)" <<<"$meta" || fail "bad dispatch subject: $meta"
 
-if python3 "$handoff" dispatch --playbook issue-delivery --role verify-pr --target "a/b#1" --base main --worktree /tmp/wt 2>/dev/null; then
-  fail "verify-pr dispatch without --run must fail"
-fi
+verify_no_run="$(python3 "$handoff" dispatch \
+  --playbook issue-delivery \
+  --role verify-pr \
+  --target "example/repo#42 (PR #43)" \
+  --base main \
+  --worktree /tmp/wt)"
+grep -qxF "  - Run Clues: Verifier decides independently after auditing the issue, diff, and Owner artifacts." <<<"$verify_no_run" || fail "missing default independent Run Clues"
+
 if python3 "$handoff" dispatch --playbook issue-delivery --role scout --target "a/b#1" --base main --worktree /tmp/wt 2>/dev/null; then
   fail "invalid role for issue-delivery must fail"
 fi
@@ -43,6 +88,41 @@ ref_disp="$(python3 "$handoff" dispatch \
   --worktree /tmp/wt \
   --contract "Preserve CLI exit codes")"
 grep -qxF -- "- Pinned Contract & Target Shape: Preserve CLI exit codes" <<<"$ref_disp" || fail "missing refactoring contract"
+
+plan_rec_json="$(python3 "$handoff" plan-receipt \
+  --recommendation OPEN-ISSUE \
+  --facts "Reproduced cache leak on reconnect in 2/2 runs" \
+  --unknowns "None." \
+  --options "1) Reset map on reconnect (simple, chosen) | 2) Rewrite session store" \
+  --acceptance "Reconnect clears stale keys; unit test fails before fix and passes after" \
+  --decisions "Confirm option 1 vs 2" \
+  --draft "## Goal\n- Bug: stale cache" \
+  --json)"
+python3 - "$plan_rec_json" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["type"] == "worker_done"
+assert d["outcome"] == "succeeded"
+assert d["subject"] == "[plan:OPEN-ISSUE]"
+assert "- Recommendation: OPEN-ISSUE" in d["body"]
+assert "- Acceptance Criteria: Reconnect clears stale keys" in d["body"]
+PY
+
+no_issue_rec="$(python3 "$handoff" plan-receipt \
+  --recommendation NO-ISSUE \
+  --facts "Observed behavior matches documented contract" \
+  --unknowns "None." \
+  --options "No code change needed" \
+  --decisions "Confirm closing without filing an issue")"
+grep -qxF -- "- Recommendation: NO-ISSUE" <<<"$no_issue_rec" || fail "missing NO-ISSUE recommendation"
+grep -qxF -- "- Issue Draft: N/A" <<<"$no_issue_rec" || fail "missing N/A draft for NO-ISSUE"
+
+if python3 "$handoff" plan-receipt --recommendation OPEN-ISSUE --facts f --unknowns u --options o --decisions d --acceptance a 2>/dev/null; then
+  fail "OPEN-ISSUE plan-receipt without --draft must fail"
+fi
+if python3 "$handoff" plan-receipt --recommendation OPEN-ISSUE --facts f --unknowns u --options o --decisions d --draft dr 2>/dev/null; then
+  fail "OPEN-ISSUE plan-receipt without --acceptance must fail"
+fi
 
 printf 'Line A\nLine B\n' > "$tmp/summary.txt"
 deliv_json="$(python3 "$handoff" delivery-receipt \
@@ -91,6 +171,7 @@ ver_out="$(python3 "$handoff" verification-receipt \
   --rebase-of "$sha3" \
   --gates "CI green" \
   --execution rebase-carry-forward \
+  --criteria-status all-met \
   --layered-audit "Clean" \
   --runs "Carry-forward" \
   --owner-artifacts "None." \
@@ -99,13 +180,56 @@ ver_out="$(python3 "$handoff" verification-receipt \
   --findings "None." \
   --decision "Ready to merge")"
 grep -qxF -- "- Head SHA / Patch ID: \`$sha1\` | \`$sha2\` (rebase_of: \`$sha3\`)" <<<"$ver_out" || fail "missing rebase_of"
+grep -qxF -- "- Acceptance Criteria: all-met" <<<"$ver_out" || fail "missing Acceptance Criteria line"
 
-if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution "blocked (no GPU)" --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
+ver_fail_unmet="$(python3 "$handoff" verification-receipt \
+  --playbook issue-delivery \
+  --verdict FAIL \
+  --head-sha "$sha1" \
+  --patch-id "$sha2" \
+  --gates "CI green" \
+  --execution independent \
+  --criteria-status unmet-needs-human \
+  --layered-audit "Explicit criterion 2 unmet" \
+  --runs "Ran independent check" \
+  --owner-artifacts "None." \
+  --visuals "N/A — CLI only" \
+  --gaps "None." \
+  --findings "Blocking: explicit acceptance criterion 2 unmet" \
+  --decision "Revise issue contract or fix before merge")"
+grep -qxF -- "- Acceptance Criteria: unmet-needs-human" <<<"$ver_fail_unmet" || fail "missing unmet-needs-human field"
+
+if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS+NOTES --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution independent --criteria-status unmet-needs-human --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
+  fail "PASS+NOTES with unmet-needs-human must fail"
+fi
+if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution independent --criteria-status unmet-fix --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
+  fail "PASS with unmet-fix must fail"
+fi
+if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution independent --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
+  fail "issue-delivery verification-receipt without --criteria-status must fail"
+fi
+if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution "blocked (no GPU)" --criteria-status all-met --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
   fail "PASS with blocked execution must fail"
 fi
-if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution rebase-carry-forward --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
+if python3 "$handoff" verification-receipt --playbook issue-delivery --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates "CI green" --execution rebase-carry-forward --criteria-status all-met --layered-audit a --runs r --owner-artifacts o --visuals v --gaps g --findings f --decision d 2>/dev/null; then
   fail "rebase-carry-forward without --rebase-of must fail"
 fi
+
+ref_ver="$(python3 "$handoff" verification-receipt \
+  --playbook refactoring \
+  --verdict PASS \
+  --head-sha "$sha1" \
+  --patch-id "$sha2" \
+  --gates "CI green" \
+  --execution independent \
+  --pin-audit "Pinned" \
+  --legacy-audit "Deleted" \
+  --reader-load-verdict "Improved" \
+  --visuals "N/A — pure refactor" \
+  --gaps "None." \
+  --findings "None." \
+  --decision "Ready to merge")"
+grep -qxF -- "- Pin & Equivalence Audit: Pinned" <<<"$ref_ver" || fail "refactoring verification-receipt regressed"
 
 stop_out="$(python3 "$handoff" stop-the-line --blocked "GPU smoke" --evidence "CUDA OOM" --options "1) smaller batch | 2) stub" --need "Pick option")"
 grep -qxF "[STOP-THE-LINE]" <<<"$stop_out" || fail "missing STOP-THE-LINE header"
@@ -150,10 +274,26 @@ fi
 [[ -f "$tmp/failed.md" ]] || fail "body file must be preserved on Orca send failure"
 grep -qF "$tmp/failed.md" "$tmp/fail.err" || fail "stderr must print preserved body file path"
 
-start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch   --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current   --start --dry-run -- --environment local --worktree current --agent antigravity)"
+plan_start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
+  --playbook issue-delivery --role plan-issue --target "example/repo" --base main --goal "Investigate bug" \
+  --start --dry-run -- --environment local --agent antigravity)"
+grep -qF "orchestration worker-start --spec-file '<temp-spec-file>' --keep-open --environment local --agent antigravity" <<<"$plan_start_dry" || fail "plan-issue --start must auto-inject --keep-open: $plan_start_dry"
+
+plan_start_dedup="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
+  --playbook issue-delivery --role plan-issue --target "example/repo" --base main --goal "Investigate bug" \
+  --start --dry-run -- --keep-open --environment local)"
+keep_open_count="$(grep -o -- '--keep-open' <<<"$plan_start_dedup" | wc -l | tr -d ' ')"
+[[ "$keep_open_count" == "1" ]] || fail "duplicate --keep-open injected: $plan_start_dedup"
+
+start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
+  --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current \
+  --start --dry-run -- --environment local --worktree current --agent antigravity)"
 grep -qF "orchestration worker-start --spec-file '<temp-spec-file>' --environment local --worktree current --agent antigravity" <<<"$start_dry" || fail "bad --start dry-run: $start_dry"
 
-ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/start-args.log" ORCA_BODY_COPY="$tmp/start-spec.md"   python3 "$handoff" dispatch   --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current   --start --out "$tmp/spec-out.md" -- --environment local --worktree current --agent antigravity
+ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/start-args.log" ORCA_BODY_COPY="$tmp/start-spec.md" \
+  python3 "$handoff" dispatch \
+  --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current \
+  --start --out "$tmp/spec-out.md" -- --environment local --worktree current --agent antigravity
 grep -qxF "worker-start" "$tmp/start-args.log" || fail "missing worker-start verb"
 grep -qxF -- "--spec-file" "$tmp/start-args.log" || fail "missing --spec-file"
 grep -qxF "antigravity" "$tmp/start-args.log" || fail "missing passthrough agent"
