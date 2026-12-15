@@ -109,10 +109,11 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         worktree = read_value(args.worktree, "worktree")
 
     if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
-        if not ISSUE_REF_RE.search(target):
+        primary_target = target.split("(", 1)[0]
+        if not ISSUE_REF_RE.search(primary_target):
             die(
                 f"--target for issue-delivery/{role} must include an issue reference "
-                f"(e.g. owner/repo#123), got: {target!r}"
+                f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
     lines = [

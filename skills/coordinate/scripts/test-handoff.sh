@@ -50,6 +50,12 @@ fi
 if python3 "$handoff" dispatch --playbook issue-delivery --role verify-pr --target "example/repo" --base main --worktree /tmp/wt 2>/dev/null; then
   fail "verify-pr dispatch without #<issue> must fail"
 fi
+if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "example/repo (PR #116)" --base main --worktree /tmp/wt 2>/dev/null; then
+  fail "ship-issue dispatch with PR-only target must fail"
+fi
+if python3 "$handoff" dispatch --playbook issue-delivery --role verify-pr --target "example/repo (PR #116)" --base main --worktree /tmp/wt 2>/dev/null; then
+  fail "verify-pr dispatch with PR-only target must fail"
+fi
 
 out_disp="$tmp/dispatch.md"
 meta="$(python3 "$handoff" dispatch \
