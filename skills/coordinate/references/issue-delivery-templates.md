@@ -11,9 +11,8 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Target: <owner/repo> (or <owner/repo>#<issue> when re-planning)
 - Base / Worktree: <base branch> | <read-only (no implementation worktree yet)>
 - Goal: <original user goal or observed problem>
-- Constraints / Auth: <repo/RFC boundaries, non-goals, authorization scope, or None.>
-- Primary Evidence: <raw logs, traces, failing paths, or None.>
-- Unverified Hypotheses: <clues separated from confirmed facts, or None.>
+- Constraints: <repo/RFC boundaries, non-goals, authorization scope, or None.>
+- Evidence: <primary logs, traces, failing paths, or None.>
 - Overrides: <task-specific constraints, or None.>
 ```
 
@@ -60,7 +59,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Role: verify-pr
 - Target: <owner/repo>#<issue> (PR #<pr>)
 - Base / Worktree: <base branch> | <existing worktree path>
-- Overrides: <original goal / constraints if helpful>
+- Overrides: <task-specific constraints, or empty>
   - Run Clues: <optional hints; defaults to Verifier deciding independently>
   - Audit: <Owner runtime head_sha and scenario -> artifact paths, or None.>
 ```

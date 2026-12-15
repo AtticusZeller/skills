@@ -14,8 +14,6 @@ Output fields:
   stop_the_line (none|open), pr_number, pr_state, pr_draft, pr_head_sha,
   ci (none|pending|fail|pass), verdict, verdict_sha, verdict_patch_id,
   verdict_matches_head (yes|no),
-  body_marker_warning (none|confirmed-in-body),
-  verdict_format_warning (none|malformed-verdict-comment),
   next_role (coordinator|human-confirm|owner|verifier|human-merge|done)
 
 Marker conventions (first non-empty line of non-minimized comments):
@@ -170,19 +168,8 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
         empty
       end;
 
-  def has_malformed_verdict:
-    (first_line) as $fl
-    | if ($fl | test("^\\[VERDICT:\\s*(PASS\\+NOTES|PASS|FAIL)\\](?:\\s|$)")) then
-        false
-      else
-        (lines | map(gsub("^\\s+|\\s+$"; ""))) as $ls
-        | (($ls | any(test("\\[VERDICT:\\s*(PASS\\+NOTES|PASS|FAIL)\\]")))
-           or ($fl | test("^#+.*`?(PASS\\+NOTES|PASS|FAIL)`?.*(HEAD|head_sha|[0-9a-fA-F]{7,40})"; "i")))
-      end;
-
   ($issue.state // "OPEN") as $issue_state
   | (($issue.body // "") | gsub("\r"; "") | test("(?m)^##\\s+(Task|任务)(:|：|\\s|$)")) as $body_has_task
-  | (($issue.body // "") | gsub("\r"; "") | test("(?m)^[^>`]*\\[CONFIRMED\\](?:\\s|$)")) as $body_has_confirmed
   | (($issue.comments // [])
       | map(select((.isMinimized // false) | not))
       | sort_by(.createdAt // "")
@@ -215,7 +202,7 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
          else "pass"
          end
      end) as $ci
-  | (if $pr == null then []
+  | (if $pr == null then null
      else
        (
          (($pr.comments // [])
@@ -227,9 +214,9 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
            | map({ ts: (.submittedAt // ""), body: (.body // "") }))
        )
        | sort_by(.ts)
-     end) as $pr_entries
-  | ($pr_entries | map(.body | extract_verdict) | (.[-1] // null)) as $last_verdict
-  | (if ($confirmation == "unconfirmed" and $body_has_confirmed) then "confirmed-in-body" else "none" end) as $body_marker_warning
+       | map(.body | extract_verdict)
+       | (.[-1] // null)
+     end) as $last_verdict
   | (if $last_verdict == null then "none" else $last_verdict.verdict end) as $verdict
   | (if $last_verdict == null then "none" else $last_verdict.sha end) as $verdict_sha
   | (if $last_verdict == null then "none" else $last_verdict.patch_id end) as $verdict_patch_id
@@ -264,8 +251,6 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
       "verdict_sha=\($verdict_sha)",
       "verdict_patch_id=\($verdict_patch_id)",
       "verdict_matches_head=\($verdict_matches_head)",
-      "body_marker_warning=\($body_marker_warning)",
-      "verdict_format_warning=\(if ($verdict == "none" and ($pr_entries | any(.body | has_malformed_verdict))) then "malformed-verdict-comment" else "none" end)",
       "next_role=\($next_role)"
     ] | join("\n")
 '

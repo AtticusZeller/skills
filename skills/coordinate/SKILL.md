@@ -17,11 +17,16 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 
 Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
 
-## 2. Dispatch and retain workers via `handoff.py`
+## 2. Worker lifecycle via `handoff.py`
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-Use `scripts/handoff.py` for worker kickoffs (`dispatch --start`) and same-thread follow-ups (`dispatch --send --to dispatch:<id>`). For `issue-delivery` `plan-issue`, `--start` automatically passes `--keep-open` so the same Owner stays alive across human confirmation; release kept-open workers via `orca orchestration worker-release --dispatch <id>` once merged, closed, or abandoned. Use native Orca CLI for anything outside those handoffs.
+1. **Start a worker**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --start`
+2. **Resume or follow up in the same thread**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --send --to dispatch:<id>`
+3. **Escalate a blocker**: `python3 scripts/handoff.py stop-the-line ... --send`
+4. **Release after completion**: `orca orchestration worker-release --dispatch <id>`
+
+Use native Orca CLI for anything outside those handoffs.
 
 ## 3. Guard parallel merges
 

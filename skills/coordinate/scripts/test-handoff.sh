@@ -22,15 +22,13 @@ plan_meta="$(python3 "$handoff" dispatch \
   --goal "Fix stale cache after reconnect" \
   --constraints "Preserve public API; no schema changes" \
   --evidence "/tmp/repro.log" \
-  --hypotheses "Might be missing reset hook (unverified)" \
   --out "$out_plan_disp")"
 grep -qxF "Read ${worker_md} before anything else." "$out_plan_disp" || fail "missing worker.md kickoff line in plan dispatch"
 grep -qxF -- "- Role: plan-issue" "$out_plan_disp" || fail "missing plan-issue role"
 grep -qxF -- "- Base / Worktree: main | read-only (no implementation worktree yet)" "$out_plan_disp" || fail "missing default plan worktree"
 grep -qxF -- "- Goal: Fix stale cache after reconnect" "$out_plan_disp" || fail "missing Goal"
-grep -qxF -- "- Constraints / Auth: Preserve public API; no schema changes" "$out_plan_disp" || fail "missing Constraints / Auth"
-grep -qxF -- "- Primary Evidence: /tmp/repro.log" "$out_plan_disp" || fail "missing Primary Evidence"
-grep -qxF -- "- Unverified Hypotheses: Might be missing reset hook (unverified)" "$out_plan_disp" || fail "missing Unverified Hypotheses"
+grep -qxF -- "- Constraints: Preserve public API; no schema changes" "$out_plan_disp" || fail "missing Constraints / Auth"
+grep -qxF -- "- Evidence: /tmp/repro.log" "$out_plan_disp" || fail "missing Primary Evidence"
 grep -qxF "subject=[dispatch] issue-delivery/plan-issue example/repo" <<<"$plan_meta" || fail "bad plan dispatch subject: $plan_meta"
 
 if python3 "$handoff" dispatch --playbook issue-delivery --role plan-issue --target "example/repo" --base main 2>/dev/null; then

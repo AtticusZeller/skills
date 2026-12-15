@@ -128,20 +128,14 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             lines.append(format_field("Goal", read_value(args.goal, "goal")))
             lines.append(
                 format_field(
-                    "Constraints / Auth",
+                    "Constraints",
                     read_value(args.constraints, "constraints", required=False, default="None."),
                 )
             )
             lines.append(
                 format_field(
-                    "Primary Evidence",
+                    "Evidence",
                     read_value(args.evidence, "evidence", required=False, default="None."),
-                )
-            )
-            lines.append(
-                format_field(
-                    "Unverified Hypotheses",
-                    read_value(args.hypotheses, "hypotheses", required=False, default="None."),
                 )
             )
             lines.append(
@@ -377,7 +371,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--goal", help="Required for issue-delivery/plan-issue")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
     p_disp.add_argument("--evidence", help="Primary evidence pointers for plan-issue")
-    p_disp.add_argument("--hypotheses", help="Unverified hypotheses separated from facts for plan-issue")
     p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")

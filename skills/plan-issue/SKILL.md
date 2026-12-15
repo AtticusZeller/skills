@@ -17,10 +17,9 @@ bash <this-skill>/scripts/issue-status.sh <issue> [--repo owner/repo] [--pr numb
 ```
 
 1. Explore owning modules with `/how` and `/why` and read every file, interface, and invariant the change depends on; when relying on third-party libraries, inspect upstream source or probe first.
-2. Separate verified root-cause facts from unverified hypotheses, check whether existing project boundaries or RFCs exclude the work (recommend no-issue when so), and compare simpler alternatives before locking a design.
-3. Place changes in the owning module; for multi-subsystem or generic layers, define submodule decomposition and config-injection boundaries explicitly, and write falsifiable acceptance criteria.
-4. For bugs, verify root cause with concrete reproduction and observed vs expected behavior first; for features, link existing RFCs or specs instead of restating them.
-5. Settle repo facts yourself; ask the human only what evidence cannot decide (scope, interfaces, acceptance).
+2. Place changes in the owning module; for multi-subsystem or generic layers, define submodule decomposition and config-injection boundaries explicitly.
+3. For bugs, verify root cause with concrete reproduction and observed vs expected behavior first; for features, link existing RFCs or specs instead of restating them.
+4. Settle repo facts yourself; ask the human only what evidence cannot decide (scope, interfaces, acceptance).
 
 ## 2. Author or revise the issue
 
@@ -36,5 +35,5 @@ bash <this-skill>/scripts/issue-status.sh --template
 
 ## 3. Confirm and hand off
 
-- Share only the issue link with the human and wait for explicit confirmation. Record `[CONFIRMED]` as a standalone GitHub issue comment whose first line is `[CONFIRMED]` (quoting conversation confirmation and date when confirmed in chat; never embed it inside the issue body) so `issue-status.sh` recovers state cleanly.
+- Share only the issue link with the human and wait for explicit confirmation (`[CONFIRMED]` on GitHub, or post `[CONFIRMED]` quoting conversation confirmation and date).
 - For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial merge order. Once `[CONFIRMED]`, hand off to `/ship-issue` (or `/coordinate`).

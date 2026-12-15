@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 1. Check entry gate and create worktree
 
-Fetch the issue via `gh` and check `issue-status.sh`; proceed when `issue_state=OPEN`, `confirmation=confirmed`, and `stop_the_line=none` (otherwise hand back to `/plan-issue` or the human). Create/reuse the worktree and fetch the PR template:
+Fetch the issue via `gh`; proceed when `OPEN`, `[CONFIRMED]`, and free of open `[STOP-THE-LINE]` (otherwise hand back to `/plan-issue` or the human). Create/reuse the worktree and fetch the PR template:
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
@@ -22,7 +22,7 @@ Work strictly inside the printed `worktree`.
 ## 2. Implement and escalate broken assumptions
 
 - Implement every task item strictly inside confirmed scope and fix root causes cleanly.
-- If an assumption fails, a contract is undefined, base changes invalidate the plan, or implementation requires altering public interfaces, default strategies, scope boundaries, or explicit acceptance criteria, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
+- If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
 
 ## 3. Run baseline gates silently
 
