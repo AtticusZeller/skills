@@ -1,21 +1,46 @@
 # Issue Delivery Handoff Templates
 
-Markdown message templates used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
+Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
-## 1. Coordinator -> Worker (Dispatch Brief)
+## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
 ```markdown
 Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Playbook: issue-delivery
-- Role: <ship-issue | verify-pr>
-- Target: <owner/repo>#<issue> (PR #<pr> when verify-pr)
-- Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
-- Overrides: <task-specific constraints, or None; for verify-pr:>
-  - Run: <uncovered, adversarial, and held-out probes>
-  - Audit: <Owner runtime head_sha and scenario -> artifact paths, or None.>
+- Role: plan-issue
+- Target: <owner/repo> (or <owner/repo>#<issue> when re-planning)
+- Base / Worktree: <base branch> | <read-only (no implementation worktree yet)>
+- Goal: <original user goal or observed problem>
+- Constraints: <repo/RFC boundaries, non-goals, authorization scope, or None.>
+- Evidence: <primary logs, traces, failing paths, or None.>
+- Overrides: <task-specific constraints, or None.>
 ```
 
-## 2. Owner -> Coordinator (Delivery Receipt)
+## 2. Owner -> Coordinator (`plan-receipt`)
+
+```markdown
+- Recommendation: OPEN-ISSUE | NO-ISSUE | NEED-DECISION
+- Verified Facts: <confirmed root cause, repro evidence, or disproved assumptions>
+- Unknowns / Gaps: <unverified items, or None.>
+- Options & Trade-offs: <candidate approaches including simpler alternatives and why one is recommended>
+- Acceptance Criteria: <falsifiable verification criteria, or N/A>
+- Open Decisions: <choices requiring Coordinator/human alignment, or None.>
+- Issue Draft: <template-ready draft body, or N/A>
+```
+
+## 3. Coordinator -> Owner (`ship-issue` Dispatch Brief / Resume)
+
+```markdown
+Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+- Playbook: issue-delivery
+- Role: ship-issue
+- Target: <owner/repo>#<issue>
+- Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
+- Confirmed Deltas: <changes made during human alignment since the plan receipt, or None.>
+- Overrides: <task-specific constraints, or None.>
+```
+
+## 4. Owner -> Coordinator (`delivery-receipt`)
 
 ```markdown
 - Status: READY-FOR-PR | READY-FOR-REVERIFY | BLOCKED
@@ -26,13 +51,27 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Risks / Not Proven: <anomalies, uncovered paths, or None.>
 ```
 
-## 3. Verifier -> Coordinator (Verification Receipt)
+## 5. Coordinator -> Verifier (`verify-pr` Dispatch Brief)
+
+```markdown
+Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+- Playbook: issue-delivery
+- Role: verify-pr
+- Target: <owner/repo>#<issue> (PR #<pr>)
+- Base / Worktree: <base branch> | <existing worktree path>
+- Overrides: <task-specific constraints, or empty>
+  - Run Clues: <optional hints; defaults to Verifier deciding independently>
+  - Audit: <Owner runtime head_sha and scenario -> artifact paths, or None.>
+```
+
+## 6. Verifier -> Coordinator (`verification-receipt`)
 
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL]
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
 - Gates: <CI green | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
+- Acceptance Criteria: all-met | unmet-fix | unmet-needs-human
 - Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
 - Independent runs: <incremental/adversarial/held-out probes or re-runs, metrics, raw paths, minimal repro if failed, or reason not run>
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
@@ -42,7 +81,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
 
-## 4. Worker -> Coordinator (`[STOP-THE-LINE]` Escalation)
+## 7. Worker -> Coordinator (`[STOP-THE-LINE]` Escalation)
 
 ```markdown
 [STOP-THE-LINE]
@@ -52,7 +91,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Need: <decision required before resuming>
 ```
 
-## 5. Coordinator -> Human (Decision Relay, <= 5 lines)
+## 8. Coordinator -> Human (Decision Relay, <= 5 lines)
 
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL] — <PR URL>

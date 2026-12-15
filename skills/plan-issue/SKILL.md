@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Plan Issue
 
-Investigate a feature (from `/design-rfc`, repo specs, or direct request) or bug fix, align on scope and module boundaries, and author single-owner implementation issue(s) (`1 issue = 1 owner = 1 PR`). Scope: read-only inspection, issue creation/editing/commenting, and enabling issues on a fork when disabled and permitted.
+Investigate a feature (from `/design-rfc`, repo specs, or direct request) or bug fix, align on scope and module boundaries, and author single-owner implementation issue(s) (`1 issue = 1 owner = 1 PR`). Scope: read-only inspection, issue creation/editing/commenting, and enabling issues on a fork when disabled and permitted. Under `/coordinate`, return a `plan-receipt` instead of writing to GitHub.
 
 ## 1. Check issue state and investigate
 

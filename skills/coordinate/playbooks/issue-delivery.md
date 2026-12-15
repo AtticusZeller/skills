@@ -4,11 +4,11 @@ Multi-agent GitHub delivery loop across `design-rfc`, `plan-issue`, `ship-issue`
 
 ## Workflow
 
-1. **Design & plan**: align architecture via `/design-rfc` when needed, draft the implementation issue via `/plan-issue` (`issue-status.sh --template`), share only the issue link with the human, and wait for `[CONFIRMED]`.
-2. **Dispatch Owner (`/ship-issue`)**: send the Dispatch Brief. Owner works inside the `issue-<N>` worktree (`start-task.sh`), runs gates, pushes `issue-<N>`, and returns a Delivery Receipt.
-3. **Publish PR**: synthesize Owner's Delivery Receipt into the PR body (`start-task.sh --template`) and open or update the PR on GitHub.
-4. **Dispatch independent Verifier (`/verify-pr`)**: send a worker distinct from Owner the Dispatch Brief for `headRefOid`, splitting `Overrides` into **Run** (uncovered, adversarial, held-out checks) and **Audit** (Owner's runtime `head_sha` and artifact paths, if any). Verifier audits `headRefOid` read-only via `/verify-pr` and returns a Verification Receipt.
-5. **Handle verdict & relay to human**:
-   - **On `FAIL`**: route Verifier's receipt straight back to Owner internally (keep intermediate `FAIL` rounds off the PR timeline); once Owner re-pushes, refresh the PR and re-verify.
-   - **On `PASS` / `PASS+NOTES`**: distill Verifier's receipt faithfully into `patch-id.sh --template`, validate with `check-verdict.sh`, post the final comment (attaching visuals), open any follow-up issues, and send the human the `<= 5`-line Decision Relay.
-   - **On `[STOP-THE-LINE]`**: align with the human, update the issue to the current plan, and re-confirm before resuming.
+1. **Delegate investigation (`plan-issue`)**: align open-ended architecture via `/design-rfc` when needed, then start an Owner via `handoff.py dispatch --playbook issue-delivery --role plan-issue --start`. Owner investigates read-only and returns `handoff.py plan-receipt` (may recommend `NO-ISSUE`).
+2. **Align & open issue**: review the Plan Receipt with the human, create the issue from `issue-status.sh --template`, and wait for `[CONFIRMED]` (or release the worker if closed as `NO-ISSUE`).
+3. **Resume the same Owner (`ship-issue`)**: continue the original Owner thread via `handoff.py dispatch --playbook issue-delivery --role ship-issue --send --to dispatch:<id>` (start a fresh Owner only if the thread is unrecoverable). Owner implements in `issue-<N>`, runs gates, pushes, and returns `delivery-receipt`.
+4. **Publish PR & dispatch independent Verifier (`verify-pr`)**: publish/update the PR from `start-task.sh --template`, then start a fresh Verifier distinct from Owner via `handoff.py dispatch --playbook issue-delivery --role verify-pr --start` (`--run` is optional; Verifier decides independently what checks to run). Verifier audits `headRefOid` read-only and returns `verification-receipt`.
+5. **Handle verdict & release**:
+   - **On `FAIL`**: route Verifier's receipt back to the same Owner internally (keep intermediate `FAIL` rounds off the PR timeline); once re-pushed, refresh the PR and re-verify.
+   - **On `[STOP-THE-LINE]`** (or unmet explicit acceptance criteria requiring a standard change): align with the human, update the issue, and re-confirm before resuming.
+   - **On `PASS` / `PASS+NOTES`**: distill Verifier's receipt faithfully into `patch-id.sh --template`, validate with `check-verdict.sh`, post the final comment (attaching visuals), open any follow-up issues, send the human the `<= 5`-line Decision Relay, and release kept-open workers via `orca orchestration worker-release --dispatch <id>`.

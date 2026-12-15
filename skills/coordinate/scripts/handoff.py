@@ -12,8 +12,15 @@ import tempfile
 from pathlib import Path
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+ISSUE_REF_RE = re.compile(r"#\d+")
 EXECUTION_RE = re.compile(
     r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
+)
+CRITERIA_STATUS_CHOICES = ("all-met", "unmet-fix", "unmet-needs-human")
+RECOMMENDATION_CHOICES = ("OPEN-ISSUE", "NO-ISSUE", "NEED-DECISION")
+DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
+DEFAULT_VERIFY_RUN_CLUES = (
+    "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
 COORDINATE_ROOT = Path(__file__).resolve().parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
@@ -84,14 +91,30 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     playbook = args.playbook
     role = read_value(args.role, "role")
     valid_roles = (
-        {"ship-issue", "verify-pr"} if playbook == "issue-delivery" else {"scout", "owner", "verifier"}
+        {"plan-issue", "ship-issue", "verify-pr"}
+        if playbook == "issue-delivery"
+        else {"scout", "owner", "verifier"}
     )
     if role not in valid_roles:
         die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
-    worktree = read_value(args.worktree, "worktree")
+
+    if playbook == "issue-delivery" and role == "plan-issue":
+        worktree = read_value(
+            args.worktree, "worktree", required=False, default=DEFAULT_PLAN_WORKTREE
+        )
+    else:
+        worktree = read_value(args.worktree, "worktree")
+
+    if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
+        primary_target = target.split("(", 1)[0]
+        if not ISSUE_REF_RE.search(primary_target):
+            die(
+                f"--target for issue-delivery/{role} must include an issue reference "
+                f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
+            )
 
     lines = [
         f"Read {WORKER_CONTRACT} before anything else.",
@@ -102,16 +125,40 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     ]
 
     if playbook == "issue-delivery":
-        if role == "verify-pr":
-            run_scope = read_value(args.run, "run")
+        if role == "plan-issue":
+            lines.append(format_field("Goal", read_value(args.goal, "goal")))
+            lines.append(
+                format_field(
+                    "Constraints",
+                    read_value(args.constraints, "constraints", required=False, default="None."),
+                )
+            )
+            lines.append(
+                format_field(
+                    "Evidence",
+                    read_value(args.evidence, "evidence", required=False, default="None."),
+                )
+            )
+            lines.append(
+                format_field(
+                    "Overrides",
+                    read_value(args.overrides, "overrides", required=False, default="None."),
+                )
+            )
+        elif role == "verify-pr":
+            run_scope = read_value(
+                args.run, "run", required=False, default=DEFAULT_VERIFY_RUN_CLUES
+            )
             audit_scope = read_value(args.audit, "audit", required=False, default="None.")
             extra = read_value(args.overrides, "overrides", required=False, default="")
             header = f"- Overrides: {extra}" if extra else "- Overrides:"
             lines.append(header)
-            lines.append(f"  - Run: {run_scope}")
+            lines.append(f"  - Run Clues: {run_scope}")
             lines.append(f"  - Audit: {audit_scope}")
         else:
+            deltas = read_value(args.deltas, "deltas", required=False, default="None.")
             overrides = read_value(args.overrides, "overrides", required=False, default="None.")
+            lines.append(format_field("Confirmed Deltas", deltas))
             lines.append(format_field("Overrides", overrides))
     else:
         contract = read_value(args.contract, "contract")
@@ -121,6 +168,31 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
     return "\n".join(lines) + "\n", subject, "dispatch", None
+
+
+def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
+    recommendation = args.recommendation
+    facts = read_value(args.facts, "facts")
+    unknowns = read_value(args.unknowns, "unknowns")
+    options = read_value(args.options, "options")
+    decisions = read_value(args.decisions, "decisions")
+    need_issue_fields = recommendation == "OPEN-ISSUE"
+    acceptance = read_value(
+        args.acceptance, "acceptance", required=need_issue_fields, default="N/A"
+    )
+    draft = read_value(args.draft, "draft", required=need_issue_fields, default="N/A")
+
+    lines = [
+        format_field("Recommendation", recommendation),
+        format_field("Verified Facts", facts),
+        format_field("Unknowns / Gaps", unknowns),
+        format_field("Options & Trade-offs", options),
+        format_field("Acceptance Criteria", acceptance),
+        format_field("Open Decisions", decisions),
+        format_field("Issue Draft", draft),
+    ]
+    subject = args.subject or f"[plan:{recommendation}]"
+    return "\n".join(lines) + "\n", subject, "worker_done", "succeeded"
 
 
 def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
@@ -172,6 +244,19 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     findings = read_value(args.findings, "findings")
     decision = read_value(args.decision, "decision")
 
+    criteria_status = args.criteria_status
+    if playbook == "issue-delivery":
+        if criteria_status is None:
+            die("missing required option: --criteria-status (required for issue-delivery)")
+    elif criteria_status is None:
+        criteria_status = "all-met"
+
+    if criteria_status != "all-met" and verdict in ("PASS", "PASS+NOTES"):
+        die(
+            f"cannot issue verdict {verdict!r} when --criteria-status is {criteria_status!r}; "
+            "use FAIL for fixable gaps or escalate via stop-the-line for contract changes"
+        )
+
     sha_line = f"`{head_sha}` | `{patch_id}`"
     if rebase_of:
         sha_line += f" (rebase_of: `{rebase_of}`)"
@@ -183,6 +268,7 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
         format_field("Execution", execution),
     ]
     if playbook == "issue-delivery":
+        lines.append(format_field("Acceptance Criteria", criteria_status))
         lines.append(
             format_field(
                 "Layered Audit (Arch / Tests / Rules / Summary)",
@@ -282,13 +368,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--role", required=True)
     p_disp.add_argument("--target", required=True)
     p_disp.add_argument("--base", required=True)
-    p_disp.add_argument("--worktree", required=True)
-    p_disp.add_argument("--run", help="Required for issue-delivery/verify-pr")
+    p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
+    p_disp.add_argument("--goal", help="Required for issue-delivery/plan-issue")
+    p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
+    p_disp.add_argument("--evidence", help="Primary evidence pointers for plan-issue")
+    p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
+    p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")
     p_disp.add_argument("--contract", help="Required for refactoring")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
+
+    p_plan = sub.add_parser("plan-receipt", help="Render Owner -> Coordinator Pre-Issue Plan Receipt")
+    p_plan.add_argument("--recommendation", required=True, choices=list(RECOMMENDATION_CHOICES))
+    p_plan.add_argument("--facts", required=True)
+    p_plan.add_argument("--unknowns", required=True)
+    p_plan.add_argument("--options", required=True)
+    p_plan.add_argument("--decisions", required=True)
+    p_plan.add_argument("--acceptance", help="Required when --recommendation is OPEN-ISSUE")
+    p_plan.add_argument("--draft", help="Required when --recommendation is OPEN-ISSUE")
+    add_common_output_args(p_plan)
 
     p_deliv = sub.add_parser("delivery-receipt", help="Render Owner -> Coordinator Receipt")
     p_deliv.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
@@ -319,6 +419,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--rebase-of", help="Required when --execution is rebase-carry-forward")
     p_ver.add_argument("--gates", required=True)
     p_ver.add_argument("--execution", required=True)
+    p_ver.add_argument(
+        "--criteria-status",
+        choices=list(CRITERIA_STATUS_CHOICES),
+        help="Required for issue-delivery; blocks PASS/PASS+NOTES when unmet",
+    )
     p_ver.add_argument("--visuals", required=True)
     p_ver.add_argument("--gaps", required=True)
     p_ver.add_argument("--findings", required=True)
@@ -362,6 +467,7 @@ def main(argv: list[str]) -> int:
 
     renderers = {
         "dispatch": render_dispatch,
+        "plan-receipt": render_plan_receipt,
         "delivery-receipt": render_delivery_receipt,
         "verification-receipt": render_verification_receipt,
         "stop-the-line": render_stop_the_line,
@@ -388,7 +494,15 @@ def main(argv: list[str]) -> int:
             file_arg = str(out_path)
 
         if start_worker:
-            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *extra_orca]
+            start_flags = list(extra_orca)
+            if (
+                args.command == "dispatch"
+                and args.playbook == "issue-delivery"
+                and args.role == "plan-issue"
+                and "--keep-open" not in start_flags
+            ):
+                start_flags.insert(0, "--keep-open")
+            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *start_flags]
         else:
             cmd = [
                 orca_cli,
