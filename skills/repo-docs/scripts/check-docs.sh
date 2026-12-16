@@ -243,9 +243,10 @@ allowlist_text="$tmp_dir/allowlist"
 file_list="$tmp_dir/files"
 
 missing_allowlist_hint="Create it with one glob per line, relative to $docs_dir, for example:
+  rfcs/*-rfc.md      # architecture RFC
   */*-spec.md        # method spec
   */experiments.md   # experiment records
-  */figures/*        # figures linked by specs or records
+  */figures/*        # figures linked by RFCs, specs, or records
 See the repo-docs skill or init-docs-check.sh --print allowlist."
 
 index_prefix=''
