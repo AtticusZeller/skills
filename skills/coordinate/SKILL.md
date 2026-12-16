@@ -12,7 +12,7 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 
 | Workflow | When to use | Playbook |
 |---|---|---|
-| Issue delivery | Investigate, plan, implement, and verify a repo issue through one PR | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
+| Issue delivery | Investigate, plan, implement, and verify a repo issue or related parallel batch | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
 Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
@@ -28,8 +28,12 @@ Default to `/orchestration` (Orca workers) for execution and review roles (`Owne
 
 Use native Orca CLI for anything outside those handoffs.
 
-## 3. Guard parallel merges
+## 3. Batch related parallel work & guard merges
 
-When parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
+- **Group related parallel work into one batch**: preserve standalone single-PR flows, required repo/CI gates, approvals, Verifier independence, Coordinator publication ownership, and existing `handoff.py` receipt formats without adding new machinery.
+- **Integrate before shared verification**: let Owners run focused checks and name deferred checks instead of each repeating the full suite; integrate the batch, then dispatch one independent Verifier to review the combined change and cross-branch seams in one shared verification pass.
+- **Attribute evidence accurately & reuse valid runs**: attribute findings and verification evidence to each affected revision or PR, reuse valid CI or equivalent same-revision evidence, and never present an integration result as a per-head mandatory check.
+- **Target re-verification after fixes**: recheck affected paths by default; expand only when scope, risk, invalid evidence, or mandatory gates require.
+- **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

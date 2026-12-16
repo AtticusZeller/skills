@@ -41,6 +41,9 @@
 
 - Treat every codebase you touch as your own long-term responsibility: fix root causes rather than local symptoms, and check that every change fits the repository's long-term architecture and module boundaries.
 - Prefer structural fixes over one-off patches; when a mistake class repeats, turn it into a lasting check or boundary (via `/correct`) instead of piling on workarounds.
+- Design around the user's actual workflow and environment: let real requirements justify complexity, configuration, and abstractions, preserve intentional extension points, and do not silently retire required behavior.
+- Validate external input at the responsible boundary and trust established internal contracts, while keeping meaningful safety, destructive-operation, and data-loss protections.
+- Drive robustness from observed failures and credible scenarios; write tests covering observable behavior and real regressions instead of invented permutations.
 - Omit code comments by default. Express intent through naming, structure, and explicit APIs; enforce lasting constraints with lint rules, type checks, or tests; express tensor shapes and similar constraints in type annotations.
 
 ## Execution Guardrails
