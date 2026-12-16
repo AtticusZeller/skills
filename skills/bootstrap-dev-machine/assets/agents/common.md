@@ -43,7 +43,7 @@
 - Prefer structural fixes over one-off patches; when a mistake class repeats, turn it into a lasting check or boundary (via `/correct`) instead of piling on workarounds.
 - Before designing or implementing when current requirements or expected evolution are unclear, ask the user for context first, then size complexity, configuration, and abstractions to that scope without silently dropping required behavior.
 - Validate external input at system boundaries and trust established internal contracts.
-- Write tests for realistic usage, observable behavior, and real regressions rather than contrived or implausible edge cases.
+- Write tests for realistic usage, observable public behavior (not implementation details), and real regressions—driving public interfaces so tests fail when behavior breaks, survive internal refactors, and skip contrived or implausible edge cases (see `/principle-test-behavior-not-implementation`).
 - Omit code comments by default. Express intent through naming, structure, and explicit APIs; enforce lasting constraints with lint rules, type checks, or tests; express tensor shapes and similar constraints in type annotations.
 
 ## Execution Guardrails
