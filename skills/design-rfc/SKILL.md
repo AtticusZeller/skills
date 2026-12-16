@@ -15,7 +15,9 @@ Cover only the three items needed to align with the human:
 2. **Modules & interfaces**: owning modules, subsystem boundaries, public interfaces, and key trade-offs or non-goals.
 3. **Expected verification evidence**: runtime scenarios, metrics, or visual artifacts that will prove the design works (or `N/A` if not needed).
 
-Keep implementation details, file-by-file change lists, and repo gate commands out of the design RFC.
+Keep implementation details, file-by-file change lists, repo gate commands, and copies of sibling RFC or spec rules out of the design RFC; link to authoritative docs and revise sections in place as decisions evolve.
+
+If a repository explicitly allowlists committed architecture RFCs in `docs/.docs-allowlist`, follow `repo-docs` (`references/rfc-contract.md`) for in-repo RFCs.
 
 ## Workflow
 

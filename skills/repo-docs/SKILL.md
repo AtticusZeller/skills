@@ -9,7 +9,7 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 
 - `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
 - `AGENTS.md` is the permanent codebase entry point for agents. Write it in English, link to `README.md` without duplicating it, and include only brief `Boundaries`, one compact `Module Map`, deterministic `Gate Commands`, `Workflow Hooks`, and a `Rule | Enforced by` table. Keep only high-signal positive preferences, architectural boundaries, and judgment rules: omit generic defensive prose, temporary roadmaps, issue context, repeated rules, and ASCII diagrams that duplicate tables, and elevate checkable constraints to scripts or hooks. Length (`60` target / `100` max) is enforced by `check-docs.sh --agents`.
-- For writing or revising docs and `README.md`, use `/technical-writing` and `/unslop` as needed. Repository formatters override their prose formatting defaults.
+- When drafting or revising `README.md` or allowlisted docs, revise in place, prune superseded text, and use `/technical-writing` and `/unslop` as needed. Repository formatters override their prose formatting defaults.
 
 ## Allowed repository docs
 
@@ -21,7 +21,7 @@ Code, configuration, tests, and git history are the source of truth for facts th
 | `experiments.md` | Run identity, configuration, primary metrics, observations, attributed judgments, and evidence gaps | [Experiment contract](references/experiments-contract.md) |
 | Figures | Images linked from a spec or experiment record | Store beside the linking doc |
 
-`docs/.docs-allowlist` is authoritative and may permit extra types such as an agent rules file. Without an allowlist, use the table above. Label every non-measured judgment by [source](references/judgment-attribution.md).
+`docs/.docs-allowlist` is authoritative and may permit extra types such as an agent rules file or committed architecture RFCs (`rfcs/*-rfc.md`, governed by the [RFC contract](references/rfc-contract.md)). Without an allowlist, use the table above. Label every non-measured judgment by [source](references/judgment-attribution.md).
 
 ## Where other material goes
 
