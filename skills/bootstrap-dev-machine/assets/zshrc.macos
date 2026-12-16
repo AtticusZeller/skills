@@ -78,4 +78,26 @@ agy() {
   fi
 }
 
+codex() {
+  local codex_home="${CODEX_HOME:-$HOME/.codex}"
+  if [[ -f "$codex_home/minimal.config.toml" ]]; then
+    case "${1:-}" in
+      app-server|archive|completion|delete|doctor|exec-server|features|help|login|logout|mcp|migrate-nfs-db|migrate-rollouts|plugin|queue|remote-control|sandbox|unarchive|update|-h|--help|-V|--version)
+        command codex "$@"
+        return
+        ;;
+    esac
+    local arg
+    for arg in "$@"; do
+      case "$arg" in
+        --) break ;;
+        -p|--profile|--profile=*|--ignore-user-config) command codex "$@"; return ;;
+      esac
+    done
+    command codex -p minimal "$@"
+  else
+    command codex "$@"
+  fi
+}
+
 [[ ! -f "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"

@@ -67,6 +67,7 @@ mkdir -p "$home/.claude" "$home/.config/herdr" "$home/.config/ghostty" "$home/.c
 bash "$repo/skills/bootstrap-dev-machine/scripts/install-claude-statusline.sh" >/dev/null
 cp "$assets/herdr-config.toml" "$home/.config/herdr/config.toml"
 cp "$assets/antigravity/minimal.md" "$home/.gemini/config/agents/minimal.md"
+cp "$assets/codex/minimal.config.toml" "$home/.codex/minimal.config.toml"
 printf '# my prompt\n' >"$home/.p10k.zsh"
 { printf '# my comment\n\n'; cat "$assets/ghostty-config.ghostty"; printf 'font-size = 99\n'; } \
   >"$home/.config/ghostty/config.ghostty"
@@ -113,6 +114,7 @@ expect statusline-script OK
 expect statusline-setting OK
 expect herdr OK
 expect antigravity-minimal-agent OK
+expect codex-minimal-profile OK
 expect p10k DRIFT
 expect ghostty OK
 expect tmux-local OK
