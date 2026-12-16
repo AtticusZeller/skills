@@ -436,8 +436,9 @@ expect_status 0 'init-docs-check --install-allowlist creates docs dir and allowl
 cmp -s "$assets_dir/docs-allowlist.template" "$init_docs/.docs-allowlist" ||
   fail 'installed .docs-allowlist does not match assets/docs-allowlist.template'
 
-mkdir -p "$init_docs/method-a/figures"
+mkdir -p "$init_docs/rfcs" "$init_docs/method-a/figures"
 touch "$init_docs/AGENTS.md" \
+  "$init_docs/rfcs/0001-architecture-rfc.md" \
   "$init_docs/method-a/rlt-spec.md" \
   "$init_docs/method-a/experiments.md" \
   "$init_docs/method-a/figures/curve.png"

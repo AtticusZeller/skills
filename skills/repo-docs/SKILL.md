@@ -17,15 +17,16 @@ Code, configuration, tests, and git history are the source of truth for facts th
 
 | Doc | Holds | Contract |
 |---|---|---|
+| `rfcs/*-rfc.md` | Architecture goals, module and interface boundaries, key trade-offs, core models or formulas, and verification goals | [RFC contract](references/rfc-contract.md) |
 | `<topic>-spec.md` | Method definitions, formulas, implementation and reproduction choices, and rationale | [Spec contract](references/spec-contract.md) |
 | `experiments.md` | Run identity, configuration, primary metrics, observations, attributed judgments, and evidence gaps | [Experiment contract](references/experiments-contract.md) |
-| Figures | Images linked from a spec or experiment record | Store beside the linking doc |
+| Figures | Images linked from an RFC, spec, or experiment record | Store beside the linking doc |
 
-`docs/.docs-allowlist` is authoritative and may permit extra types such as an agent rules file or committed architecture RFCs (`rfcs/*-rfc.md`, governed by the [RFC contract](references/rfc-contract.md)). Without an allowlist, use the table above. Label every non-measured judgment by [source](references/judgment-attribution.md).
+`docs/.docs-allowlist` is authoritative and may permit extra types such as an agent rules file. Without an allowlist, use the table above. Label every non-measured judgment by [source](references/judgment-attribution.md).
 
 ## Where other material goes
 
-- Put plans, task lists, proposals, open questions, discussion, corrections, and deferred topics in GitHub issues and comments. Always pass `-R <owner>/<repo>` to `gh`. Use the repository whose code changes and cross-link issues when the work spans repositories.
+- Put plans, task lists, open questions, discussion, corrections, and deferred topics in GitHub issues and comments. Always pass `-R <owner>/<repo>` to `gh`. Use the repository whose code changes and cross-link issues when the work spans repositories.
 - Put change summaries, maintenance history, bug stories, and verification in pull requests and commit messages.
 - Inspect the source for code maps and inventories. Generate a map outside the repository if needed. Put reusable commands in an executable script, task-runner target, or test.
 - Keep transcripts, terminal output, and debugging history out of the repository. Record the relevant result in its issue, pull request, or experiment record.
