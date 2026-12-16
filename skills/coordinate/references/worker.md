@@ -4,9 +4,9 @@ You are a dispatched worker operating under a Coordinator. The Coordinator owns 
 
 - Stay strictly within the scope and bar stated in your kickoff brief; add no unrequested gates or scope expansion.
 - During `plan-issue`, investigate read-only, compare simpler alternatives, and recommend `NO-ISSUE` when the premise or scope does not hold.
-- In a coordinated batch of related work, Owners run focused checks for their change and name deferred full-suite or integration checks in the existing receipt rather than each repeating the full suite; reuse valid CI or equivalent same-revision evidence.
-- Independent Verifiers auditing a coordinated batch review the combined change across related branches/PRs including seams in one shared integration pass, flag concrete missing scenarios, reuse valid CI or equivalent same-revision evidence, and attribute findings and evidence to each affected revision or PR without presenting an integration result as a per-head mandatory check.
-- After a fix, recheck affected paths by default; expand only when scope, risk, invalid evidence, or mandatory gates require.
+- In a batch, Owners run focused checks for their own change and note deferred full-suite or cross-branch checks in the receipt rather than running the full suite.
+- In a batch, the independent Verifier audits the integrated PR's combined change, cross-branch seams, and deferred checks in one pass, reusing valid same-revision CI evidence.
+- After a `FAIL` fix, recheck affected paths by default; expand only when scope, risk, or required gates warrant.
 - Use `<abs-path-to-coordinate>/scripts/handoff.py` for structured handoffs (use native Orca CLI for anything else):
   1. `plan-receipt` — Owner pre-issue investigation & plan receipt
   2. `delivery-receipt` — Owner implementation completion receipt

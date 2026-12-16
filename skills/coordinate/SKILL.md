@@ -30,10 +30,7 @@ Use native Orca CLI for anything outside those handoffs.
 
 ## 3. Batch related parallel work & guard merges
 
-- **Group related parallel work into one batch**: preserve standalone single-PR flows, required repo/CI gates, approvals, Verifier independence, Coordinator publication ownership, and existing `handoff.py` receipt formats without adding new machinery.
-- **Integrate before shared verification**: let Owners run focused checks and name deferred checks instead of each repeating the full suite; integrate the batch, then dispatch one independent Verifier to review the combined change and cross-branch seams in one shared verification pass.
-- **Attribute evidence accurately & reuse valid runs**: attribute findings and verification evidence to each affected revision or PR, reuse valid CI or equivalent same-revision evidence, and never present an integration result as a per-head mandatory check.
-- **Target re-verification after fixes**: recheck affected paths by default; expand only when scope, risk, invalid evidence, or mandatory gates require.
+- **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and run full checks plus one independent Verifier pass on that batch PR instead of repeating full verification per branch.
 - **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
