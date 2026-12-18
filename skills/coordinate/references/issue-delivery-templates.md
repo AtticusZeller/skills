@@ -73,10 +73,10 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Acceptance Criteria: all-met | unmet-fix | unmet-needs-human
 - Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
-- Independent runs: <realistic/uncovered/held-out probes or re-runs, metrics, raw paths, minimal repro if failed, or reason not run>
+- Independent runs: <realistic default-environment checks or re-runs, metrics, raw paths, or reason not run>
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
 - Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
-- Not Covered (Gaps): <untested scenarios/edges, or None.>
+- Not Covered (Gaps): <untested realistic scenarios or environments, or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```

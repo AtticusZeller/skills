@@ -8,7 +8,7 @@
 
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Tested: <high-level scenario count, coverage categories, and key metrics only; or N/A — <reason>>
-- Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
+- Not Covered (Gaps): <untested realistic scenarios or environments; or None.>
 - Visuals: <inline rendered images, plots, or videos; or N/A — <reason>>
 
 ### Findings / Follow-ups
