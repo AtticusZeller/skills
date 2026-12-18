@@ -48,6 +48,7 @@
     { "name": "principle-minimize-reader-load", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
     { "name": "principle-model-the-domain", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
     { "name": "principle-sequence-verifiable-units", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
+    { "name": "principle-prove-it-works", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
     { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
     { "name": "wandb-primary", "source": "wandb/skills", "scope": "bundle", "group": "ml" },
 
