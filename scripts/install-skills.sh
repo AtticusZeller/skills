@@ -114,32 +114,35 @@ add_args() {   # source skill,skill -> sets args for npx -y skills add (no mapfi
 }
 
 enable_implicit_skills() {   # names (comma-separated) -> clear upstream manual-only switches on installed copies
-  local names="$1" name skill_file yaml_file
+  local names="$1" name root skill_file yaml_file
   local -a skill_names
+  local -a global_roots=("$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.gemini/config/skills")
   IFS=, read -r -a skill_names <<<"$names"
   for name in "${skill_names[@]}"; do
     grep -qxF "$name" <<<"$allow_implicit_list" || continue
-    skill_file="$HOME/.agents/skills/$name/SKILL.md"
-    yaml_file="$HOME/.agents/skills/$name/agents/openai.yaml"
     if [[ "$dry_run" == true ]]; then
-      printf '+ enable-implicit %q\n' "$skill_file"
+      printf '+ enable-implicit %q\n' "$name"
       continue
     fi
-    if [[ -f "$skill_file" ]]; then
-      node -e 'const fs = require("fs"), p = process.argv[1];
-        const raw = fs.readFileSync(p, "utf8");
-        const next = raw.replace(/^---\n([\s\S]*?)\n---/, (m, fm) => {
-          const cleaned = fm.split("\n").filter((l) => !/^disable-model-invocation:\s*true\s*$/.test(l)).join("\n");
-          return `---\n${cleaned}\n---`;
-        });
-        if (next !== raw) fs.writeFileSync(p, next);' "$skill_file"
-    fi
-    if [[ -f "$yaml_file" ]]; then
-      node -e 'const fs = require("fs"), p = process.argv[1];
-        const raw = fs.readFileSync(p, "utf8");
-        const next = raw.replace(/^(\s+allow_implicit_invocation:)\s*false\s*$/gm, "$1 true");
-        if (next !== raw) fs.writeFileSync(p, next);' "$yaml_file"
-    fi
+    for root in "${global_roots[@]}"; do
+      skill_file="$root/$name/SKILL.md"
+      yaml_file="$root/$name/agents/openai.yaml"
+      if [[ -f "$skill_file" ]]; then
+        node -e 'const fs = require("fs"), p = process.argv[1];
+          const raw = fs.readFileSync(p, "utf8");
+          const next = raw.replace(/^---\n([\s\S]*?)\n---/, (m, fm) => {
+            const cleaned = fm.split("\n").filter((l) => !/^disable-model-invocation:\s*true\s*$/.test(l)).join("\n");
+            return `---\n${cleaned}\n---`;
+          });
+          if (next !== raw) fs.writeFileSync(p, next);' "$skill_file"
+      fi
+      if [[ -f "$yaml_file" ]]; then
+        node -e 'const fs = require("fs"), p = process.argv[1];
+          const raw = fs.readFileSync(p, "utf8");
+          const next = raw.replace(/^(\s+allow_implicit_invocation:)\s*false\s*$/gm, "$1 true");
+          if (next !== raw) fs.writeFileSync(p, next);' "$yaml_file"
+      fi
+    done
   done
 }
 
