@@ -1,11 +1,11 @@
 interface:
   display_name: "Verify PR"
   short_description: >-
-    Adversarially review a PR cold on headRefOid across architecture, tests,
-    runtime, rules, and PR accuracy, then post a verdict (or receipt).
+    Review a PR cold on headRefOid across architecture, realistic functionality,
+    correctness, efficiency, rules, and PR accuracy, then post a verdict.
   default_prompt: >-
     Use $verify-pr to review this pull request cold on headRefOid across
-    architecture, test rigor, runtime probes, repo rules, and PR accuracy,
+    architecture, realistic functionality, correctness, efficiency, and rules,
     then validate/post the verdict (or return a Verification Receipt under
     /coordinate).
 policy:

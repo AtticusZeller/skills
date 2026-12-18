@@ -1,12 +1,12 @@
 ---
 name: verify-pr
-description: Independent Adversarial Verifier and Reviewer for a ready pull request on headRefOid. Audits architecture, test rigor, runtime behavior, contract/rule compliance, and PR accuracy without duplicating green CI, then outputs a validated verdict (or receipt under /coordinate). Run by an agent distinct from the PR author. Use for /verify-pr on a ready pull request.
+description: Independent Verifier and Reviewer for a ready pull request on headRefOid. Audits architecture and layer ownership, realistic functionality, correctness, performance, contract/rule compliance, and PR accuracy without duplicating green CI, then outputs a validated verdict (or receipt under /coordinate). Run by an agent distinct from the PR author. Use for /verify-pr on a ready pull request.
 disable-model-invocation: true
 ---
 
 # Verify PR
 
-Independent Adversarial Verifier and Reviewer (distinct from the PR author): audit a ready PR cold on `headRefOid` strictly read-only (never commit or push to the PR branch). Under `/coordinate`, return a Verification Receipt instead of writing to GitHub.
+Independent Verifier and Reviewer (distinct from the PR author): audit a ready PR cold on `headRefOid` strictly read-only (never commit or push to the PR branch). Under `/coordinate`, return a Verification Receipt instead of writing to GitHub.
 
 ## 1. Entry state, CI trust, and rebase carry-forward
 
@@ -22,13 +22,13 @@ Trust green CI on `headRefOid` for static checks and existing tests (run only mi
 
 Read the confirmed issue and changed files in full, check out `headRefOid`, and audit in order:
 
-1. **Architecture (highest)**: reject symptom patches, unscoped hardcoding, or leftover shims when the root cause needs cleaner boundaries or abstractions.
-2. **Test rigor**: expose shallow happy-path-only tests or over-mocked assertions that hide broken behavior.
-3. **Runtime & read-only probes**: focus independent execution on uncovered paths, adversarial/negative probes, and held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` when repeatedly absent). Audit Owner's same-SHA raw artifacts instead of repeating identical runs (re-run only when evidence is missing, stale, or suspect); `Execution: independent` still requires checks you actually ran, separated from audited artifacts in `- Tested:`. Use temporary local read-only probes to break plausible flaws, delete temp files, and return `[VERDICT: FAIL]` with a minimal repro so the author fixes the root cause and promotes it to a permanent test.
-4. **Contract & repo rules**: verify confirmed issue criteria with no unrequested scope creep, plus `AGENTS.md`, allowlisted `repo-docs`, and repository conventions.
-5. **PR accuracy**: verify PR Summary / Delivery Receipt claims match the diff.
+1. **Architecture & layer ownership (highest)**: verify clean module boundaries, sound abstractions for the repo's long-term evolution, and single-layer responsibility (aligned with `/principle-boundary-discipline` and `/principle-subtract-before-you-add`—no symptom patches, leftover shims, or re-implementing checks owned by lower runtimes/SDKs/hardware).
+2. **Functionality & realistic scenarios**: verify the primary, high-probability daily use cases work end-to-end and cover the requested requirements, backed by observable behavior tests (`/principle-test-behavior-not-implementation`).
+3. **Correctness & evidence**: verify core logic, outputs, and real runtime evidence are accurate. Focus independent read-only checks on uncovered realistic paths and held-out tasks via `verify-<repo>` (skipping mutating steps) or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md) (suggest `/create-verification-skill` when repeatedly absent). Audit Owner's same-SHA raw artifacts instead of repeating identical runs (re-run only when evidence is missing, stale, or suspect); `Execution: independent` still requires checks you actually ran, separated from audited artifacts in `- Tested:`. Delete temporary local probes after capturing a minimal repro.
+4. **Performance & efficiency**: verify the implementation runs efficiently on realistic workloads without clear regressions or redundant overhead.
+5. **Contract & PR accuracy**: verify confirmed issue criteria with no unrequested scope creep, `AGENTS.md`, allowlisted `repo-docs`, and that PR Summary / Delivery Receipt claims match the diff.
 
-Reserve `Blocking` (`[VERDICT: FAIL]`) for real engineering, architecture-boundary, or privilege defects; downgrade contrived or unreachable edge cases (such as synthetic extreme inputs, forged archives, or unused optional flags) to `Non-blocking` or omit them. Attach a concrete visual path for every visual/GUI/sim/rendered runtime finding, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
+Focus `Blocking` (`[VERDICT: FAIL]`) on high-value defects across these priorities—broken architecture or layer boundaries, failing realistic flows, wrong results, clear efficiency regressions, or real safety/privilege breaks—and keep low-probability or out-of-layer notes non-blocking or omitted. Attach a concrete visual path for every visual/GUI/sim/rendered runtime finding, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
 
 ## 3. Validate and publish verdict (solo mode)
 

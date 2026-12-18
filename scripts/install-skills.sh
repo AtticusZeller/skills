@@ -74,6 +74,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest_cli=(node "$repo_root/scripts/skills-manifest.mjs")
 skillsets_dir="${SKILLSETS_DIR:-$HOME/skillsets}"
 agent_args=(-a codex -a claude-code -a pi -a antigravity)
+allow_implicit_list="$("${manifest_cli[@]}" allow-implicit)"
 
 run_cmd() {
   if [[ "$dry_run" == true ]]; then
@@ -109,6 +110,36 @@ add_args() {   # source skill,skill -> sets args for npx -y skills add (no mapfi
   IFS=, read -r -a skill_names <<<"$names"
   for name in "${skill_names[@]}"; do
     args+=(--skill "$name")
+  done
+}
+
+enable_implicit_skills() {   # names (comma-separated) -> clear upstream manual-only switches on installed copies
+  local names="$1" name skill_file yaml_file
+  local -a skill_names
+  IFS=, read -r -a skill_names <<<"$names"
+  for name in "${skill_names[@]}"; do
+    grep -qxF "$name" <<<"$allow_implicit_list" || continue
+    skill_file="$HOME/.agents/skills/$name/SKILL.md"
+    yaml_file="$HOME/.agents/skills/$name/agents/openai.yaml"
+    if [[ "$dry_run" == true ]]; then
+      printf '+ enable-implicit %q\n' "$skill_file"
+      continue
+    fi
+    if [[ -f "$skill_file" ]]; then
+      node -e 'const fs = require("fs"), p = process.argv[1];
+        const raw = fs.readFileSync(p, "utf8");
+        const next = raw.replace(/^---\n([\s\S]*?)\n---/, (m, fm) => {
+          const cleaned = fm.split("\n").filter((l) => !/^disable-model-invocation:\s*true\s*$/.test(l)).join("\n");
+          return `---\n${cleaned}\n---`;
+        });
+        if (next !== raw) fs.writeFileSync(p, next);' "$skill_file"
+    fi
+    if [[ -f "$yaml_file" ]]; then
+      node -e 'const fs = require("fs"), p = process.argv[1];
+        const raw = fs.readFileSync(p, "utf8");
+        const next = raw.replace(/^(\s+allow_implicit_invocation:)\s*false\s*$/gm, "$1 true");
+        if (next !== raw) fs.writeFileSync(p, next);' "$yaml_file"
+    fi
   done
 }
 
@@ -166,6 +197,7 @@ if [[ "$changed_only" == true || ${#selected_skills[@]} -gt 0 ]]; then
     add_args "$source" "$names"
     if [[ "$scope" == global ]]; then
       run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
+      enable_implicit_skills "$names"
     elif [[ "$scope" == skillset ]]; then
       run_in "$skillsets_dir/$group" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
     fi
@@ -182,6 +214,7 @@ done < <("${manifest_cli[@]}" relocated)
 while IFS=$'\t' read -r _ source names; do
   add_args "$source" "$names"
   run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
+  enable_implicit_skills "$names"
 done < <("${manifest_cli[@]}" installs global)
 
 while read -r group; do
