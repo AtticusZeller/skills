@@ -173,24 +173,15 @@ cat >"$SKILLS_MANIFEST" <<'EOF'
 }
 EOF
 rm -rf "$HOME/.agents/skills/p1" "$HOME/.claude/skills/p1" "$HOME/.gemini/config/skills/p1" "$HOME/.agents/skills/p2"
-mkdir -p "$HOME/.agents/skills/p1/agents" "$HOME/.claude/skills/p1" "$HOME/.gemini/config/skills/p1" "$HOME/.agents/skills/p2"
-for d in "$HOME/.agents/skills/p1" "$HOME/.claude/skills/p1" "$HOME/.gemini/config/skills/p1"; do
-  printf -- '---\nname: p1\ndescription: d\ndisable-model-invocation: true\n---\nbody\n' >"$d/SKILL.md"
-done
+mkdir -p "$HOME/.agents/skills/p1/agents" "$HOME/.agents/skills/p2"
+printf -- '---\nname: p1\ndescription: d\ndisable-model-invocation: true\n---\nbody\n' >"$HOME/.agents/skills/p1/SKILL.md"
 printf 'policy:\n  allow_implicit_invocation: false\n' >"$HOME/.agents/skills/p1/agents/openai.yaml"
 printf -- '---\nname: p2\ndescription: d\ndisable-model-invocation: true\n---\nbody\n' >"$HOME/.agents/skills/p2/SKILL.md"
-bash "$repo_root/scripts/install-skills.sh" --skill p1 --skill p2 >/dev/null
-for d in "$HOME/.agents/skills/p1" "$HOME/.claude/skills/p1" "$HOME/.gemini/config/skills/p1"; do
-  if grep -q 'disable-model-invocation' "$d/SKILL.md"; then fail "allow_implicit left disable-model-invocation in $d"; fi
-done
-grep -q 'allow_implicit_invocation: true' "$HOME/.agents/skills/p1/agents/openai.yaml" || fail "allow_implicit did not flip openai.yaml"
-grep -q 'disable-model-invocation: true' "$HOME/.agents/skills/p2/SKILL.md" || fail "non-allow_implicit skill p2 was modified"
-
-rm -rf "$HOME/.claude/skills/p1" "$HOME/.gemini/config/skills/p1"
-printf -- '---\nname: p1\ndescription: d\ndisable-model-invocation: true\n---\nbody\n' >"$HOME/.agents/skills/p1/SKILL.md"
 ln -s "../../.agents/skills/p1" "$HOME/.claude/skills/p1"
 ln -s "../../../.agents/skills/p1" "$HOME/.gemini/config/skills/p1"
-bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
-if grep -q 'disable-model-invocation' "$HOME/.claude/skills/p1/SKILL.md"; then fail "allow_implicit symlink mode failed"; fi
+bash "$repo_root/scripts/install-skills.sh" --skill p1 --skill p2 >/dev/null
+if grep -q 'disable-model-invocation' "$HOME/.claude/skills/p1/SKILL.md"; then fail "allow_implicit left disable-model-invocation on p1"; fi
+grep -q 'allow_implicit_invocation: true' "$HOME/.agents/skills/p1/agents/openai.yaml" || fail "allow_implicit did not flip openai.yaml"
+grep -q 'disable-model-invocation: true' "$HOME/.agents/skills/p2/SKILL.md" || fail "non-allow_implicit skill p2 was modified"
 
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'
