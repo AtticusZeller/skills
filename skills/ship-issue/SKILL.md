@@ -21,12 +21,13 @@ Work strictly inside the printed `worktree`.
 
 ## 2. Implement and escalate broken assumptions
 
-- Implement the confirmed scope in the owning modules, cover realistic behavior, and collect the evidence required by the issue's Verification section.
+- Implement the confirmed scope in the owning modules and cover realistic behavior.
 - If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
+- Before final verification, simplify only code you authored for this change where it clearly reduces reader load (`/principle-minimize-reader-load`): remove unnecessary nesting or redundancy, favor explicit clarity over brevity, and preserve behavior exactly.
 
 ## 3. Run baseline gates silently
 
-Run target-repo `AGENTS.md` gates (or the issue's narrowed scope) in order, stopping at the first failure. Keep passing checks silent (`Repo checks: PASS`); report failures, deviations, or narrowing only under `## Risks / Not Proven`. For runtime checks, run on a clean commit, keep local raw artifacts for review, and record the tested `head_sha`, scenarios, and artifact paths.
+Collect the evidence required by the issue's Verification section on the final implementation. Run target-repo `AGENTS.md` gates (or the issue's narrowed scope) in order, stopping at the first failure. Keep passing checks silent (`Repo checks: PASS`); report failures, deviations, or narrowing only under `## Risks / Not Proven`. For runtime checks, run on a clean commit, keep local raw artifacts for review, and record the tested `head_sha`, scenarios, and artifact paths.
 
 Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and check in the final commit); `show-me-your-work` (keep `decisions.tsv` local and distill `## Decisions` / `## Attention` into the PR body).
 

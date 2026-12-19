@@ -40,10 +40,10 @@
 ## Code
 
 - Fix root causes in the owning layer and keep changes aligned with long-term architecture; turn recurring mistake classes into lasting checks or boundaries via `/correct`.
-- Validate external inputs at system boundaries, trust established internal and lower-layer (runtime/SDK/hardware) contracts, and keep tunable policy and environment-specific values out of core logic.
+- Validate external inputs at system boundaries, trust established internal and lower-layer (runtime/SDK/hardware) contracts, and keep tunable policy and environment-specific values out of core logic. Propagate failures unless recovery is part of the contract.
 - Clarify uncertain requirements before designing; choose the simplest solution that fits the scope, avoiding speculative abstractions and duplicated sources of truth.
 - Migrate callers and remove superseded internal paths, shims, and stale references within scope while preserving promised compatibility.
-- Test behavior through public interfaces (not implementation details). Cover realistic workflows and actively probe computations and data transformations for wrong results or invariant violations using boundary and adversarial inputs within their contracts. Substantiate runtime claims with observable results from the actual artifact.
+- Test behavior through public interfaces (not implementation details). Verify both logic and the correctness of computations and data transformations against stated contracts using realistic scenarios and inputs. Substantiate runtime claims with observable results from the actual artifact.
 - Omit code comments by default; express intent through names, structure, types (including tensor shapes), and executable checks.
 
 ## Execution Guardrails
