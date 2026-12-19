@@ -43,7 +43,7 @@
 - Validate external inputs at system boundaries, trust established internal and lower-layer (runtime/SDK/hardware) contracts, and keep tunable policy and environment-specific values out of core logic.
 - Clarify uncertain requirements before designing; choose the simplest solution that fits the scope, avoiding speculative abstractions and duplicated sources of truth.
 - Migrate callers and remove superseded internal paths, shims, and stale references within scope while preserving promised compatibility.
-- Test realistic behavior through public interfaces (not implementation details) and substantiate runtime claims with observable results from the actual artifact.
+- Test behavior through public interfaces (not implementation details). Cover realistic workflows and actively probe computations and data transformations for wrong results or invariant violations using boundary and adversarial inputs within their contracts. Substantiate runtime claims with observable results from the actual artifact.
 - Omit code comments by default; express intent through names, structure, types (including tensor shapes), and executable checks.
 
 ## Execution Guardrails
