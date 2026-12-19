@@ -38,7 +38,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
      5. Zero unrequested behavior changes or speculative scope creep.
 
 5. **Handle verdict & relay to human (Coordinator)**:
-   - On `FAIL`: Coordinator triages Verifier's findings first by review priority (architecture/layer ownership, realistic functionality, correctness, efficiency) and real-world likelihood—route only verified, worthwhile defects back to the affected Owner(s) internally (keep intermediate `FAIL` rounds off the PR timeline), and hold low-value or out-of-layer suggestions for human decision instead of forwarding raw receipts; after re-push, refresh the PR (re-integrating if batched) and run targeted re-verification.
+   - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and run targeted re-verification.
    - On `PASS` or `PASS+NOTES`: validate and post the verdict comment (`patch-id.sh --template` and `check-verdict.sh` from `/verify-pr`), file follow-up issues for any split-out bugs or non-blocking notes, and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
    - On `[STOP-THE-LINE]`: align with the human, update the contract/issue, and re-confirm before resuming.
 

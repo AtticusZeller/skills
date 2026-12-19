@@ -21,7 +21,7 @@ Work strictly inside the printed `worktree`.
 
 ## 2. Implement and escalate broken assumptions
 
-- Implement every task item strictly inside confirmed scope and fix root causes cleanly.
+- Implement the confirmed scope in the owning modules, cover realistic behavior, and collect the evidence required by the issue's Verification section.
 - If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
 
 ## 3. Run baseline gates silently
@@ -33,4 +33,4 @@ Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and che
 ## 4. Push, publish PR (solo mode), and answer verification
 
 1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template—filling `## Summary` as a concise human-review walkthrough (changed modules, core design/flow, and review focus)—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
-2. On `/verify-pr` findings, evaluate each item by real-world likelihood, priority (architecture/layer ownership, realistic functionality, correctness, efficiency), and layer boundaries first: fix genuine root causes and promote real repros to permanent regression tests, while pushing back with rationale (or escalating to the human) on speculative or out-of-layer defenses; re-run affected gates, push, and reply in 3–5 lines (status, PR link, head SHA, risks/gaps).
+2. On `/verify-pr` findings, resolve substantiated defects at their root and add regression coverage for real repros; challenge unsupported or out-of-scope requests with evidence, escalate contract changes to the human, re-run affected gates, push, and reply in 3–5 lines (status, PR link, head SHA, risks/gaps).
