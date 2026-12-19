@@ -18,6 +18,7 @@ function usage() {
                      <group>\\t<source>\\t<skill,skill> per install command
   resolve <skill...> <scope>\\t<group>\\t<source>\\t<skill,skill> for selected skills
   relocated          managed skills whose scope is not global
+  allow-implicit     managed global skills whose installed manual-only flag is cleared
   skillsets          skillset group names
   members <group>    skills in one skillset or bundle
   bundles            <bundle>\\t<description>\\t<skill,skill>
@@ -168,6 +169,13 @@ function check(root) {
   for (const s of skills) {
     if (seen.has(s.name)) errors.push(`duplicate skill: ${s.name}`);
     seen.add(s.name);
+    if (s.allow_implicit !== undefined) {
+      if (typeof s.allow_implicit !== "boolean") {
+        errors.push(`${s.name}: allow_implicit must be a boolean`);
+      } else if (s.allow_implicit && (s.source === "personal" || s.source === "external-managed" || s.scope !== "global")) {
+        errors.push(`${s.name}: allow_implicit is only supported for third-party global skills`);
+      }
+    }
     if (s.source === "external-managed") {
       if (s.scope || s.group) errors.push(`${s.name}: external-managed skills take no scope or group`);
       continue;
@@ -247,6 +255,9 @@ switch (command) {
     break;
   case "relocated":
     for (const s of managed) if (s.scope !== "global") console.log(s.name);
+    break;
+  case "allow-implicit":
+    for (const s of managed) if (s.scope === "global" && s.allow_implicit === true) console.log(s.name);
     break;
   case "skillsets":
     for (const name of Object.keys(manifest.skillsets ?? {})) console.log(name);

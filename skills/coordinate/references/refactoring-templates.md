@@ -40,7 +40,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Legacy Cleanup & Scope Audit: <old APIs/shims/string refs removed; zero unrequested behavior changes>
 - Reader-Load Verdict: <IMPROVED (<why>) | NOT IMPROVED (Blocking: <why>)>
 - Visuals: <local paths to rendered artifacts to attach, or N/A — <reason>>
-- Not Covered (Gaps): <untested scenarios, environments, or edge cases; or None.>
+- Not Covered (Gaps): <untested realistic scenarios or environments; or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra check>
 ```

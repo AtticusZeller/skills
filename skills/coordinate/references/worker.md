@@ -2,7 +2,7 @@
 
 You are a dispatched worker operating under a Coordinator. The Coordinator owns external publishing and communication with the human; your job is local execution and a structured receipt back to the Coordinator (overriding solo-mode publishing steps unless your kickoff explicitly says otherwise).
 
-- Stay strictly within the scope and bar stated in your kickoff brief; add no unrequested gates or scope expansion.
+- Read the atomic skill or playbook section matching your kickoff `Playbook` and `Role` before acting, and stay strictly within the stated scope and bar (add no unrequested gates or scope expansion).
 - During `plan-issue`, investigate read-only, compare simpler alternatives, and recommend `NO-ISSUE` when the premise or scope does not hold.
 - In a batch, Owners run focused checks for their own change and note deferred full-suite or cross-branch checks in the receipt rather than running the full suite.
 - In a batch, the independent Verifier audits the integrated PR's combined change, cross-branch seams, and deferred checks in one pass, reusing valid same-revision CI evidence.

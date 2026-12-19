@@ -30,6 +30,7 @@ Use native Orca CLI for anything outside those handoffs.
 
 ## 3. Batch related parallel work & guard merges
 
+- **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Route substantiated in-scope defects to the responsible Owner, return disputed blockers to the Verifier with counterevidence (never override an independent `FAIL` to `PASS`), and escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
 - **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and run full checks plus one independent Verifier pass on that batch PR instead of repeating full verification per branch.
 - **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
 - **Retarget stacked PRs before merge**: when a child PR targets a parent PR branch, retarget the child PR to the default base (or merge the parent without `--delete-branch` until retargeted) before deleting the parent branch.

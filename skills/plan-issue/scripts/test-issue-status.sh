@@ -444,7 +444,7 @@ replacements = {
     "<PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>": gates_line,
     "<independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>": exec_line,
     "<high-level scenario count, coverage categories, and key metrics only; or N/A — <reason>>": "3 scenarios across 2 seeds (6/6 passed, zero leaked processes).",
-    "<untested scenarios, environments, or edge cases; or None.>": "None.",
+    "<untested realistic scenarios or environments; or None.>": "None.",
     "<inline rendered images, plots, or videos; or N/A — <reason>>": "N/A — pure CLI text output.",
     "- `None.` (for `PASS`; delete the lines below when passing)\n- Blocking (`FAIL` only): `<path:line>` — <wrong behavior, failing check, boundary leak, or mismatch with PR summary>\n- Non-blocking (`PASS+NOTES`): `<path:line>` — <note> (follow-up: `#<issue>`)": finding_line,
     "<Ready to merge | Specific decision or additional runtime scenario needed from human>": "Ready to merge.",

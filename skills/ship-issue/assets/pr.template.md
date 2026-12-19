@@ -2,7 +2,9 @@ Closes #<issue>
 
 ## Summary
 
-<High-level view against existing repo architecture: which modules/interfaces changed and what capability shipped.>
+- **Modules & boundaries changed**: <Which existing modules/interfaces changed and what capability shipped.>
+- **Implementation walkthrough**: <Concise explanation of the core design and control/data flow for a human reviewer; add a short diagram only when it clarifies multi-step flow.>
+- **Review focus**: <Key decisions, invariants, or files the human reviewer should inspect first.>
 
 ## Gates
 
@@ -11,7 +13,7 @@ Closes #<issue>
 
 ## Risks / Not Proven
 
-- <Failed/skipped/narrowed checks, anomalies, cross-repo notes, or paths not exercised; `None.` if clean.>
+- <Failed/skipped/narrowed checks, real-hardware runtime left for human verification, anomalies, or paths not exercised; `None.` if clean.>
 
 ## Attention
 
