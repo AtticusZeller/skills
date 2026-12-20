@@ -1,0 +1,32 @@
+model = "gpt-6.3-astra"
+model_instructions_file = "minimal-instructions.md"
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+web_search = "live"
+
+[agents]
+enabled = true
+
+[skills.bundled]
+enabled = false
+
+[features]
+hooks = true
+view_image = true
+memories = false
+apps = false
+plugins = false
+remote_plugin = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+computer_use = false
+image_generation = false
+pets = false
+goals = false
+tool_suggest = false
+sleep_tool = false
+
+[mcp_servers.node_repl]
+command = "false"
+enabled = false

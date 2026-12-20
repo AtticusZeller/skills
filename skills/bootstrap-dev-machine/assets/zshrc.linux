@@ -158,4 +158,45 @@ agy() {
   fi
 }
 
+codex() {
+  local codex_home="${CODEX_HOME:-$HOME/.codex}"
+  if [[ ! -f "$codex_home/minimal.config.toml" ]]; then
+    command codex "$@"
+    return
+  fi
+  local arg subcmd="" expect_val=0
+  for arg in "$@"; do
+    if (( expect_val )); then
+      expect_val=0
+      continue
+    fi
+    case "$arg" in
+      --) break ;;
+      -p|--profile|--profile=*|-p*|--ignore-user-config|-h|--help|-V|--version)
+        command codex "$@"
+        return
+        ;;
+      -c|--config|--enable|--disable|--remote|--remote-auth-token-env|--env|-i|--image|-m|--model|--local-provider|-s|--sandbox|-C|--cd|--add-dir|-a|--ask-for-approval)
+        if [[ -z "$subcmd" ]]; then
+          expect_val=1
+        fi
+        ;;
+      -*)
+        ;;
+      *)
+        if [[ -z "$subcmd" ]]; then
+          subcmd="$arg"
+          case "$subcmd" in
+            app-server|archive|completion|debug|delete|doctor|exec-server|features|help|login|logout|mcp|migrate-nfs-db|migrate-rollouts|plugin|queue|remote-control|sandbox|unarchive|update)
+              command codex "$@"
+              return
+              ;;
+          esac
+        fi
+        ;;
+    esac
+  done
+  command codex -p minimal "$@"
+}
+
 [[ ! -f "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"
