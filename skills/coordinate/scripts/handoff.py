@@ -324,7 +324,7 @@ def render_stop_the_line(args: argparse.Namespace) -> tuple[str, str, str, str |
     ]
     short_blocked = blocked.splitlines()[0][:60]
     subject = args.subject or f"[STOP-THE-LINE] {short_blocked}"
-    return "\n".join(lines) + "\n", subject, "escalation", "failed"
+    return "\n".join(lines) + "\n", subject, "escalation", None
 
 
 def resolve_orca_cli() -> str:
