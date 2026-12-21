@@ -23,7 +23,7 @@ Work strictly inside the printed `worktree`.
 
 - Implement the confirmed scope in the owning modules and cover realistic behavior.
 - If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
-- Before final verification, simplify only code you authored for this change where it clearly reduces reader load (`/principle-minimize-reader-load`): remove unnecessary nesting or redundancy, favor explicit clarity over brevity, and preserve behavior exactly.
+- Before final verification, simplify only code, prompts, and docs you authored for this change where it clearly reduces reader load (`/principle-minimize-reader-load`): remove unnecessary nesting or cross-section duplication, converge each file to its role by citing rather than copying facts owned elsewhere, favor explicit clarity over brevity, and preserve behavior exactly.
 
 ## 3. Run baseline gates silently
 

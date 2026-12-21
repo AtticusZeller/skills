@@ -265,6 +265,7 @@ ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/orca-args.log" ORCA_BODY_C
 grep -qxF "orchestration" "$tmp/orca-args.log" || fail "missing orchestration subcommand"
 grep -qxF "send" "$tmp/orca-args.log" || fail "missing send verb"
 grep -qxF "escalation" "$tmp/orca-args.log" || fail "missing escalation type"
+! grep -qxF -- "--outcome" "$tmp/orca-args.log" || fail "escalation must not pass --outcome"
 grep -qxF "dispatch:d1" "$tmp/orca-args.log" || fail "missing recipient"
 grep -qxF "high" "$tmp/orca-args.log" || fail "missing passthrough priority"
 cmp "$tmp/sent.md" "$tmp/orca-body.md" || fail "sent body file mismatch"
