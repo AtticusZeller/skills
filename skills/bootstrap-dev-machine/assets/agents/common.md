@@ -20,11 +20,11 @@
 
 ## Command Execution
 
-- Batch related operations into one tool call or script. Run independent operations concurrently.
+- Use one script for related operations, not separate tool calls. Run independent steps concurrently within it.
 - Use named variables for long or repeated values in commands.
 - Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for all text/code exploration and editing.
 - Reserve file-read tools (`read` / `read_file`) strictly for multimodal files (images, PDFs, audio, video).
-- Run short, one-off commands directly in the shell. Write longer or reusable scripts to a temporary file under `/tmp` before editing and executing them.
+- Run simple commands inline and multiline one-offs via heredoc. If only the result is requested, keep reusable helpers in a temp directory by default. Save deliverables in their intended locations.
 
 ## Library Docs
 
