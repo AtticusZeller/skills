@@ -11,7 +11,7 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 - Keep atomic workflow skills (`design-rfc`, `plan-issue`, `ship-issue`, `verify-pr`) self-contained for solo use with positive framing; keep multi-agent routing, worker kickoff contracts, and external publishing ownership inside `skills/coordinate/` (`SKILL.md` router + `references/worker.md` + `playbooks/`).
 - Put cross-skill global rules (language, reporting, engineering ownership) in `skills/bootstrap-dev-machine/assets/agents/common.md` rather than duplicating patches across skills; keep `L1–L5` layer labels scoped to `correct` and use concrete terms in daily workflow skills and templates.
 - Keep skills to workflow contracts and judgment for strong models: state each rule once at its reader's layer (router vs worker vs playbook), defer format enforcement to scripts, and omit defensive common-sense caveats.
-- Run a real single-run sandbox eval via `/eval` before merging any new or substantially changed skill; PR Verification must state the specific behaviors and invariants verified.
+- Submit every system or skill prompt edit by PR. Before merging, run `/eval` for these edits and new or substantially changed skills. Compare baseline and candidate on identical real tasks and edge cases in fresh sessions. Refine and shorten, then retest the final text. Show the intended behavior change or preserved behavior and gaps in the PR using tool traces and artifacts.
 
 ## Module Map
 
