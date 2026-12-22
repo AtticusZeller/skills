@@ -12,6 +12,7 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 
 | Workflow | When to use | Playbook |
 |---|---|---|
+| Design-first | The human wants a separately reviewed RFC PR before deciding whether to implement | [playbooks/design-first.md](playbooks/design-first.md) |
 | Issue delivery | Investigate, plan, implement, and verify a repo issue or related parallel batch | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
