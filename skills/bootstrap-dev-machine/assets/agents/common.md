@@ -20,7 +20,7 @@
 
 ## Command Execution
 
-- Batch related operations into one tool call or script when practical. Run independent work concurrently using native tool calls or the chosen language’s concurrency primitives (e.g., Python’s `concurrent.futures`). Limit concurrency to available resources, check each result, and sequence dependent steps or conflicting writes.
+- Batch related operations into one tool call or script. Run independent operations concurrently.
 - Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for all text/code exploration and editing.
 - Reserve file-read tools (`read` / `read_file`) strictly for multimodal files (images, PDFs, audio, video).
 - Run short, one-off commands directly in the shell. Write longer or reusable scripts to a temporary file under `/tmp` before editing and executing them.
