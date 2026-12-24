@@ -22,6 +22,11 @@ DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
+DISPATCH_ROLES = {
+    "issue-delivery": {"plan-issue", "ship-issue", "verify-pr"},
+    "refactoring": {"scout", "owner", "verifier"},
+    "design-first": {"rfc-reviewer"},
+}
 COORDINATE_ROOT = Path(__file__).resolve().parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 
@@ -90,11 +95,7 @@ def format_field(label: str, value: str) -> str:
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     role = read_value(args.role, "role")
-    valid_roles = (
-        {"plan-issue", "ship-issue", "verify-pr"}
-        if playbook == "issue-delivery"
-        else {"scout", "owner", "verifier"}
-    )
+    valid_roles = DISPATCH_ROLES[playbook]
     if role not in valid_roles:
         die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
 
@@ -124,7 +125,12 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         format_field("Base / Worktree", f"{base} | {worktree}"),
     ]
 
-    if playbook == "issue-delivery":
+    if playbook == "design-first":
+        playbook_path = COORDINATE_ROOT / "playbooks/design-first.md"
+        lines.append(format_field("Review instructions", str(playbook_path)))
+        if args.overrides:
+            lines.append(format_field("Overrides", read_value(args.overrides, "overrides")))
+    elif playbook == "issue-delivery":
         if role == "plan-issue":
             lines.append(format_field("Goal", read_value(args.goal, "goal")))
             lines.append(
@@ -364,7 +370,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_disp = sub.add_parser("dispatch", help="Render Coordinator -> Worker Dispatch Brief")
-    p_disp.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
+    p_disp.add_argument("--playbook", required=True, choices=DISPATCH_ROLES)
     p_disp.add_argument("--role", required=True)
     p_disp.add_argument("--target", required=True)
     p_disp.add_argument("--base", required=True)

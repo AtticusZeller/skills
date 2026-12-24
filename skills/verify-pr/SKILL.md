@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Verify PR
 
-Independent Verifier and Reviewer (distinct from the PR author): audit a ready PR cold on `headRefOid` strictly read-only (never commit or push to the PR branch). Under `/coordinate`, return a Verification Receipt instead of writing to GitHub.
+As Lead Verifier (distinct from all PR authors), audit a ready PR cold on `headRefOid` strictly read-only (never commit or push to the PR branch). Under `/coordinate`, return a Verification Receipt instead of writing to GitHub.
 
 ## 1. Entry state, CI trust, and rebase carry-forward
 
@@ -18,21 +18,26 @@ bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --hea
 
 Trust green CI on `headRefOid` for static checks and existing tests (run only missing required gates); when CI is unconfigured, run target-repo `AGENTS.md` static/test gates once silently (`[VERDICT: FAIL]` on failure). Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only when `--compare` exits `0`, gates are green, and the base diff does not affect the PR's runtime behavior.
 
-## 2. Audit cold in priority order
+## 2. Review one head
 
-Read the confirmed issue and changed files in full, check out `headRefOid`, and audit in order:
+Check out `headRefOid`. Read the confirmed issue, changed files in full and [review lenses](references/review-lenses.md). Prioritize architecture without changing the severity bar.
 
-1. **Architecture & layer ownership (highest)**: audit module boundaries, layer responsibility, file responsibility (prompts/docs/configs stay within their reader's role and cite rather than duplicate facts owned elsewhere), leaked tunable policy/config, unnecessary abstraction or duplicated sources of truth, and leftover callers, shims, or stale references (`/principle-boundary-discipline`, `/principle-minimize-reader-load`, `/principle-subtract-before-you-add`, `/principle-migrate-callers-then-delete-legacy-apis`).
-2. **Functionality & realistic scenarios**: verify primary daily workflows work end-to-end under the repo's default environment and promised contracts, backed by observable behavior tests (`/principle-test-behavior-not-implementation`).
-3. **Correctness & real-artifact evidence**: apply `/principle-prove-it-works`—match read-only checks to the change (run real software/CLI flows, inspect actual outputs/diffs via `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md)). Check logic correctness and the correctness of computations and data transformations against stated contracts using realistic scenarios and inputs. Check whether swallowed errors or hidden fallbacks mask failures. Treat numerical differences as defects only when they violate a stated contract or demonstrably affect behavior. For hardware or real-world runtime paths that cannot be reproduced offline, audit Owner's same-SHA raw artifacts and record real-runtime gaps honestly under `Not Covered (Gaps)` rather than substituting contrived mocks. Audit valid same-SHA artifacts instead of repeating identical runs; `Execution: independent` separates checks you ran from audited artifacts in `- Tested:`. Clean up temp files afterward.
-4. **Performance & efficiency**: check for clear regressions or redundant overhead on realistic workloads.
-5. **Contract, soft rules & docs**: audit confirmed issue criteria, repo/context soft rules (`AGENTS.md`, `/repo-docs`, `/neat-freak` for diff-induced staleness), and whether the PR Summary walkthrough matches the diff.
+- **First review:** cover all three lenses yourself only for small, clearly low-risk changes. Otherwise dispatch `architecture`, `correctness` and `contract` in parallel.
+- **After FAIL:** keep the original review mode even for a small fix. Restart only affected specialists on the new head (in solo mode, recheck those lenses yourself). Repeat affected runtime checks.
+- **Lead:** verify default daily workflows end-to-end, including cross-module seams. Run missing probes once on real software and inspect actual outputs with `/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md). Audit valid same-SHA Owner artifacts instead of repeating runs. Separate independent checks from audited artifacts in `Tested`. Record unavailable hardware or real-world paths in `Not Covered (Gaps)` rather than substituting contrived mocks. Clean up temporary files.
 
-**Verdict bar**: the order above allocates attention, not severity. Issue `[VERDICT: PASS]` promptly when all five checks hold in the repo's default environment and stated scope. For workflows and integration paths, focus on normal usage rather than unpromised environment variables, non-default modes, or synthetic configuration permutations. Reserve `[VERDICT: FAIL]` (`Blocking`) for substantiated contract violations, broken architecture/layer boundaries, wrong behavior or real safety defects (including rare high-impact bugs), or proven efficiency regressions—never for stylistic preference; keep minor items non-blocking or omitted. Attach a concrete visual path for visual/GUI/sim/rendered findings, record honest `Not Covered (Gaps)`, and escalate unexecutable contracts with `[STOP-THE-LINE]`.
+### Local review receipts
 
-**Before FAIL on audit findings**: try to disprove each candidate `Blocking` finding in full repo context, using a fresh read-only subagent when available and permitted, otherwise rechecking it yourself. Silently discard findings that are correct in context, outside the applicable scope, already ruled out by green CI, unsupported by evidence, or pre-existing and unaffected by the PR unless explicitly in scope. Omit unverified findings at every severity.
+Before dispatching any subagent, run `python3 <this-skill>/scripts/review-receipt.py init --head-sha <sha>` once per round. Use the same absolute script path and `--dir <returned-dir> --head-sha <sha>` for every command below.
 
-## 3. Validate and publish verdict (solo mode)
+1. Use fresh, independent general-purpose subagents with Python and a shared filesystem, read-only except for [their own receipts](references/review-lenses.md#internal-return-only). Supply the issue, summary, base, checkout, absolute lens path and assigned command (`review --role <role>` for specialists).
+2. After completion, use `collect --roles architecture correctness contract` for just the dispatched roles. Rely on collected JSON, not transcripts. Replace missing, invalid or unsupported reports; a file alone cannot clear a failed or refused task. Cover unavailable lenses yourself and disclose the fallback.
+3. In either mode, deduplicate and number all candidate `Blocking` findings, including your own. Send the set to a fresh **Challenger** to run `challenge --finding-id <n> --finding <text>` for each. Then run `collect --finding-ids <n> ...`. Check each finding and disposition against evidence, never by vote. Escalate unavailable independent challenge, unresolved material disputes or unexecutable contracts via `[STOP-THE-LINE]`.
+4. After adjudication or abort, remove only this round's directory once workers finish.
+
+**Verdict bar:** PASS promptly when all applicable checks hold in the default environment and stated scope. Block on even one substantiated contract violation, broken boundary, wrong behavior, real safety defect (including rare high-impact bugs) or proven efficiency regression. Exclude stylistic preferences, unpromised configurations, unaffected pre-existing issues outside scope and unverified claims. Attach a concrete visual path for visual findings and report honest gaps.
+
+## 3. Validate and publish verdict (direct invocation only)
 
 Draft from the verbatim template, pass `check-verdict.sh` (enforces layout, gate consistency, `Execution`, visuals, and follow-up format), and publish:
 

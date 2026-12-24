@@ -84,6 +84,16 @@ if python3 "$handoff" dispatch --playbook issue-delivery --role scout --target "
   fail "invalid role for issue-delivery must fail"
 fi
 
+rfc_args=(--target 'example/repo#42 (PR #43)' --base main --worktree /tmp/wt)
+rfc_disp=$(python3 "$handoff" dispatch --playbook design-first --role rfc-reviewer "${rfc_args[@]}")
+grep -qxF -- '- Playbook: design-first' <<<"$rfc_disp" || fail 'wrong design playbook'
+grep -qxF -- '- Role: rfc-reviewer' <<<"$rfc_disp" || fail 'wrong design role'
+grep -qF 'playbooks/design-first.md' <<<"$rfc_disp" || fail 'missing RFC review instructions'
+if grep -Eq 'verify-pr|Run Clues|Audit:' <<<"$rfc_disp"; then fail 'implementation audit leaked into RFC review'; fi
+if python3 "$handoff" dispatch --playbook design-first --role verify-pr "${rfc_args[@]}" 2>/dev/null; then
+  fail 'design-first must reject implementation reviewers'
+fi
+
 ref_disp="$(python3 "$handoff" dispatch \
   --playbook refactoring \
   --role owner \
