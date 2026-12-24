@@ -17,13 +17,13 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
    - For GitHub-tracked work, record the preserved contract, target shape, and non-goals via `/plan-issue` and wait for `[CONFIRMED]`; for an unissued refactor explicitly requested by the human, state the contract once before dispatch. Group related parallel slices into one batch before dispatch.
 
 2. **Dispatch Owner (worktree execution)**:
-   - Send Dispatch Brief (template 1) with the `worker.md` kickoff line. Owner works in an isolated worktree (`start-task.sh` from `/ship-issue` when issue-tracked, or `~/worktrees/<repo>/<branch>`).
+   - Use the Dispatch Brief (template 1). Owner works in an isolated worktree (`start-task.sh` from `/ship-issue` when issue-tracked, or `~/worktrees/<repo>/<branch>`).
    - Owner executes in strict sequence:
      1. **Pin behavior first**: write characterization tests, snapshots, or an equivalence harness asserting observable behavior (`/principle-test-behavior-not-implementation`) before moving structure. Typecheck and lint are not a pin.
      2. **Subtract before adding** (`/principle-subtract-before-you-add`): delete dead code, collapse single-caller wrappers, drop redundant validators, and remove orphan references. Revert speculative cleanups that do not serve the target shape.
      3. **Reshape & delete legacy APIs in one wave** (`/principle-migrate-callers-then-delete-legacy-apis`): move in small steps that keep the pin green, migrate every caller and delete the old API without compatibility shims or dual paths, and spot-check renames across strings, docs, and tests.
      4. **Prove equivalence & check reader load** (`/principle-minimize-reader-load`): prove unchanged behavior on the real artifact (old-vs-new output diff, replayed baseline, or target-repo runtime check via `verify-<repo>` or `runtime-surfaces.md`), or run focused slice equivalence checks and note deferred cross-slice/full-artifact checks when batched. Revert any reshape that fails to reduce layers or hidden mutable state.
-     5. **Order commits & polish** (`/principle-sequence-verifiable-units`): rebase into small green slices (subtraction, then reshape, then cleanup), run baseline checks silently (or focused slice checks plus deferred-check notes when batched), clean stale comments (`/clean-comments` when applicable), push the branch, and return a Refactoring Receipt (template 2).
+     5. **Order commits & polish** (`/principle-sequence-verifiable-units`): rebase into small green slices (subtraction, then reshape, then cleanup), cover baseline checks silently (or focused slice checks plus deferred-check notes when batched), clean stale comments (`/clean-comments` when applicable), push the branch, and return a Refactoring Receipt (template 2).
    - If an uncovered bug, missing contract, or failed assumption blocks safe completion, halt affected work and send `[STOP-THE-LINE]` (template 4) without folding behavior changes in.
 
 3. **Publish PR (Coordinator)**:
@@ -33,12 +33,12 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
    - Dispatch one strictly read-only Verifier distinct from all Owners against PR `headRefOid` (`patch-id.sh` for rebase carry-forward). Alongside `/verify-pr`, Verifier independently audits five refactoring invariants and returns a Refactoring Verification Receipt (template 3):
      1. Behavior pin captures observable behavior prior to structural moves (not typecheck/lint only).
      2. Legacy APIs, dead branches, and renamed symbols have no leftover shims or stale non-code references.
-     3. Real-artifact equivalence proof passes independently (covering combined seams and deferred checks when batched).
+     3. Independently audit real-artifact equivalence, running missing cases (covering combined seams and deferred checks when batched).
      4. Net reader load decreased (layers or hidden mutable state); mark zero-benefit churn as `Blocking`.
      5. Zero unrequested behavior changes or speculative scope creep.
 
 5. **Handle verdict & relay to human (Coordinator)**:
-   - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and run targeted re-verification.
+   - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and resume the Verifier for targeted re-verification.
    - On `PASS` or `PASS+NOTES`: validate and post the verdict comment (`patch-id.sh --template` and `check-verdict.sh` from `/verify-pr`), file follow-up issues for any split-out bugs or non-blocking notes, and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
    - On `[STOP-THE-LINE]`: align with the human, update the contract/issue, and re-confirm before resuming.
 

@@ -5,11 +5,12 @@ Markdown message templates used by [playbooks/refactoring.md](../playbooks/refac
 ## 1. Coordinator -> Worker (Dispatch Brief)
 
 ```markdown
-Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+<Kickoff or continuation instruction from handoff.py>
 - Playbook: refactoring
 - Role: <scout | owner | verifier>
 - Target: <owner/repo>#<issue> (or <repo>@<base> for unissued refactor; add PR #<pr> when verifier)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
+- Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Pinned Contract & Target Shape: <observable behavior to preserve; target modules/types/call graph>
 - Out of Scope / Overrides: <explicit non-goals, split-out items, extra equivalence checks, or None.>
 ```
@@ -24,7 +25,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Legacy APIs Deleted: <migrated callers and deleted symbols/shims, including non-code spot-check>
 - Equivalence Proof: <real-artifact output diff, baseline replay, or runtime smoke with observed outcome>
 - Reader-Load Delta: <concrete reduction in indirection layers or hidden mutable state>
-- Checks Run: <static/test/runtime gates run and pass status; detail only failures or narrowed scope>
+- Checks Run: <new and audited checks with evidence pointers; note any deferred gates>
 - Reverted / Split Out: <speculative cleanups reverted or uncovered bugs/features split out, or None.>
 - Risks / Not Proven: <uncovered paths, pre-existing repo issues, or None.>
 ```
@@ -36,7 +37,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
 - Gates: <PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
-- Pin & Equivalence Audit: <whether pin locks observable behavior and independent equivalence run passed>
+- Pin & Equivalence Audit: <whether pin locks observable behavior; equivalence artifacts audited and checks run>
 - Legacy Cleanup & Scope Audit: <old APIs/shims/string refs removed; zero unrequested behavior changes>
 - Reader-Load Verdict: <IMPROVED (<why>) | NOT IMPROVED (Blocking: <why>)>
 - Visuals: <local paths to rendered artifacts to attach, or N/A — <reason>>

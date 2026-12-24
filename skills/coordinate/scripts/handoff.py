@@ -117,13 +117,20 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
+    kickoff = f"Read {WORKER_CONTRACT} before anything else."
+    if args.send and args.to and args.to.startswith("dispatch:"):
+        kickoff = f"Continue from prior work. Read {WORKER_CONTRACT} only if missing or changed."
     lines = [
-        f"Read {WORKER_CONTRACT} before anything else.",
+        kickoff,
         format_field("Playbook", playbook),
         format_field("Role", role),
         format_field("Target", target),
         format_field("Base / Worktree", f"{base} | {worktree}"),
     ]
+
+    if args.evidence is not None or role == "plan-issue":
+        evidence = read_value(args.evidence, "evidence", required=False, default="None.")
+        lines.append(format_field("Evidence", evidence))
 
     if playbook == "design-first":
         playbook_path = COORDINATE_ROOT / "playbooks/design-first.md"
@@ -137,12 +144,6 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
                 format_field(
                     "Constraints",
                     read_value(args.constraints, "constraints", required=False, default="None."),
-                )
-            )
-            lines.append(
-                format_field(
-                    "Evidence",
-                    read_value(args.evidence, "evidence", required=False, default="None."),
                 )
             )
             lines.append(
@@ -377,7 +378,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
     p_disp.add_argument("--goal", help="Required for issue-delivery/plan-issue")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
-    p_disp.add_argument("--evidence", help="Primary evidence pointers for plan-issue")
+    p_disp.add_argument(
+        "--evidence", help="Any role: command, revision, environment, result, artifact and gaps"
+    )
     p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")

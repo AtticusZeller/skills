@@ -27,7 +27,7 @@ Work strictly inside the printed `worktree`.
 
 ## 3. Run baseline gates silently
 
-Collect the evidence required by the issue's Verification section on the final implementation. Run target-repo `AGENTS.md` gates (or the issue's narrowed scope) in order, stopping at the first failure. Keep passing checks silent (`Repo checks: PASS`); report failures, deviations, or narrowing only under `## Risks / Not Proven`. For runtime checks, run on a clean commit, keep local raw artifacts for review, and record the tested `head_sha`, scenarios, and artifact paths.
+Collect the evidence required by the issue's Verification section on the final implementation. Cover target-repo `AGENTS.md` gates (or the issue's narrowed scope) in order, stopping at the first failure. Credit matching evidence on the final tree; run uncovered gates. Keep raw results with the command or scenario, revision, environment and outcome for review. Bind runtime artifacts to a clean `head_sha`. In the PR, summarize passing gates as `Repo checks: PASS` and put failures, deviations or narrowing under `## Risks / Not Proven`.
 
 Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and check in the final commit); `show-me-your-work` (keep `decisions.tsv` local and distill `## Decisions` / `## Attention` into the PR body).
 

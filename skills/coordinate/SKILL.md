@@ -22,16 +22,16 @@ Add new coordination modes (such as parallel review, bakeoffs, or experiment loo
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-1. **Start a worker**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --start`
-2. **Resume or follow up in the same thread**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --send --to dispatch:<id>`
-3. **Escalate a blocker**: `python3 scripts/handoff.py stop-the-line ... --send`
-4. **Release after completion**: `orca orchestration worker-release --dispatch <id>`
+Track the latest dispatch or subagent ID by task and responsibility, including across Coordinator handoffs. Use `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ...`:
 
-Use native Orca CLI for anything outside those handoffs.
+- **Continue first** with `--send --to dispatch:<id>` (or steer/resume the same subagent), even after completion or window closure. Recover missing IDs via `worker-list`. Send the changed decision, scope or revision, new evidence and next action. Check the receipt: if Orca started fresh, supply missing context there, not in another worker.
+- **Start** with `--start` for first assignments, separate parallel work, required independence, explicit fresh starts or confirmed unrecoverable threads. State the reason. A send error alone is not permission to start over; follow `/orchestration` recovery.
+- **Transfer evidence** with `--evidence <text|@file>` for any role. Forward relevant command results and gaps from receipts, not whole transcripts. Give replacements the current target, decisions and remaining work too.
+- Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.
 
 ## 3. Batch related parallel work & guard merges
 
-- **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Route substantiated in-scope defects to the responsible Owner, return disputed blockers to the Verifier with counterevidence (never override an independent `FAIL` to `PASS`), and escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
+- **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Resume the responsible Owner to fix substantiated in-scope defects. Return fixes or counterevidence to the original Verifier; never override an independent `FAIL` to `PASS`. Escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
 - **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and run full checks plus one independent Verifier pass on that batch PR instead of repeating full verification per branch.
 - **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
 - **Retarget stacked PRs before merge**: when a child PR targets a parent PR branch, retarget the child PR to the default base (or merge the parent without `--delete-branch` until retargeted) before deleting the parent branch.

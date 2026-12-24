@@ -320,4 +320,36 @@ if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --tar
   fail "--start and --send together must fail"
 fi
 
+export ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/routes" ORCA_BODY_COPY="$tmp/mail"
+evidence="$tmp/checks.txt"
+printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
+for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
+  args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
+  case "$pair" in
+    issue-delivery/plan-issue) args+=(--goal 'Check quoting') ;;
+    refactoring/*) args+=(--contract 'Preserve quoted flags') ;;
+  esac
+  for route in start send; do
+    transport=(--start)
+    if [[ $route == send ]]; then transport=(--send --to dispatch:d42); fi
+    python3 "$handoff" "${args[@]}" "${transport[@]}"
+    grep -qxF -- '- Evidence:' "$tmp/mail" || fail "$pair $route lost evidence"
+    grep -qxF "  bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" "$tmp/mail" || fail "$pair $route lost check identity"
+    grep -qxF '  cli: pending' "$tmp/mail" || fail "$pair $route lost remaining work"
+    if [[ $route == start ]]; then
+      grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
+      grep -qxF "Read ${worker_md} before anything else." "$tmp/mail" || fail "$pair missing kickoff"
+    else
+      grep -qxF send "$tmp/routes" && grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
+      grep -qF 'Continue' "$tmp/mail" && grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing continuation or recovery instructions"
+      if grep -qF 'before anything else' "$tmp/mail"; then fail "$pair repeated kickoff"; fi
+    fi
+  done
+done
+if ORCA_EXIT_CODE=7 python3 "$handoff" "${args[@]}" --send --to dispatch:d42 2>"$tmp/resume.err"; then
+  fail 'failed continuation must surface to the Coordinator'
+else
+  [[ $? == 7 ]] && grep -qxF send "$tmp/routes" && cmp "$tmp/brief" "$tmp/mail" || fail 'failed continuation lost message or started a replacement'
+fi
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
