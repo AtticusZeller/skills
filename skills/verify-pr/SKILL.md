@@ -20,26 +20,25 @@ Trust green CI on `headRefOid` for static checks and existing tests (run only mi
 
 ## 2. Review one head
 
-Check out `headRefOid`. Read the confirmed issue, changed files in full and [review lenses](references/review-lenses.md). Prioritize architecture without changing the severity bar.
+Check out `headRefOid`. Read the confirmed issue, changed files in full and [review lenses](references/review-lenses.md). Allocate attention in this order: architecture and layer ownership → realistic end-to-end functionality → correctness and real-artifact evidence → performance and efficiency → contract, soft rules and docs. This sets review priorities, not severity or dispatch order.
 
 - **First review:** cover all three lenses yourself only for small, clearly low-risk changes. Otherwise dispatch `architecture`, `correctness` and `contract` in parallel.
 - **After FAIL:** keep the original review mode even for a small fix. Restart only affected specialists on the new head (in solo mode, recheck those lenses yourself). Repeat affected runtime checks.
-- **Lead:** verify default daily workflows end-to-end, including cross-module seams. Run missing probes once on real software and inspect actual outputs with `/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md). Audit valid same-SHA Owner artifacts instead of repeating runs. Separate independent checks from audited artifacts in `Tested`. Record unavailable hardware or real-world paths in `Not Covered (Gaps)` rather than substituting contrived mocks. Clean up temporary files.
+- **Lead:** exercise primary workflows end-to-end across module boundaries in the default environment. Test promised integrations, not speculative combinations of environment variables, non-default modes or synthetic configurations. Run the actual software or CLI for missing scenarios and inspect outputs and diffs (`/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md)).
+- **Runtime evidence:** audit the Owner's valid same-SHA raw artifacts instead of repeating identical runs. For `Execution: independent`, distinguish your runs from audited artifacts in `Tested`. Record unreproduced hardware or real-world paths in `Not Covered (Gaps)` rather than substituting contrived mocks. Clean up temporary files.
 
-### Local review receipts
-
-Before dispatching any subagent, run `python3 <this-skill>/scripts/review-receipt.py init --head-sha <sha>` once per round. Use the same absolute script path and `--dir <returned-dir> --head-sha <sha>` for every command below.
+**Local review receipts:** Before dispatching any subagent, run `python3 <this-skill>/scripts/review-receipt.py init --head-sha <sha>` once per round. Use the same absolute script path and `--dir <returned-dir> --head-sha <sha>` for every command below.
 
 1. Use fresh, independent general-purpose subagents with Python and a shared filesystem, read-only except for [their own receipts](references/review-lenses.md#internal-return-only). Supply the issue, summary, base, checkout, absolute lens path and assigned command (`review --role <role>` for specialists).
 2. After completion, use `collect --roles architecture correctness contract` for just the dispatched roles. Rely on collected JSON, not transcripts. Replace missing, invalid or unsupported reports; a file alone cannot clear a failed or refused task. Cover unavailable lenses yourself and disclose the fallback.
 3. In either mode, deduplicate and number all candidate `Blocking` findings, including your own. Send the set to a fresh **Challenger** to run `challenge --finding-id <n> --finding <text>` for each. Then run `collect --finding-ids <n> ...`. Check each finding and disposition against evidence, never by vote. Escalate unavailable independent challenge, unresolved material disputes or unexecutable contracts via `[STOP-THE-LINE]`.
 4. After adjudication or abort, remove only this round's directory once workers finish.
 
-**Verdict bar:** PASS promptly when all applicable checks hold in the default environment and stated scope. Block on even one substantiated contract violation, broken boundary, wrong behavior, real safety defect (including rare high-impact bugs) or proven efficiency regression. Exclude stylistic preferences, unpromised configurations, unaffected pre-existing issues outside scope and unverified claims. Attach a concrete visual path for visual findings and report honest gaps.
+**Verdict bar:** PASS promptly when all five checks hold in the default environment and stated scope. Block on even one substantiated contract violation, broken boundary, wrong behavior, real safety defect (including rare high-impact bugs) or proven efficiency regression. Exclude style preferences, out-of-scope issues and unverified claims at every severity. Keep minor findings non-blocking or omit them. Give a concrete artifact path for each visual finding (GUI, simulation or rendered output) and report honest gaps.
 
 ## 3. Validate and publish verdict (direct invocation only)
 
-Draft from the verbatim template, pass `check-verdict.sh` (enforces layout, gate consistency, `Execution`, visuals, and follow-up format), and publish:
+After adjudication, fill the verbatim template and validate the final verdict with `check-verdict.sh`. Publish that exact file, or return its contents unchanged when asked for a draft only:
 
 ```bash
 bash <this-skill>/scripts/patch-id.sh --template
@@ -47,4 +46,4 @@ bash <this-skill>/scripts/check-verdict.sh <verdict-file>
 gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<alt>...]
 ```
 
-File follow-up issues for `PASS+NOTES` non-blocking items, and reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
+File follow-up issues for `PASS+NOTES` non-blocking items. After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).

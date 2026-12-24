@@ -18,7 +18,12 @@ Map each confirmed acceptance criterion to evidence. Check scope, `AGENTS.md`, a
 
 ## Challenger
 
-Try to disprove the assigned candidate in full repository context. Check the base behavior, actual callers, scope, and what green CI really covers. Cite evidence for confirmation, disproof or exclusion; identify missing evidence if unresolved. A rare but demonstrated high-impact defect still counts.
+Try to disprove each candidate in full repository context. Trace actual callers and compare the base. Cite evidence for each disposition:
+
+- `disproved`: correct in context or ruled out by a passing CI check that covers the exact failure. A green suite alone is insufficient.
+- `out-of-scope`: outside the applicable contract, or pre-existing and unaffected by the PR unless explicitly in scope.
+- `unresolved`: evidence is insufficient; name the missing check.
+- `confirmed`: the evidence still establishes a defect after checking counterexamples. Rarity alone does not disprove it.
 
 ## Internal return only
 
