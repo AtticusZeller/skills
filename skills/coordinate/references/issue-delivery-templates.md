@@ -81,7 +81,7 @@ The examples show initial briefs. On continuation, omitted fields retain their p
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
 - Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
 - Not Covered (Gaps): <untested realistic scenarios or environments, or None.>
-- Findings: <None. | Blocking: `<path:line>` — expected vs actual, command and evidence (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
+- Findings: <None. | Blocking: `<path:line>` — contract conflict or failing command, inputs, expected vs actual and raw artifact (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
 
