@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: Multi-agent Coordinator router that orchestrates workflows through pluggable playbooks and a kickoff-injected worker contract. Keeps the Coordinator as the single human-facing and external publishing boundary while dispatched workers focus on local execution and structured receipts. Use for /coordinate in multi-agent work.
+description: Coordinate multi-agent delivery, design or refactoring. Resume existing workers, hand off evidence and own external communication. Use for /coordinate.
 disable-model-invocation: true
 ---
 
@@ -22,11 +22,11 @@ Add new coordination modes (such as parallel review, bakeoffs, or experiment loo
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-Track the latest dispatch or subagent ID by task and responsibility, including across Coordinator handoffs. Use `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ...`:
+Keep the latest dispatch or subagent ID per task and responsibility across handoffs. Use `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ...`:
 
-- **Continue first** with `--send --to dispatch:<id>` (or steer/resume the same subagent), even after completion or window closure. Recover missing IDs via `worker-list`. Send the changed decision, scope or revision, new evidence and next action. Check the receipt: if Orca started fresh, supply missing context there, not in another worker.
+- **Continue first** with `--send --to dispatch:<id>` (or steer/resume the same subagent), even after completion or window closure. Recover missing IDs via `worker-list`. Send only changes and the next action; omit unchanged `--goal`, `--contract` and limits. Announce contract updates; supply the new brief on a role change. If Orca reports `started_fresh`, restore missing context on the returned dispatch.
 - **Start** with `--start` for first assignments, separate parallel work, required independence, explicit fresh starts or confirmed unrecoverable threads. State the reason. A send error alone is not permission to start over; follow `/orchestration` recovery.
-- **Transfer evidence** with `--evidence <text|@file>` for any role. Forward relevant command results and gaps from receipts, not whole transcripts. Give replacements the current target, decisions and remaining work too.
+- **Transfer evidence** via `--evidence` for any role. Send a short summary with accessible artifact paths and gaps (`@file` embeds its contents). Include decisions and remaining work for replacements.
 - Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.
 
 ## 3. Batch related parallel work & guard merges

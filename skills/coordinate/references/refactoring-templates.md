@@ -2,6 +2,8 @@
 
 Markdown message templates used by [playbooks/refactoring.md](../playbooks/refactoring.md).
 
+The examples show initial briefs. On continuation, omitted fields retain their prior values.
+
 ## 1. Coordinator -> Worker (Dispatch Brief)
 
 ```markdown
@@ -37,7 +39,7 @@ Markdown message templates used by [playbooks/refactoring.md](../playbooks/refac
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
 - Gates: <PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
-- Pin & Equivalence Audit: <whether pin locks observable behavior; equivalence artifacts audited and checks run>
+- Pin & Equivalence Audit: <behavior pinned; Verifier's own equivalence command, result and artifact, or blocker>
 - Legacy Cleanup & Scope Audit: <old APIs/shims/string refs removed; zero unrequested behavior changes>
 - Reader-Load Verdict: <IMPROVED (<why>) | NOT IMPROVED (Blocking: <why>)>
 - Visuals: <local paths to rendered artifacts to attach, or N/A — <reason>>

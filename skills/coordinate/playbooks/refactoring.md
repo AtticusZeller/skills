@@ -33,7 +33,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
    - Dispatch one strictly read-only Verifier distinct from all Owners against PR `headRefOid` (`patch-id.sh` for rebase carry-forward). Alongside `/verify-pr`, Verifier independently audits five refactoring invariants and returns a Refactoring Verification Receipt (template 3):
      1. Behavior pin captures observable behavior prior to structural moves (not typecheck/lint only).
      2. Legacy APIs, dead branches, and renamed symbols have no leftover shims or stale non-code references.
-     3. Independently audit real-artifact equivalence, running missing cases (covering combined seams and deferred checks when batched).
+     3. The Verifier must independently run the real-artifact equivalence check, even with complete Owner evidence. For a batch, cover combined seams and deferred checks in that run.
      4. Net reader load decreased (layers or hidden mutable state); mark zero-benefit churn as `Blocking`.
      5. Zero unrequested behavior changes or speculative scope creep.
 

@@ -2,6 +2,8 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
+The examples show initial briefs. On continuation, omitted fields retain their prior values.
+
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
 ```markdown
@@ -58,7 +60,7 @@ Markdown message templates rendered by `scripts/handoff.py` and used by [playboo
 <Kickoff or continuation instruction from handoff.py>
 - Playbook: issue-delivery
 - Role: verify-pr
-- Target: <owner/repo>#<issue> (PR #<pr>)
+- Target: <owner/repo>#<issue>[, #<issue>...] (PR #<pr>)
 - Base / Worktree: <base branch> | <existing worktree path>
 - Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Overrides: <task-specific constraints, or empty>

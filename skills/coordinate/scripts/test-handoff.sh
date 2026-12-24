@@ -253,6 +253,7 @@ grep -qxF "[STOP-THE-LINE]" <<<"$stop_out" || fail "missing STOP-THE-LINE header
 cat >"$tmp/orca-stub" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$ORCA_ARGS_LOG"
+printf '%s\n' "$2" >>"$ORCA_ARGS_LOG.calls"
 body_file=""
 while (($#)); do
   if [[ "$1" == "--body-file" || "$1" == "--spec-file" ]]; then body_file="$2"; shift 2; continue; fi
@@ -325,12 +326,13 @@ evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
 for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
   args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
+  initial=(--start --overrides 'Remain offline')
   case "$pair" in
-    issue-delivery/plan-issue) args+=(--goal 'Check quoting') ;;
-    refactoring/*) args+=(--contract 'Preserve quoted flags') ;;
+    issue-delivery/plan-issue) initial+=(--goal 'Check quoting' --constraints 'Read only') ;;
+    refactoring/*) initial+=(--contract 'Preserve quoted flags') ;;
   esac
   for route in start send; do
-    transport=(--start)
+    transport=("${initial[@]}")
     if [[ $route == send ]]; then transport=(--send --to dispatch:d42); fi
     python3 "$handoff" "${args[@]}" "${transport[@]}"
     grep -qxF -- '- Evidence:' "$tmp/mail" || fail "$pair $route lost evidence"
@@ -342,14 +344,24 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
     else
       grep -qxF send "$tmp/routes" && grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
       grep -qF 'Continue' "$tmp/mail" && grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing continuation or recovery instructions"
-      if grep -qF 'before anything else' "$tmp/mail"; then fail "$pair repeated kickoff"; fi
+      if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Confirmed Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
+        fail "$pair repeated kickoff or reset omitted fields"
+      fi
     fi
   done
 done
-if ORCA_EXIT_CODE=7 python3 "$handoff" "${args[@]}" --send --to dispatch:d42 2>"$tmp/resume.err"; then
+if python3 "$handoff" dispatch --playbook refactoring --role owner "${rfc_args[@]}" --start --dry-run 2>/dev/null; then
+  fail 'new refactoring worker requires a pinned contract'
+fi
+followup=(dispatch --playbook issue-delivery --role verify-pr "${rfc_args[@]}" --send --to dispatch:d42)
+: >"$tmp/routes.calls"
+if ORCA_EXIT_CODE=7 python3 "$handoff" "${followup[@]}" --run 'Recheck quoting' --audit "$sha1 -> /tmp/run.log" --out "$tmp/recheck" 2>"$tmp/resume.err"; then
   fail 'failed continuation must surface to the Coordinator'
 else
-  [[ $? == 7 ]] && grep -qxF send "$tmp/routes" && cmp "$tmp/brief" "$tmp/mail" || fail 'failed continuation lost message or started a replacement'
+  [[ $? == 7 && $(cat "$tmp/routes.calls") == send ]] || fail 'failed continuation retried or changed status'
+  cmp "$tmp/recheck" "$tmp/mail" || fail 'failed continuation lost message'
+  grep -qxF '  - Run Clues: Recheck quoting' "$tmp/mail" || fail 'lost updated run scope'
+  grep -qxF "  - Audit: $sha1 -> /tmp/run.log" "$tmp/mail" || fail 'lost updated audit scope'
 fi
 
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

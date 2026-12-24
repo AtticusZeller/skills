@@ -16,7 +16,7 @@ When resuming an existing issue, inspect state via `issue-status.sh`:
 bash <this-skill>/scripts/issue-status.sh <issue> [--repo owner/repo] [--pr number]
 ```
 
-1. On resumption, build on verified findings and investigate only changes and gaps. Explore owning modules with `/how` and `/why` and read every file, interface, and invariant the change depends on; when relying on third-party libraries, inspect upstream source or probe first.
+1. Use `/how` and `/why` to read all affected files, interfaces and invariants. For library dependencies, inspect upstream source or probe first. On resumption, investigate only changes and gaps.
 2. Place changes in the owning module; for multi-subsystem or generic layers, define submodule decomposition and config-injection boundaries explicitly.
 3. For bugs, verify root cause with concrete reproduction and observed vs expected behavior first; for features, link existing RFCs or specs instead of restating them.
 4. Settle repo facts yourself; ask the human only what evidence cannot decide (scope, interfaces, acceptance).
