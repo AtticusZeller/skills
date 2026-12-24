@@ -322,6 +322,14 @@ if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --tar
 fi
 
 export ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/routes" ORCA_BODY_COPY="$tmp/mail"
+plan_route=(dispatch --playbook issue-delivery --role plan-issue --target 'example/repo#42' --base main --out "$tmp/plan")
+python3 "$handoff" "${plan_route[@]}" --start --goal 'Check quoting' --worktree /tmp/issue-42
+grep -qxF -- '- Base / Worktree: main | /tmp/issue-42' "$tmp/mail" || fail 'lost initial plan checkout'
+python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --evidence 'Recheck -n'
+grep -qxF -- '- Base / Worktree: main | unchanged (read-only)' "$tmp/mail" || fail 'continuation reset the plan checkout'
+python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --worktree /tmp/review-42
+grep -qxF -- '- Base / Worktree: main | /tmp/review-42' "$tmp/mail" || fail 'ignored updated plan checkout'
+
 evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
 for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do

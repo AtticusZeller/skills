@@ -101,11 +101,11 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
+    continuing = args.send and args.to and args.to.startswith("dispatch:")
 
     if playbook == "issue-delivery" and role == "plan-issue":
-        worktree = read_value(
-            args.worktree, "worktree", required=False, default=DEFAULT_PLAN_WORKTREE
-        )
+        default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
+        worktree = read_value(args.worktree, "worktree", required=False, default=default)
     else:
         worktree = read_value(args.worktree, "worktree")
 
@@ -117,7 +117,6 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
-    continuing = args.send and args.to and args.to.startswith("dispatch:")
     kickoff = f"Read {WORKER_CONTRACT} before anything else."
     if continuing:
         kickoff = (
