@@ -332,7 +332,9 @@ grep -qxF -- '- Base / Worktree: main | /tmp/review-42' "$tmp/mail" || fail 'ign
 
 evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
+dispatch_help="$(python3 "$handoff" dispatch --help)"
 for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
+  grep -F "${pair%/*}: " <<<"$dispatch_help" | grep -qwF "${pair#*/}" || fail "dispatch help missing $pair"
   args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
   initial=(--start --overrides 'Remain offline')
   case "$pair" in

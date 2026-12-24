@@ -359,13 +359,28 @@ def build_parser() -> argparse.ArgumentParser:
         prog="handoff.py",
         description=(
             "Validate, render, and optionally send or start structured coordinate handoffs. "
-            "Every value option accepts @path to read multiline content from a file. "
+            "Body fields such as --evidence accept @path to embed file contents. "
             "Pass extra Orca flags after '--' when using --start or --send."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_disp = sub.add_parser("dispatch", help="Render Coordinator -> Worker Dispatch Brief")
+    roles = "\n".join(
+        f"  {playbook}: {', '.join(sorted(names))}" for playbook, names in DISPATCH_ROLES.items()
+    )
+    p_disp = sub.add_parser(
+        "dispatch",
+        help="Render Coordinator -> Worker Dispatch Brief",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"Playbooks and roles:\n{roles}",
+        epilog=(
+            "Continue: --send --to dispatch:<id> (omit unchanged optional brief fields)\n"
+            "Start locally: --start -- --environment local --worktree current --agent <id>\n"
+            "Use an installed Orca ID (e.g. antigravity for AgY, pi or codex). Flags after --\n"
+            "go to Orca; --worktree before -- only describes the checkout in the brief.\n"
+            "Use --evidence @file to embed selected facts. Without --start/--send, render only."
+        ),
+    )
     p_disp.add_argument("--playbook", required=True, choices=DISPATCH_ROLES)
     p_disp.add_argument("--role", required=True)
     p_disp.add_argument(
@@ -376,7 +391,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--goal", help="Required on plan-issue kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
     p_disp.add_argument(
-        "--evidence", help="Any role: command, revision, environment, result, artifact and gaps"
+        "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
     )
     p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")

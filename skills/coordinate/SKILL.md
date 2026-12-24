@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Coordinate
 
-Route multi-agent work through a playbook while keeping the Coordinator as the single human-facing voice and external publishing boundary.
+The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use `python3 scripts/handoff.py dispatch --help` once for syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
 
 ## 1. Pick a playbook
 
@@ -16,24 +16,25 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 | Issue delivery | Investigate, plan, implement, and verify a repo issue or related parallel batch | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
-Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
-
 ## 2. Worker lifecycle via `handoff.py`
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-For multi-owner or multi-round work, keep one compact handoff in the existing private run or task notes. Update it on dispatch and return, including your own probes:
+For multi-owner or multi-round work, keep one compact private handoff per delivery across chats and Runs. Use private task notes or a private file outside the checkout. Pass its location to the next Coordinator. The active Coordinator alone updates these rows on assignment and return, including its own probes:
 
-- **Who continues**: issue/slice → responsibility, latest dispatch or agent ID, owning Run, worktree, head, confirmed criteria link and next action. Keep Owners and the independent Verifier available through the fix loop.
-- **What remains**: check → scope, tested inputs/revision, environment, executor, running job or result and raw artifact path. Replace superseded entries; retain unresolved failures.
+| Record | Key | Current facts |
+|---|---|---|
+| Work | repo + issue(s)/PR | confirmed criteria link, current head, open blockers, next action |
+| Route | slice + responsibility + reviewer slot | agent, owning Run, worktree, latest dispatch or thread ID, last delta sent and receipt |
+| Check | command/scenario + scope + inputs + revision + environment | one executor, assigned / running (job ID) / passed / failed, observed result and raw artifact pointer |
 
-On takeover, read that handoff and the latest delta, refresh mutable state and recover only missing facts. A new Coordinator does not reset assignments. If the original Run owns a thread, route through it where possible; don't assume an ID grants access.
+On takeover read the handoff and latest delta. Refresh mutable state, reconcile pending jobs and recover only missing facts. Match returns to the assignment and tested version. Keep unresolved failures; never let stale results replace current ones.
 
-Use `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ...`:
-
-- **Continue first** with `--send --to dispatch:<id>` (or steer/resume the same subagent), even after completion or window closure. Recover missing IDs via `worker-list`. Send only changes and the next action; omit unchanged `--goal`, `--contract` and limits. Announce contract updates; supply the new brief on a role change. If Orca reports `started_fresh`, restore missing context on the returned dispatch.
-- **Start** with `--start` for first assignments, separate parallel work, required independence, explicit fresh starts or confirmed unrecoverable threads. State the reason. A send error alone is not permission to start over; follow `/orchestration` recovery.
-- **Assign each check once** across the Coordinator, Owners and Verifier. Before probing or delegating, credit matching results and follow pending jobs to completion instead of launching another copy. Name one executor for each gap before parallel dispatch. Pass each recipient its share of results, in-flight work and gaps via `--evidence` (paths, not raw logs).
+- **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
+- **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
+- **Checkpoint** new assignments and results before sending. Send once per recipient and record the returned ID and status. On timeout, reconcile delivery before retrying; follow `/orchestration` recovery.
+- **Share facts** via `--evidence`: on continuation send only changes since that recipient’s last delivery and the next action. Cite raw artifacts by reference. Announce contract updates; brief new roles. Never forward the handoff, its path, peer opinions or verdicts.
+- **Assign each gap once** before parallel dispatch. Before probing or delegating, credit matching results and follow pending jobs; keep explicit independent reproductions separate. Split mixed models by perspective under one Lead unless the playbook or human requires separate verdicts. Even then share checks, not judgments.
 - Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.
 
 ## 3. Batch related parallel work & guard merges

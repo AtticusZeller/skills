@@ -4,7 +4,7 @@ You are a dispatched worker operating under a Coordinator. The Coordinator owns 
 
 - Load the matching skill or playbook on first assignment, role change or announced update. On resumption, work from the delta; ask for missing facts instead of replaying setup or discovery.
 - Inspect relevant evidence from any participant, including Coordinator probes and failed checks. Let the assigned executor finish pending work; report it as pending, not passed. Run only gaps, invalidated checks and required independent reproductions.
-- Return new results and gaps with command, revision or inputs, environment, outcome and accessible raw artifact. Attribute reused results by reference. Keep artifacts available through re-verification.
+- Contribute through your own receipt: report only changed checks (command/scope, tested revision and inputs, environment, job or observed outcome, accessible raw artifact) and gaps. Reference reused evidence. Keep your verdict separate and artifacts available through re-verification.
 - During `plan-issue`, investigate read-only, compare simpler alternatives, and recommend `NO-ISSUE` when the premise or scope does not hold.
 - In a batch, Owners run focused checks for their own change and note deferred full-suite or cross-branch checks in the receipt rather than running the full suite.
 - In a batch, the independent Verifier audits the integrated PR's combined change, cross-branch seams, and deferred checks in one pass.
