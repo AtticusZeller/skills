@@ -16,7 +16,7 @@ Fetch issue, PR metadata, and diff via `gh`. Proceed when the issue is `OPEN` an
 bash <this-skill>/scripts/patch-id.sh --repo <path> --base <remote>/<base> --head <head-sha> [--compare <prior-patch-id>]
 ```
 
-Credit green CI on `headRefOid` and original local results matching the clean head, inputs and environment. For uncovered `AGENTS.md` gates, run only missing cases when the subsets provably cover the gate; otherwise run the full gate. Always perform required independent reproductions. A failed gate means `[VERDICT: FAIL]`.
+Before running anything, map `AGENTS.md` gates and acceptance scenarios to green CI or original artifacts from any executor. Check clean head, inputs, environment and actual output against the expected behavior. Run only uncovered or invalidated checks and explicitly required independent reproductions. Use a provable complement for partial coverage, otherwise the full affected gate. A failed gate means `[VERDICT: FAIL]`.
 Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: rebase-carry-forward`, skipping §2) only when `--compare` exits `0`, gates are green, and the base diff does not affect the PR's runtime behavior.
 
 ## 2. Review one head
@@ -24,9 +24,9 @@ Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: reb
 Check out `headRefOid`. On first review read the confirmed issue, changed files in full and [review lenses](references/review-lenses.md). Allocate attention in this order: architecture and layer ownership → realistic end-to-end functionality → correctness and real-artifact evidence → performance and efficiency → contract, soft rules and docs. This sets review priorities, not severity or dispatch order.
 
 - **First review:** cover all three lenses yourself only for small, clearly low-risk changes. Otherwise dispatch `architecture`, `correctness` and `contract` in parallel.
-- **After FAIL:** keep the original review mode even for a small fix. Review the delta and its impact. Resume only the affected specialists with the new head and a new receipt directory (in solo mode, recheck those lenses yourself). Recheck affected runtime paths.
-- **Lead:** exercise primary workflows end-to-end across module boundaries in the default environment. Test promised integrations, not speculative combinations of environment variables, non-default modes or synthetic configurations. Run the actual software or CLI for missing scenarios and inspect outputs and diffs (`/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md)).
-- **Runtime evidence:** audit the Owner's valid same-SHA raw artifacts instead of repeating identical runs. For `Execution: independent`, distinguish your runs from audited artifacts in `Tested`. Record unreproduced hardware or real-world paths in `Not Covered (Gaps)` rather than substituting contrived mocks. Clean up temporary files.
+- **After FAIL:** keep the original review mode even for a small fix. Review the delta and its impact. Resume only affected specialists on the new head with fresh receipts (solo: recheck those lenses yourself). Audit post-fix runs first. Keep earlier scoped results only when the diff proves their inputs and dependencies unchanged and the gate permits it. Never relabel an old run as new-head evidence.
+- **Lead:** independently judge primary workflows end-to-end in the default environment. When matching evidence covers them, issue the verdict without rerunning tests, scripts or CLI probes. For gaps, exercise the real integration and inspect outputs and diffs (`/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md)).
+- **Evidence:** distinguish your runs from audited results in `Tested`. Record unavailable real-world paths in `Not Covered (Gaps)`. For each blocker return the command, inputs, expected vs actual result and raw evidence path. Keep it outside the temporary review directory until resolved.
 
 **Local review receipts:** Before dispatching any subagent, run `python3 <this-skill>/scripts/review-receipt.py init --head-sha <sha>` once per round. Use the same absolute script path and `--dir <returned-dir> --head-sha <sha>` for every command below.
 

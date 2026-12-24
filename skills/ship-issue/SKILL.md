@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 1. Check entry gate and create worktree
 
-Fetch the issue via `gh`; proceed when `OPEN`, `[CONFIRMED]`, and free of open `[STOP-THE-LINE]` (otherwise hand back to `/plan-issue` or the human). Create/reuse the worktree and fetch the PR template:
+Refresh the issue via `gh`; proceed when `OPEN`, `[CONFIRMED]`, and free of open `[STOP-THE-LINE]` (otherwise hand back to `/plan-issue` or the human). On a fix round, confirm the existing checkout and continue there. For initial setup:
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
@@ -27,11 +27,11 @@ Work strictly inside the printed `worktree`.
 
 ## 3. Verify the final tree
 
-Cover the issue's Verification criteria and applicable `AGENTS.md` gates in order. Credit matching results on the final tree, run only the gaps and required independent checks, and stop at the first failure. Keep raw results with the command or scenario, revision, environment and outcome for review. Bind runtime artifacts to a clean `head_sha`. In the PR, summarize passing gates as `Repo checks: PASS` and put failures, deviations or narrowing under `## Risks / Not Proven`.
+Cover the issue's Verification criteria and applicable `AGENTS.md` gates in order. Credit matching results from any executor, run only gaps and required independent checks, and stop at the first failure. Keep raw results with the command or scenario, revision, environment and outcome for review. Bind runtime artifacts to a clean `head_sha`. In the PR, summarize passing gates as `Repo checks: PASS` and put failures, deviations or narrowing under `## Risks / Not Proven`.
 
 Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and check in the final commit); `show-me-your-work` (keep `decisions.tsv` local and distill `## Decisions` / `## Attention` into the PR body).
 
 ## 4. Push, publish PR (solo mode), and answer verification
 
 1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template—filling `## Summary` as a concise human-review walkthrough (changed modules, core design/flow, and review focus)—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
-2. On `/verify-pr` findings, resolve substantiated defects at their root and add regression coverage for real repros; challenge unsupported or out-of-scope requests with evidence, escalate contract changes to the human, re-run affected gates, push, and reply in 3–5 lines (status, PR link, head SHA, risks/gaps).
+2. On `/verify-pr` findings, use a verified failure on the current inputs as the pre-fix reproduction. Fix the cause, add regression coverage and check the affected paths once on the fixed version. Push and return the delta, head and evidence. Dispute unsupported findings with evidence; escalate contract changes.

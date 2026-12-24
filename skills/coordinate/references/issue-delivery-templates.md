@@ -73,7 +73,7 @@ The examples show initial briefs. On continuation, omitted fields retain their p
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL]
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
-- Gates: <CI green | audited or executed local gates PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
+- Gates: <executed, credited or pending checks with source and revision; failed or blocked checks with evidence>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Acceptance Criteria: all-met | unmet-fix | unmet-needs-human
 - Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
@@ -81,7 +81,7 @@ The examples show initial briefs. On continuation, omitted fields retain their p
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
 - Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
 - Not Covered (Gaps): <untested realistic scenarios or environments, or None.>
-- Findings: <None. | Blocking: `<path:line>` — ... (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
+- Findings: <None. | Blocking: `<path:line>` — expected vs actual, command and evidence (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
 
