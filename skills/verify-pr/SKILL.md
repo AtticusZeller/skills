@@ -39,11 +39,10 @@ Check out `headRefOid`. On first review read the confirmed issue, changed files 
 
 ## 3. Validate and publish verdict
 
-The publisher (Coordinator or solo Lead) reuses or opens authorized follow-up issues for `PASS+NOTES` first. Include each reference in the verdict. Use `--post` only when authorized. Omit it for local validation or a draft.
+The publisher (Coordinator or solo Lead) edits the existing draft or starts from `patch-id.sh --template`. For `PASS+NOTES`, append `(follow-up: #123)` to each note using its actual issue number before validation. Reuse existing issues or create them when authorized. To validate and publish once with permission:
 
 ```bash
-bash <this-skill>/scripts/patch-id.sh --template
-bash <this-skill>/scripts/check-verdict.sh <verdict-file> [--post <PR-URL> [--attach <file>#<alt>...]]
+bash <this-skill>/scripts/check-verdict.sh <verdict-file> --post <PR-URL> [--attach <file>#<alt>...]
 ```
 
-After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
+For a draft only, pass the file alone. After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
