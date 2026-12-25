@@ -2,7 +2,7 @@
 
 Markdown message templates used by [playbooks/refactoring.md](../playbooks/refactoring.md).
 
-The script adds a local `Reply` command for receipt roles on kickoff or `--reply`. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+On kickoff or `--reply`, the script attaches the worker contract, playbook, verifier Skill when applicable and a `Reply` command for receipt roles. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Worker (Dispatch Brief)
 
@@ -10,7 +10,7 @@ The script adds a local `Reply` command for receipt roles on kickoff or `--reply
 <Kickoff or continuation instruction from handoff.py>
 - Playbook: refactoring
 - Role: <scout | owner | verifier>
-- Target: <owner/repo>#<issue> (or <repo>@<base> for unissued refactor; add PR #<pr> when verifier)
+- Target: <owner/repo>#<issue> (add PR #<pr> for review)
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
 - Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Pinned Contract & Target Shape: <observable behavior to preserve; target modules/types/call graph>

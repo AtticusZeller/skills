@@ -8,9 +8,9 @@ disable-model-invocation: true
 
 Give a repository a repeatable, cold-reader runtime verification skill (`verify-<repo>`) that `ship-issue` and `verify-pr` can discover and run.
 
-## 1. Survey and confirm (read-only)
+## 1. Survey the repository (read-only)
 
-Inspect the repo's real surfaces, startup/isolation requirements, and existing failure modes without editing files; ask only what cannot be observed, and note any broken base startup to fix first. File a contract issue via `/plan-issue` covering `verify-<repo>` (and any base fixes), wait for `[CONFIRMED]`, then work in its `/ship-issue` worktree.
+Inspect the repo's real surfaces, startup/isolation requirements, and existing failure modes without editing files; ask only what cannot be observed, and note any broken base startup to fix first. When authorized, record `verify-<repo>` and any in-scope base fixes via `/plan-issue`, then work in the `/ship-issue` worktree.
 
 ## 2. Author `verify-<repo>`
 

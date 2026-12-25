@@ -1,16 +1,16 @@
 ---
 name: ship-issue
-description: Implement a confirmed GitHub issue in a dedicated worktree and drive one pull request (or pushed branch receipt when dispatched under /coordinate) to ready state. Create or reuse the issue worktree, verify the final change using existing evidence where applicable, and follow CI. Use for /ship-issue on a confirmed issue.
+description: Implement authorized work from an open GitHub issue in its dedicated worktree, verify the final change and prepare a PR or delivery receipt. Use for /ship-issue or Issue delivery.
 disable-model-invocation: true
 ---
 
 # Ship Issue
 
-**1 issue = 1 owner = 1 pull request.** Implement a confirmed issue in a dedicated worktree, pass repo gates, and deliver one ready PR (under `/coordinate`, return a Delivery Receipt instead of writing to GitHub). Leave merging, issue edits, and closing to the human.
+Each implementation issue has one Owner. Work in its dedicated checkout and pass the assigned gates. In solo mode, deliver one ready PR per issue. Under `/coordinate`, return a Delivery Receipt for integration. Leave Issue updates to the planning agent or Coordinator. Merge only with user authorization.
 
 ## 1. Check entry gate and create worktree
 
-Run `start-task.sh` once to check the issue and get its contract and checkout. It requires an open implementation issue with `[CONFIRMED]` as the latest status. Return rejected issues to `/plan-issue` or the human. For fixes, refresh issue status and continue in the existing checkout.
+For authorized implementation, run `start-task.sh` once to read the Issue and prepare its checkout. It requires an open, non-RFC Issue with no unresolved `[STOP-THE-LINE]`. Use the Issue as context within the requested scope. For fixes, refresh state and reuse the checkout.
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
@@ -20,7 +20,7 @@ Work strictly inside the printed `worktree`.
 
 ## 2. Implement and escalate broken assumptions
 
-- Implement the confirmed scope in the owning modules and cover realistic behavior.
+- Implement the authorized scope in the owning modules and cover realistic behavior.
 - If an assumption fails, a contract is undefined, or base changes invalidate the plan, halt affected items and escalate with `[STOP-THE-LINE]` (blocked items, observed evidence, options).
 - Before final verification, simplify only code, prompts, and docs you authored for this change where it clearly reduces reader load (`/principle-minimize-reader-load`): remove unnecessary nesting or cross-section duplication, converge each file to its role by citing rather than copying facts owned elsewhere, favor explicit clarity over brevity, and preserve behavior exactly.
 

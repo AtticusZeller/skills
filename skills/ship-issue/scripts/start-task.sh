@@ -7,7 +7,7 @@ Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
        start-task.sh --template
 
 Run inside a checkout of the repository the issue belongs to (main checkout or any of
-its worktrees). Verifies the issue is OPEN, non-[RFC], and latest status [CONFIRMED]
+its worktrees). Checks for an OPEN non-[RFC] issue without an unresolved [STOP-THE-LINE]
 before fetching or mutating git state. Matches the remote for <owner/repo>, fetches it,
 refuses to overwrite a behind or diverged local branch, creates or reuses fixed branch
 issue-<N> and worktree ~/worktrees/<repo>/issue-<N> (or --dir), prints resolved metadata
@@ -110,14 +110,10 @@ issue_payload="$(jq -er --arg issue "$issue" --arg repo "$repo" '
         | map(select((.isMinimized // false) | not))
         | sort_by(.createdAt // "")
         | map((.body // "") | gsub("\r"; "") | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)) | (.[0] // "")
-              | capture("^\\[(?<m>CONFIRMED|STOP-THE-LINE|READY-FOR-CONFIRM)\\](?:\\s|$)")?.m // empty)
+              | capture("^\\[(?<m>STOP-THE-LINE|RESOLVED|CONFIRMED)\\](?:\\s|$)").m)
         | (.[-1] // "")) as $m
       | if $m == "STOP-THE-LINE" then
           error("issue #\($issue) in \($repo) has an open [STOP-THE-LINE]; resolve it via /plan-issue before starting a task")
-        elif $m == "READY-FOR-CONFIRM" then
-          error("issue #\($issue) in \($repo) is awaiting confirmation ([READY-FOR-CONFIRM]); wait for [CONFIRMED] before starting a task")
-        elif $m != "CONFIRMED" then
-          error("issue #\($issue) in \($repo) is not [CONFIRMED]; confirm the issue contract before starting a task")
         else
           "issue_title=\($title)" +
           ((.body // "" | gsub("\r"; "")) as $b |

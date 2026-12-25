@@ -4,30 +4,30 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 
 ## Scope & Routing Boundaries
 
-- **Behavior-preserving only**: if the refactor uncovers a real bug or missing feature, split it out as a follow-up issue and ship the structural reshape first against the pinned contract.
+- **Behavior-preserving only**: if the refactor uncovers a real bug or missing feature, report it separately for follow-up and keep the reshape within the pinned contract.
 - **Behavior-changing redesign**: name it explicitly and route to [playbooks/issue-delivery.md](issue-delivery.md) (starting with `/design-rfc`).
-- **Large cross-cutting migration**: decompose via `/design-rfc` and phased `/plan-issue` slices (one verifiable PR per phase, non-overlapping worktree scopes, optional `/show-me-your-work` decision log), then run this playbook per phase or group related parallel slices into one batch PR.
+- **Large cross-cutting migration**: decompose via `/design-rfc` and phased `/plan-issue` slices (non-overlapping worktree scopes, optional `/show-me-your-work` decision log), then run this playbook per phase or group related parallel slices into one batch PR.
 
 ## Workflow
 
-1. **Ground, shape & confirm contract (Coordinator, optional read-only Scout)**:
+1. **Establish the contract (Coordinator, optional read-only Scout)**:
    - Trace affected modules via `/how`, `/why`, and `/blast-radius` (parallel read-only Scouts when wide) to establish ownership, historical rationale, and non-grep risks.
    - Name the missing domain structure per `/principle-model-the-domain`. Leave clear local code alone unless the reshape deletes branches or invalid states rather than adding indirection.
    - State the target module layout, types, and call graph; when the reshape crosses a function or module boundary, settle interfaces via `/architect` (or `/design-rfc` for cross-cutting boundaries) first.
-   - For GitHub-tracked work, record the preserved contract, target shape, and non-goals via `/plan-issue` and wait for `[CONFIRMED]`; for an unissued refactor explicitly requested by the human, state the contract once before dispatch. Group related parallel slices into one batch before dispatch.
+   - For work with a GitHub Issue, record the contract, target shape and non-goals via `/plan-issue`. Group related slices before dispatch.
 
 2. **Dispatch Owner (worktree execution)**:
-   - Use `handoff.py dispatch --playbook refactoring --role owner --contract <contract>`. Owner works in an isolated worktree (`start-task.sh` from `/ship-issue` when issue-tracked, or `~/worktrees/<repo>/<branch>`).
+   - For an open, unblocked Issue, use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with `--playbook refactoring --role owner --contract <contract>` in the Issue worktree. For [issue-free work](issue-free.md), state the contract once. Include the behavior pin, equivalence checks and reader-load criteria in the brief. Require independent equivalence runs for reviews. For local-only work return the evidence and stop before step 3.
    - Owner executes in strict sequence:
      1. **Pin behavior first**: write characterization tests, snapshots, or an equivalence harness asserting observable behavior (`/principle-test-behavior-not-implementation`) before moving structure. Typecheck and lint are not a pin.
      2. **Subtract before adding** (`/principle-subtract-before-you-add`): delete dead code, collapse single-caller wrappers, drop redundant validators, and remove orphan references. Revert speculative cleanups that do not serve the target shape.
      3. **Reshape & delete legacy APIs in one wave** (`/principle-migrate-callers-then-delete-legacy-apis`): move in small steps that keep the pin green, migrate every caller and delete the old API without compatibility shims or dual paths, and spot-check renames across strings, docs, and tests.
      4. **Prove equivalence & check reader load** (`/principle-minimize-reader-load`): prove unchanged behavior on the real artifact (old-vs-new output diff, replayed baseline, or target-repo runtime check via `verify-<repo>` or `runtime-surfaces.md`), or run focused slice equivalence checks and note deferred cross-slice/full-artifact checks when batched. Revert any reshape that fails to reduce layers or hidden mutable state.
-     5. **Order commits & polish** (`/principle-sequence-verifiable-units`): rebase into small green slices (subtraction, then reshape, then cleanup), cover baseline checks silently (or focused slice checks plus deferred-check notes when batched), clean stale comments (`/clean-comments` when applicable), push the branch, and return a Refactoring Receipt (template 2).
+     5. **Order commits & polish** (`/principle-sequence-verifiable-units`): rebase into small green slices (subtraction, then reshape, then cleanup), cover baseline checks silently (or focused slice checks plus deferred-check notes when batched), and clean stale comments (`/clean-comments` when applicable). For Issue delivery, return a Refactoring Receipt (template 2) after the authorized branch push.
    - If an uncovered bug, missing contract, or failed assumption blocks safe completion, halt affected work and send `[STOP-THE-LINE]` (template 4) without folding behavior changes in.
 
-3. **Publish PR (Coordinator)**:
-   - For a batch, integrate the related slice branches into one combined PR linking all included issues. Synthesize Owner's Refactoring Receipt(s) into a concise PR body (`start-task.sh --template` from `/ship-issue`) summarizing the structural reshape, behavior pin, equivalence proof (or deferred batch checks), and reader-load delta, then open or update the PR on GitHub.
+3. **Publish PR (Coordinator, when authorized)**:
+   - For a batch, integrate the related slice branches into one combined PR linking all included issues. Use `start-task.sh --template` from `/ship-issue`, omitting `Closes` for issue-free work. Open or update the PR with the structural changes, behavior pin, equivalence proof (or deferred batch checks) and reader-load delta.
 
 4. **Dispatch independent Verifier (`/verify-pr` + refactoring audit)**:
    - Dispatch one strictly read-only Verifier distinct from all Owners against PR `headRefOid` (`patch-id.sh` for rebase carry-forward). Alongside `/verify-pr`, Verifier independently audits five refactoring invariants and returns a Refactoring Verification Receipt (template 3):
@@ -40,6 +40,6 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 5. **Handle verdict & relay to human (Coordinator)**:
    - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and resume the Verifier for targeted re-verification.
    - On `PASS` or `PASS+NOTES`: track split-out bugs, follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
-   - On `[STOP-THE-LINE]`: align with the human, update the contract/issue, and re-confirm before resuming.
+   - On `[STOP-THE-LINE]`: resolve blockers before resuming. Ask only for outstanding scope decisions. Update the Issue when applicable.
 
 Adapted from `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

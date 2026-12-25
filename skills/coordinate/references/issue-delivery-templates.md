@@ -39,7 +39,7 @@ On kickoff or `--reply` the script attaches the current worker and role instruct
 - Target: <owner/repo>#<issue>
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
 - Evidence: <relevant results, artifact pointers and gaps, if supplied>
-- Confirmed Deltas: <changes made during human alignment since the plan receipt, or None.>
+- Scope Deltas: <changes to the authorized scope since the plan receipt, or None.>
 - Overrides: <task-specific constraints, or None.>
 ```
 

@@ -1,6 +1,6 @@
 # Read-only review lenses
 
-Trace the assigned lens beyond the diff at the pinned head. Report evidence (`path:line`, expected vs actual impact) and missing probes. Work independently without delegating. The Lead owns runtime checks, severity and publication.
+Trace the assigned lens beyond the diff at the pinned head. Report evidence (`path:line`, expected vs actual impact) and missing probes. Work independently without delegating. The Lead owns runtime checks, severity and the verdict. Follow [publication ownership](../SKILL.md#3-validate-and-publish-verdict).
 
 ## Architecture
 
@@ -14,7 +14,7 @@ Check logic, computations and data transformations against the contract using re
 
 ## Contract
 
-Map each confirmed acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change.
+Map each applicable acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change.
 
 ## Challenger
 

@@ -22,13 +22,13 @@ On macOS, read `references/macos-bootstrap.md` and run `bash scripts/bootstrap-d
 
 ## Doctor
 
-To check an already configured Linux or macOS machine against the repo, run `bash scripts/doctor.sh` from the git checkout of the skills repo. The installed copy in `~/skillsets/machine` also works: it finds the checkout through that skillset's `skills-lock.json`. Then:
+From the repository root run `bash skills/bootstrap-dev-machine/scripts/doctor.sh`. From the installed skill directory run `bash scripts/doctor.sh`. It locates the checkout via the skillset lockfile.
 
 1. Show the user the report. Relay the printed install commands for missing tools or skills; do not install them unprompted. `EXTRA` is informational only.
-2. For `claude-agents` or `antigravity-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user with AskUserQuestion which way to go: repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
+2. For `claude-agents` or `antigravity-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user to choose repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
 3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
-   - A `STALE` skill is fixed by rerunning `scripts/install-skills.sh` from the checkout: it reinstalls personal skills and removes skillset or bundle skills still installed globally.
+   - From the repo root, refresh one stale personal skill with `bash scripts/install-skills.sh --skill <name>`. Use full installation to remove relocated copies.
 4. Repo changes follow the repository's `AGENTS.md`: validate, then commit and push only after the user confirms.
 
 | Items | Rule |

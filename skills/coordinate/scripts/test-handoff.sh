@@ -41,8 +41,8 @@ ship_disp="$(python3 "$handoff" dispatch \
   --target "example/repo#42" \
   --base main \
   --worktree /tmp/wt-42 \
-  --deltas "Keep default timeout unchanged per human confirmation")"
-grep -qxF -- "- Confirmed Deltas: Keep default timeout unchanged per human confirmation" <<<"$ship_disp" || fail "missing Confirmed Deltas"
+  --deltas "Keep default timeout unchanged")"
+grep -qxF -- "- Scope Deltas: Keep default timeout unchanged" <<<"$ship_disp" || fail "missing Scope Deltas"
 
 if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "example/repo" --base main --worktree /tmp/wt 2>/dev/null; then
   fail "ship-issue dispatch without #<issue> must fail"
@@ -346,11 +346,14 @@ grep -qxF -- '- Base / Worktree: main | /tmp/review-42' "$tmp/mail" || fail 'ign
 evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
 dispatch_help="$(python3 "$handoff" dispatch --help)"
-for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
+for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-pr refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
   grep -qwF "${pair#*/}" <<<"$(grep -F "${pair%/*}: " <<<"$dispatch_help")" || fail "dispatch help missing $pair"
   args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
   initial=(--start --overrides 'Remain offline')
   case "$pair" in
+    issue-free/verify-pr)
+      args=(dispatch --playbook issue-free --role verify-pr --target 'demo/app (PR #43)' --base main --worktree current --evidence "@$evidence" --out "$tmp/brief")
+      initial+=(--goal 'Check quoting against the agreed CLI behavior') ;;
     issue-delivery/plan-issue) initial+=(--goal 'Check quoting' --constraints 'Read only') ;;
     refactoring/*) initial+=(--contract 'Preserve quoted flags') ;;
   esac
@@ -363,6 +366,11 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
     grep -qxF '  cli: pending' "$tmp/mail" || fail "$pair $route lost remaining work"
     if [[ $route == start ]]; then
       reply="$(sed -n 's/^- Reply: //p' "$tmp/mail")"
+      if [[ $pair == issue-free/verify-pr ]]; then
+        grep -qF -- 'verify-pr/SKILL.md' "$tmp/mail" || fail 'missing PR verification skill'
+        grep -qF -- 'Check quoting against the agreed CLI behavior' "$tmp/mail" || fail 'missing issue-free criteria'
+        [[ $reply == *'verification-receipt --playbook issue-free '* ]] || fail 'missing issue-free PR receipt'
+      fi
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
       grep -qxF "### Source: ${worker_md}" "$tmp/mail" || fail "$pair missing kickoff"
     else
@@ -371,7 +379,7 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
       grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
       grep -qF 'Continue' "$tmp/mail" || fail "$pair missing continuation"
       grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing recovery instructions"
-      if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Confirmed Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
+      if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Scope Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
         fail "$pair repeated kickoff or reset omitted fields"
       fi
     fi
@@ -570,30 +578,32 @@ grep -qxF -- '--json' "$tmp/routes" || fail 'lost raw JSON flag'
 grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
 printf '%s' "$raw" | cmp - "$tmp/raw-full.out" || fail 'changed raw Orca output'
 
-local_args=(dispatch --playbook local --target demo/app --base main --worktree current --goal 'Fix archive cleanup')
+issue_free_args=(dispatch --playbook issue-free --target demo/app --base main --worktree current --goal 'Fix archive cleanup')
 for role in owner verifier; do
-  python3 "$handoff" "${local_args[@]}" --role "$role" --start --effort low
-  grep -qxF -- "- Role: $role" "$tmp/mail" || fail "missing local $role"
-  grep -qxF -- '### Source: '"${script_dir%/scripts}/playbooks/local.md" "$tmp/mail" || fail 'missing local instructions'
-  if grep -Eq '^(- Reply:|### Source: .*/(ship-issue|verify-pr)/)' "$tmp/mail"; then fail 'local role used a tracked contract'; fi
+  python3 "$handoff" "${issue_free_args[@]}" --role "$role" --start --effort low
+  grep -qxF -- "- Playbook: issue-free" "$tmp/mail" || fail "wrong playbook for $role"
+  grep -qxF -- "- Role: $role" "$tmp/mail" || fail "missing issue-free $role"
+  grep -qxF -- '### Source: '"${script_dir%/scripts}/playbooks/issue-free.md" "$tmp/mail" || fail 'missing issue-free instructions'
+  if grep -Eq '^(- Reply:|### Source: .*/(ship-issue|verify-pr)/)' "$tmp/mail"; then fail 'issue-free role used an Issue receipt'; fi
   python3 - "$tmp/routes" <<'PY'
 from pathlib import Path
 import sys
 args = Path(sys.argv[1]).read_text().splitlines()
 assert args[4:] == ['--environment', 'local', '--worktree', 'current', '--agent', 'antigravity', '--model', 'm1', '--effort', 'low'], args
 PY
-  python3 "$handoff" "${local_args[@]}" --role "$role" --send --to dispatch:d1
+  python3 "$handoff" "${issue_free_args[@]}" --role "$role" --send --to dispatch:d1
+  grep -qF -- 'playbooks/issue-free.md' "$tmp/mail" || fail 'missing issue-free recovery path'
   if grep -q '^### Source:' "$tmp/mail"; then fail 'continuation repeated role text'; fi
 done
-python3 "$handoff" "${local_args[@]}" --role owner --start --agent pi --model m2 -- --task-title 'Keep title'
+python3 "$handoff" "${issue_free_args[@]}" --role owner --start --agent pi --model m2 -- --task-title 'Keep title'
 grep -qxF -- 'Keep title' "$tmp/routes" || fail 'dropped start arguments'
 if grep -qxF -- --effort "$tmp/routes"; then fail 'effort invented for unsupported model'; fi
-python3 "$handoff" "${local_args[@]}" --role owner --start -- --agent pi --model m1 --effort low
+python3 "$handoff" "${issue_free_args[@]}" --role owner --start -- --agent pi --model m1 --effort low
 grep -qxF -- low "$tmp/routes" || fail 'explicit native effort lost'
 : >"$tmp/routes.calls"
 reject_start() {
   local rc=0
-  python3 "$handoff" "${local_args[@]}" --role owner --out "$tmp/invalid-start" "$@" 2>"$tmp/error" || rc=$?
+  python3 "$handoff" "${issue_free_args[@]}" --role owner --out "$tmp/invalid-start" "$@" 2>"$tmp/error" || rc=$?
   [[ $rc == 2 && ! -e $tmp/invalid-start && ! -s $tmp/routes.calls ]] || fail "invalid launch reached output: $*"
 }
 reject_start --start --agent agy
@@ -613,8 +623,16 @@ reject_start --start --target 'demo/app#0'
 reject_start --start --target 'demo/app#42'
 reject_start --start --target 'https://github.com/demo/app/issues/42'
 reject_start --start --target 'https://github.com/demo/app/pull/42'
-tracked=(dispatch --playbook issue-delivery --role verify-pr --base main --worktree current)
-python3 "$handoff" "${tracked[@]}" --target 'https://github.com/demo/app/issues/42 (PR #43)' >"$tmp/url-brief"
+pr_only=(dispatch --playbook issue-free --role verify-pr --base main --worktree current --goal 'Preserve CLI output')
+python3 "$handoff" "${pr_only[@]}" --target https://github.com/demo/app/pull/43 >"$tmp/pr-brief"
+for target in 'demo/app' 'demo/app#42' 'demo/app#42 (PR #43)' 'demo/app (PR #0)' 'https://github.com/demo/app/pull/0'; do
+  if python3 "$handoff" "${pr_only[@]}" --target "$target" --start --out "$tmp/invalid-start" 2>/dev/null; then fail "invalid issue-free PR: $target"; fi
+done
+pr_receipt=(verification-receipt --playbook issue-free --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates green --execution independent --layered-audit clean --runs smoke --owner-artifacts none --visuals none --gaps none --findings none --decision merge)
+if python3 "$handoff" "${pr_receipt[@]}" 2>/dev/null; then fail 'missing acceptance criteria status'; fi
+if python3 "$handoff" "${pr_receipt[@]}" --criteria-status unmet-fix 2>/dev/null; then fail 'issue-free PASS with unmet criteria'; fi
+issue_review=(dispatch --playbook issue-delivery --role verify-pr --base main --worktree current)
+python3 "$handoff" "${issue_review[@]}" --target 'https://github.com/demo/app/issues/42 (PR #43)' >"$tmp/url-brief"
 for repo in team/merge-pr team/pr team/infra.pr; do
   for role in ship-issue verify-pr; do
     target="$repo#42"
@@ -624,7 +642,7 @@ for repo in team/merge-pr team/pr team/infra.pr; do
   done
 done
 for target in 'https://github.com/demo/app/pull/42' 'demo/app PR #42' 'demo/app PR#42' 'PR#42' 'https://github.com/demo/app/issues/0'; do
-  if python3 "$handoff" "${tracked[@]}" --target "$target" 2>/dev/null; then fail "invalid Issue: $target"; fi
+  if python3 "$handoff" "${issue_review[@]}" --target "$target" 2>/dev/null; then fail "invalid Issue: $target"; fi
 done
 for role in ship-issue verify-pr; do
   if python3 "$handoff" dispatch --playbook issue-delivery --role "$role" --target 'a/b#0 (PR #5)' --worktree current --base main --start --out "$tmp/invalid-start" 2>/dev/null; then fail 'accepted placeholder Issue'; fi

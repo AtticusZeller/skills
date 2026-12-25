@@ -8,7 +8,7 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 - Register external skill dependencies in `manifests/skills.json` rather than vendoring source, unless the user explicitly approves a maintained mirror; keep secrets and local-machine artifacts out of git.
 - Give repeatable multi-step setups one idempotent executable entry point; store fixed or generated files in `assets/` and deploy them via deterministic scripts rather than Markdown fences.
 - Use `scripts/` only for deterministic helpers meant to be run directly; add new validation or handoff scripts when a real mistake class repeats (via `/correct`) rather than writing speculative glue scripts.
-- Keep atomic workflow skills (`design-rfc`, `plan-issue`, `ship-issue`, `verify-pr`) self-contained for solo use with positive framing; keep multi-agent routing, worker kickoff contracts, and external publishing ownership inside `skills/coordinate/` (`SKILL.md` router + `references/worker.md` + `playbooks/`).
+- Keep atomic workflow skills (`design-rfc`, `plan-issue`, `ship-issue`, `verify-pr`) self-contained for solo use with positive framing; keep multi-agent routing, worker kickoff contracts, and external publishing ownership in the [Coordinator](skills/coordinate/SKILL.md), its [worker contract](skills/coordinate/references/worker.md) and playbooks.
 - Put cross-skill global rules (language, reporting, engineering ownership) in `skills/bootstrap-dev-machine/assets/agents/common.md` rather than duplicating patches across skills; keep `L1–L5` layer labels scoped to `correct` and use concrete terms in daily workflow skills and templates.
 - Keep skills to workflow contracts and judgment for strong models: state each rule once at its reader's layer (router vs worker vs playbook), defer format enforcement to scripts, and omit defensive common-sense caveats.
 - Submit every system or skill prompt edit by PR. Before merging, run `/eval` for these edits and new or substantially changed skills. Compare baseline and candidate on identical real tasks and edge cases in fresh sessions. Refine and shorten, then retest the final text. Show the intended behavior change or preserved behavior and gaps in the PR using tool traces and artifacts.
@@ -18,13 +18,14 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 | Path | Owns / Interfaces |
 |---|---|
 | `skills/<name>/` | Personal skills (`SKILL.md`, `agents/openai.yaml`, optional `scripts/`, `assets/`, `references/`, `playbooks/`) |
-| `manifests/skills.json` | Registry and scopes (`global`, `skillset`, `bundle`, `external-managed`) |
+| `manifests/skills.json` | Skill sources and install scopes (`global`, `skillset`, `bundle`) |
 | `scripts/` | Validation (`validate-skills.sh`, `skills-manifest.mjs`), installers (`install-skills.sh`, `install-bundle.sh`), `setup-context7.sh` |
 
 ## Gate Commands
 
 | Check | Command |
 |---|---|
+| Docs and allowlist | `bash skills/repo-docs/scripts/check-docs.sh docs --readme --agents` |
 | Scoped validation (skill-only edits) | `bash scripts/validate-skills.sh --changed` (or `--skill <name>`) |
 | Scoped local sync (skill-only edits) | `bash scripts/install-skills.sh --changed` (or `--skill <name>`) |
 | Full validation (`scripts/`, `manifests/`, new/moved skills) | `bash scripts/validate-skills.sh` |
@@ -33,9 +34,9 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 
 ## Workflow Hooks
 
-- **Small edits to existing skills**: sync only affected skills with `bash scripts/install-skills.sh --changed` (or `--skill <name>`) and run scoped validation `bash scripts/validate-skills.sh --changed` (or `--skill <name>`) instead of full validation/reinstall.
+- **Existing skills**: use scoped checks and sync. `--changed` selects working-tree edits. Add `--base <ref>` for committed changes or use `--skill <name>` to exclude unrelated edits.
 - **Adding or moving a skill**: create `skills/<name>/{SKILL.md,agents/openai.yaml}`, add its scope to `manifests/skills.json` (manual-only unless it should trigger implicitly), run `/eval`, run full validation (`bash scripts/validate-skills.sh`), and install locally with `bash scripts/install-skills.sh`.
-- **Publishing**: confirm `git status --short` contains only intended files, push to `main`, then run post-push discovery.
+- **Publishing**: all changes to `main` require a PR, including issue-free work. Review the diff before pushing the topic branch. After an authorized squash merge, run post-push discovery.
 
 ## Enforcement
 
