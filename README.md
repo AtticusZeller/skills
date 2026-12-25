@@ -57,7 +57,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md) or [issue-free](skills/coordinate/playbooks/issue-free.md) work; all changes to `main` go through a PR. See [experiments](docs/experiments.md). |
+| [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md) or [issue-free](skills/coordinate/playbooks/issue-free.md) workflows. See [experiments](docs/experiments.md). |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Investigate a request and write scope, tasks, and acceptance criteria. |
 | [ship-issue](skills/ship-issue/SKILL.md) | Implement an authorized task in a dedicated worktree, verify it, and prepare a PR. |
@@ -78,13 +78,7 @@ Follow the [OfficeCLI installation guide](https://github.com/iOfficeAI/OfficeCLI
 
 ## Maintenance
 
-For small edits to existing skills, run `bash scripts/validate-skills.sh --skill <name>` (or `--changed` for working-tree edits; add `--base <ref>` for committed changes). Run full validation for new or moved skills and changes under `scripts/` or `manifests/`:
-
-```bash
-bash scripts/validate-skills.sh
-```
-
-After publishing, verify that `npx skills add AtticusZeller/skills --list --full-depth` lists the skills.
+See [AGENTS.md](AGENTS.md) for repository validation commands, PR requirements, and publishing checks.
 
 ## Safety
 
