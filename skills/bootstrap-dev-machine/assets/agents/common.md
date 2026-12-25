@@ -24,8 +24,8 @@
 - Use named variables for long or repeated values in commands.
 - Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for search, exploration, and editing.
 - Use file-read tools (`read` / `read_file`) in parallel to read full and multimodal files.
-- Keep command output concise. Filter, aggregate, and compute locally before returning only task-relevant information.
-- Capture large or unpredictable outputs needed for further inspection in temporary files. Return a brief summary and file path, then reuse saved outputs on demand.
+- Print short command outputs directly. Prefer capturing large or unpredictable outputs in temporary files, returning the path and a brief preview in the same call.
+- Reuse saved outputs for subsequent reads, filtering, or analysis instead of rerunning the original command.
 - Run simple commands inline and multiline one-offs via heredoc. If only the result is requested, keep reusable helpers in a temp directory by default. Save deliverables in their intended locations.
 
 ## Library Docs
