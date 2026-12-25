@@ -281,15 +281,14 @@ def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, st
         format_field("Status", status),
         format_field("Branch / Head SHA", f"{branch} (`{head_sha}`)"),
     ]
-    if args.runtime_in_checks and playbook != "issue-delivery":
-        die("--runtime-in-checks requires issue-delivery")
+    if args.runtime_in_checks:
+        if playbook != "issue-delivery":
+            die("--runtime-in-checks requires issue-delivery")
+        args.runtime_evidence = "See Checks Run"
     if playbook == "issue-delivery":
         lines.append(format_field("Summary of Changes", read_value(args.summary, "summary")))
         lines.append(format_field("Checks Run", checks))
-        if args.runtime_in_checks:
-            lines.append(format_field("Runtime Evidence", "See Checks Run"))
-        else:
-            receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
+        receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
     else:
         lines.append(format_field("Structure Changed", read_value(args.structure, "structure")))
         receipt_fields(args, lines, {"pin": "Behavior Pin", "legacy_deleted": "Legacy APIs Deleted"})

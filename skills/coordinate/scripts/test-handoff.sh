@@ -529,9 +529,12 @@ linked=(delivery-receipt --playbook issue-delivery --branch release --head-sha "
   --summary 'J42 blocked' --checks 'J42 fail exit=1 out/J42.log' --runtime-in-checks --risks 'do not release')
 for prior in '' "$sha2"; do
   reply="$(python3 "$handoff" "${linked[@]}" ${prior:+--since "$prior"} --json)"
-  jq -e '.outcome == "failed" and (.body | contains("Runtime Evidence: See Checks Run") and
+  jq -e --arg prior "$prior" '.outcome == "failed" and (.body |
+    (if $prior == "" then (contains("Changes since:") | not) else contains("Changes since: " + $prior) end) and
+    contains("Runtime Evidence: See Checks Run") and
     contains("J42 fail exit=1 out/J42.log") and (split("out/J42.log") | length == 2))' <<<"$reply" >/dev/null || fail 'lost linked failure'
 done
+if python3 "$handoff" "${linked[@]}" --since bad --out "$tmp/conflict" 2>/dev/null; then fail 'linked evidence skipped SHA validation'; fi
 if python3 "$handoff" "${linked[@]}" --runtime-evidence none --out "$tmp/conflict" 2>/dev/null; then fail 'two evidence sources'; fi
 if python3 "$handoff" delivery-receipt --playbook refactoring --branch release --status BLOCKED --head-sha "$sha1" \
     --structure changed --pin snapshot --legacy-deleted none --equivalence failed --reader-load lower --reverted none \
