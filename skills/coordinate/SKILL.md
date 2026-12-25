@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Coordinate
 
-The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use `python3 scripts/handoff.py dispatch --help` for missing syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
+The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use the inline `issue-delivery` dispatch syntax below for routine sends; run `python3 scripts/handoff.py dispatch --help` only for unfamiliar playbooks, errors, or missing syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
 
 ## 1. Pick a playbook
 
@@ -30,9 +30,12 @@ For multi-owner or multi-round work, keep one compact private handoff per delive
 
 On takeover read the handoff and latest delta. Refresh mutable state, reconcile pending jobs and recover only missing facts. Match returns to the assignment and tested version. Keep unresolved failures; never let stale results replace current ones.
 
+Routine `issue-delivery` dispatch:
+- `python3 scripts/handoff.py dispatch --playbook issue-delivery --role <plan-issue|ship-issue|verify-pr> --target <ref> --base <branch> [--worktree <path>] [--evidence <facts|@file>] [--overrides <notes>] <role flags> --json (--start -- <orca flags> | --send --to dispatch:<id> [--reply])`
+- Role flags: `plan-issue` (`--goal` required on kickoff, `[--constraints]`, `--worktree` optional); `ship-issue` (`[--deltas]`, `--worktree` required); `verify-pr` (`[--run]`, `[--audit]`, `--worktree` required). On continuation (`--send --to dispatch:<id>`), omit unchanged optional brief fields; add `--reply` on role change or lost context.
 - **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. For offline or subagent continuations, render with `dispatch --resume`. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
 - **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
-- **Checkpoint** new assignments and results before sending. Send once per recipient with `--json` before `--`. Record returned IDs and advance the Route on continuation. `accepted` confirms transport only. Reconcile `unknown` against Orca before retrying.
+- **Update handoff once after dispatch**: send once per recipient with `--json` before `--`, then record incoming receipt facts, outgoing assignment facts, returned IDs, and the advanced Route in a single handoff update (update directly on non-dispatch handoff/closeout turns). `accepted` confirms transport only; reconcile `unknown` against Orca before retrying.
 - **Share facts** via `--evidence`: on continuation send only changes since that recipient’s last delivery and the next action. Cite raw artifacts by reference. Put each tested revision, result and path here once. Refer to the job in the action. Announce updates and add `--reply` on role change or lost context. Never forward the handoff, its path, peer opinions or verdicts.
 - **Assign each gap once** before parallel dispatch. Before probing or delegating, credit matching results and follow pending jobs; keep explicit independent reproductions separate. Split mixed models by perspective under one Lead unless the playbook or human requires separate verdicts. Even then share checks, not judgments.
 - Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.
