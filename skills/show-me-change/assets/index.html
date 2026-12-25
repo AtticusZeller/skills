@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Show Me Change</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23086958%22/%3E%3Cpath%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20d%3D%22M7%209h18M7%2016h7M7%2023h7m7-8v10m-5-5h10%22/%3E%3C/svg%3E"
+    />
     <style>
       :root {
         --paper: #fff;
@@ -1812,6 +1816,8 @@
         document.body.append(composer)
         syncQuoteCards()
       }
+      const needsRebind = (source) =>
+        !bySha.has(source.commit) || source.expected_item_version !== data.versions.items[source.item]
       function openEditor(context, target, restoredKey) {
         if (editor.disabled || !target?.isConnected) return
         const { reply, commit, quote, file, line, item } = context
@@ -1819,7 +1825,7 @@
         const previous = drafts.get(key)
         if (item && !file)
           context.expected_item_version = previous?.source?.expected_item_version ?? data.versions.items[item]
-        const stale = item && !file && context.expected_item_version !== data.versions.items[item]
+        const stale = item && !file && needsRebind(context)
         writing = { context, key }
         const choices = $('#recoverCommit')
         choices.hidden = !stale
@@ -1898,7 +1904,7 @@
             !draft.body.trim()
           )
             continue
-          const stale = source.expected_item_version !== data.versions.items[item.id]
+          const stale = needsRebind(source)
           markup += `<div class="saved-quote"><button class="quiet" data-action="restore-quote" data-draft="${esc(key)}">${stale ? '说明已更新 · 找回草稿' : '继续编辑草稿'} · ${short(source.commit)}</button>
           ${stale ? `<blockquote>${esc(source.quote)}</blockquote><p>${esc(draft.body)}</p>` : ''}</div>`
         }
