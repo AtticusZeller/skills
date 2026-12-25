@@ -1,12 +1,12 @@
 ---
 name: coordinate
-description: Multi-agent Coordinator router that orchestrates workflows through pluggable playbooks and a kickoff-injected worker contract. Keeps the Coordinator as the single human-facing and external publishing boundary while dispatched workers focus on local execution and structured receipts. Use for /coordinate in multi-agent work.
+description: Coordinate multi-agent delivery, design or refactoring. Resume existing workers, hand off evidence and own external communication. Use for /coordinate.
 disable-model-invocation: true
 ---
 
 # Coordinate
 
-Route multi-agent work through a playbook while keeping the Coordinator as the single human-facing voice and external publishing boundary.
+The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use `python3 scripts/handoff.py dispatch --help` once for syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
 
 ## 1. Pick a playbook
 
@@ -16,23 +16,31 @@ Route multi-agent work through a playbook while keeping the Coordinator as the s
 | Issue delivery | Investigate, plan, implement, and verify a repo issue or related parallel batch | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
-Add new coordination modes (such as parallel review, bakeoffs, or experiment loops) by adding one file under `playbooks/` and one row here.
-
 ## 2. Worker lifecycle via `handoff.py`
 
 Default to `/orchestration` (Orca workers) for execution and review roles (`Owner`, `Verifier`), falling back to subagents only when Orca is unavailable or for local read-only scouting.
 
-1. **Start a worker**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --start`
-2. **Resume or follow up in the same thread**: `python3 scripts/handoff.py dispatch --playbook <pb> --role <role> ... --send --to dispatch:<id>`
-3. **Escalate a blocker**: `python3 scripts/handoff.py stop-the-line ... --send`
-4. **Release after completion**: `orca orchestration worker-release --dispatch <id>`
+For multi-owner or multi-round work, keep one compact private handoff per delivery across chats and Runs. Use private task notes or a private file outside the checkout. Pass its location to the next Coordinator. The active Coordinator alone updates these rows on assignment and return, including its own probes:
 
-Use native Orca CLI for anything outside those handoffs.
+| Record | Key | Current facts |
+|---|---|---|
+| Work | repo + issue(s)/PR | confirmed criteria link, current head, open blockers, next action |
+| Route | slice + responsibility + reviewer slot | agent, owning Run, worktree, latest dispatch or thread ID, last delta sent and receipt |
+| Check | command/scenario + scope + inputs + revision + environment | one executor, assigned / running (job ID) / passed / failed, observed result and raw artifact pointer |
+
+On takeover read the handoff and latest delta. Refresh mutable state, reconcile pending jobs and recover only missing facts. Match returns to the assignment and tested version. Keep unresolved failures; never let stale results replace current ones.
+
+- **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
+- **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
+- **Checkpoint** new assignments and results before sending. Send once per recipient and record the returned ID and status. On timeout, reconcile delivery before retrying; follow `/orchestration` recovery.
+- **Share facts** via `--evidence`: on continuation send only changes since that recipient’s last delivery and the next action. Cite raw artifacts by reference. Announce contract updates; brief new roles. Never forward the handoff, its path, peer opinions or verdicts.
+- **Assign each gap once** before parallel dispatch. Before probing or delegating, credit matching results and follow pending jobs; keep explicit independent reproductions separate. Split mixed models by perspective under one Lead unless the playbook or human requires separate verdicts. Even then share checks, not judgments.
+- Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.
 
 ## 3. Batch related parallel work & guard merges
 
-- **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Route substantiated in-scope defects to the responsible Owner, return disputed blockers to the Verifier with counterevidence (never override an independent `FAIL` to `PASS`), and escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
-- **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and run full checks plus one independent Verifier pass on that batch PR instead of repeating full verification per branch.
+- **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Send accepted defects to the original Owner with cited evidence: contract and location for static findings, failing case and raw artifact for runtime failures. Return only the fix delta and fresh evidence or counterevidence to the original Verifier; never override an independent `FAIL` to `PASS`. Escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
+- **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and cover combined gates and cross-branch seams in one independent batch review.
 - **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
 - **Retarget stacked PRs before merge**: when a child PR targets a parent PR branch, retarget the child PR to the default base (or merge the parent without `--delete-branch` until retargeted) before deleting the parent branch.
 

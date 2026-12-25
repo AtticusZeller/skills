@@ -1,12 +1,10 @@
 interface:
   display_name: "Verify PR"
   short_description: >-
-    Review a PR cold on headRefOid across architecture, realistic functionality,
-    correctness, efficiency, rules, and PR accuracy, then post a verdict.
+    Review a PR independently or resume verification after fixes.
   default_prompt: >-
-    Use $verify-pr to review this pull request cold on headRefOid across
-    architecture, realistic functionality, correctness, efficiency, and rules,
-    then validate/post the verdict (or return a Verification Receipt under
-    /coordinate).
+    Use $verify-pr on headRefOid. Start cold for the first review; on recheck,
+    resume affected reviewers and verify the delta. Validate and publish the verdict or
+    return a Verification Receipt under /coordinate.
 policy:
   allow_implicit_invocation: false

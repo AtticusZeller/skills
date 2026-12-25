@@ -2,17 +2,19 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
+The examples show initial briefs. On continuation, omitted fields retain their prior values.
+
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
 ```markdown
-Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+<Kickoff or continuation instruction from handoff.py>
 - Playbook: issue-delivery
 - Role: plan-issue
 - Target: <owner/repo> (or <owner/repo>#<issue> when re-planning)
 - Base / Worktree: <base branch> | <read-only (no implementation worktree yet)>
+- Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Goal: <original user goal or observed problem>
 - Constraints: <repo/RFC boundaries, non-goals, authorization scope, or None.>
-- Evidence: <primary logs, traces, failing paths, or None.>
 - Overrides: <task-specific constraints, or None.>
 ```
 
@@ -31,11 +33,12 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ## 3. Coordinator -> Owner (`ship-issue` Dispatch Brief / Resume)
 
 ```markdown
-Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+<Kickoff or continuation instruction from handoff.py>
 - Playbook: issue-delivery
 - Role: ship-issue
 - Target: <owner/repo>#<issue>
 - Base / Worktree: <base branch> | <existing worktree path or "create via start-task.sh">
+- Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Confirmed Deltas: <changes made during human alignment since the plan receipt, or None.>
 - Overrides: <task-specific constraints, or None.>
 ```
@@ -46,7 +49,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Status: READY-FOR-PR | READY-FOR-REVERIFY | BLOCKED
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix>
-- Checks Run: <gates run and pass status; detail only failures or narrowing>
+- Checks Run: <new and audited checks with evidence pointers; note any deferred gates>
 - Runtime Evidence: <None, or `head_sha` | scenarios | local raw artifact paths>
 - Risks / Not Proven: <anomalies, uncovered paths, or None.>
 ```
@@ -54,11 +57,12 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ## 5. Coordinator -> Verifier (`verify-pr` Dispatch Brief)
 
 ```markdown
-Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
+<Kickoff or continuation instruction from handoff.py>
 - Playbook: issue-delivery
 - Role: verify-pr
-- Target: <owner/repo>#<issue> (PR #<pr>)
+- Target: <owner/repo>#<issue>[, #<issue>...] (PR #<pr>)
 - Base / Worktree: <base branch> | <existing worktree path>
+- Evidence: <relevant results, artifact pointers and gaps, if supplied>
 - Overrides: <task-specific constraints, or empty>
   - Run Clues: <optional hints; defaults to Verifier deciding independently>
   - Audit: <Owner runtime head_sha and scenario -> artifact paths, or None.>
@@ -69,7 +73,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 ```markdown
 - Verdict: [VERDICT: PASS|PASS+NOTES|FAIL]
 - Head SHA / Patch ID: `<40-char-head-sha>` | `<40-char-patch-id>` (rebase_of: `<sha>` if carry-forward)
-- Gates: <CI green | local fallback PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
+- Gates: <executed, credited or pending checks with source and revision; failed or blocked checks with evidence>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Acceptance Criteria: all-met | unmet-fix | unmet-needs-human
 - Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
@@ -77,7 +81,7 @@ Read <abs-path-to-coordinate-skill>/references/worker.md before anything else.
 - Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
 - Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
 - Not Covered (Gaps): <untested realistic scenarios or environments, or None.>
-- Findings: <None. | Blocking: `<path:line>` — ... (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
+- Findings: <None. | Blocking: `<path:line>` — contract conflict or failing command, inputs, expected vs actual and raw artifact (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra scenario>
 ```
 

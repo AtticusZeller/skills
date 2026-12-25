@@ -22,11 +22,22 @@ DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
-DISPATCH_ROLES = {
-    "issue-delivery": {"plan-issue", "ship-issue", "verify-pr"},
-    "refactoring": {"scout", "owner", "verifier"},
-    "design-first": {"rfc-reviewer"},
+DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
+    "issue-delivery": {
+        "plan-issue": ("goal", "constraints"),
+        "ship-issue": ("deltas",),
+        "verify-pr": ("run", "audit"),
+    },
+    "refactoring": {
+        "scout": ("contract",),
+        "owner": ("contract",),
+        "verifier": ("contract",),
+    },
+    "design-first": {
+        "rfc-reviewer": (),
+    },
 }
+DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
 COORDINATE_ROOT = Path(__file__).resolve().parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 
@@ -99,13 +110,26 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     if role not in valid_roles:
         die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
 
+    allowed = valid_roles[role]
+    invalid = [
+        f"--{opt}"
+        for opt in DISPATCH_EXCLUSIVE_OPTIONS
+        if getattr(args, opt) is not None and opt not in allowed
+    ]
+    if invalid:
+        usable = "/".join([*(f"--{opt}" for opt in allowed), "--overrides"])
+        die(
+            f"{', '.join(invalid)} not allowed for {playbook}/{role}; "
+            f"use {usable} (and shared --evidence)"
+        )
+
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
+    continuing = args.send and args.to and args.to.startswith("dispatch:")
 
     if playbook == "issue-delivery" and role == "plan-issue":
-        worktree = read_value(
-            args.worktree, "worktree", required=False, default=DEFAULT_PLAN_WORKTREE
-        )
+        default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
+        worktree = read_value(args.worktree, "worktree", required=False, default=default)
     else:
         worktree = read_value(args.worktree, "worktree")
 
@@ -117,60 +141,56 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
+    kickoff = f"Read {WORKER_CONTRACT} before anything else."
+    if continuing:
+        kickoff = (
+            "Continue under the existing scope and worker contract. "
+            f"Read {WORKER_CONTRACT} only if absent from context or an update is announced. "
+            "Recover missing context before acting."
+        )
     lines = [
-        f"Read {WORKER_CONTRACT} before anything else.",
+        kickoff,
         format_field("Playbook", playbook),
         format_field("Role", role),
         format_field("Target", target),
         format_field("Base / Worktree", f"{base} | {worktree}"),
     ]
 
+    def field(option: str, label: str, *, required: bool = False) -> None:
+        raw = getattr(args, option)
+        if continuing and raw is None:
+            return
+        value = read_value(raw, option, required=required, default="None.")
+        lines.append(format_field(label, value))
+
+    if args.evidence is not None or role == "plan-issue":
+        field("evidence", "Evidence")
+
     if playbook == "design-first":
         playbook_path = COORDINATE_ROOT / "playbooks/design-first.md"
         lines.append(format_field("Review instructions", str(playbook_path)))
         if args.overrides:
-            lines.append(format_field("Overrides", read_value(args.overrides, "overrides")))
-    elif playbook == "issue-delivery":
-        if role == "plan-issue":
-            lines.append(format_field("Goal", read_value(args.goal, "goal")))
-            lines.append(
-                format_field(
-                    "Constraints",
-                    read_value(args.constraints, "constraints", required=False, default="None."),
-                )
-            )
-            lines.append(
-                format_field(
-                    "Evidence",
-                    read_value(args.evidence, "evidence", required=False, default="None."),
-                )
-            )
-            lines.append(
-                format_field(
-                    "Overrides",
-                    read_value(args.overrides, "overrides", required=False, default="None."),
-                )
-            )
-        elif role == "verify-pr":
-            run_scope = read_value(
-                args.run, "run", required=False, default=DEFAULT_VERIFY_RUN_CLUES
-            )
-            audit_scope = read_value(args.audit, "audit", required=False, default="None.")
-            extra = read_value(args.overrides, "overrides", required=False, default="")
-            header = f"- Overrides: {extra}" if extra else "- Overrides:"
-            lines.append(header)
-            lines.append(f"  - Run Clues: {run_scope}")
-            lines.append(f"  - Audit: {audit_scope}")
-        else:
-            deltas = read_value(args.deltas, "deltas", required=False, default="None.")
-            overrides = read_value(args.overrides, "overrides", required=False, default="None.")
-            lines.append(format_field("Confirmed Deltas", deltas))
-            lines.append(format_field("Overrides", overrides))
+            field("overrides", "Overrides")
+    elif playbook == "refactoring":
+        field("contract", "Pinned Contract & Target Shape", required=True)
+        field("overrides", "Out of Scope / Overrides")
+    elif role == "verify-pr":
+        if not continuing or args.overrides or args.run or args.audit:
+            extra = read_value(args.overrides, "overrides", required=False)
+            lines.append(f"- Overrides: {extra}" if extra else "- Overrides:")
+        if not continuing or args.run:
+            run = read_value(args.run, "run", required=False, default=DEFAULT_VERIFY_RUN_CLUES)
+            lines.append(f"  - Run Clues: {run}")
+        if not continuing or args.audit:
+            audit = read_value(args.audit, "audit", required=False, default="None.")
+            lines.append(f"  - Audit: {audit}")
     else:
-        contract = read_value(args.contract, "contract")
-        overrides = read_value(args.overrides, "overrides", required=False, default="None.")
-        lines.append(format_field("Pinned Contract & Target Shape", contract))
-        lines.append(format_field("Out of Scope / Overrides", overrides))
+        if role == "plan-issue":
+            field("goal", "Goal", required=True)
+            field("constraints", "Constraints")
+        else:
+            field("deltas", "Confirmed Deltas")
+        field("overrides", "Overrides")
 
     subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
     return "\n".join(lines) + "\n", subject, "dispatch", None
@@ -363,25 +383,44 @@ def build_parser() -> argparse.ArgumentParser:
         prog="handoff.py",
         description=(
             "Validate, render, and optionally send or start structured coordinate handoffs. "
-            "Every value option accepts @path to read multiline content from a file. "
+            "Body fields such as --evidence accept @path to embed file contents. "
             "Pass extra Orca flags after '--' when using --start or --send."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_disp = sub.add_parser("dispatch", help="Render Coordinator -> Worker Dispatch Brief")
+    roles = "\n".join(
+        f"  {playbook}: {', '.join(sorted(names))}" for playbook, names in DISPATCH_ROLES.items()
+    )
+    p_disp = sub.add_parser(
+        "dispatch",
+        help="Render Coordinator -> Worker Dispatch Brief",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"Playbooks and roles:\n{roles}",
+        epilog=(
+            "Continue: --send --to dispatch:<id> (omit unchanged optional brief fields)\n"
+            "Start locally: --start -- --environment local --worktree current --agent <id>\n"
+            "Use an installed Orca ID (e.g. antigravity for AgY, pi or codex). Flags after --\n"
+            "go to Orca; --worktree before -- only describes the checkout in the brief.\n"
+            "Use --evidence @file to embed selected facts. Without --start/--send, render only."
+        ),
+    )
     p_disp.add_argument("--playbook", required=True, choices=DISPATCH_ROLES)
     p_disp.add_argument("--role", required=True)
-    p_disp.add_argument("--target", required=True)
+    p_disp.add_argument(
+        "--target", required=True, help="For verify-pr: 'org/repo#12, #13 (PR #14)' (issues first)"
+    )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
-    p_disp.add_argument("--goal", help="Required for issue-delivery/plan-issue")
+    p_disp.add_argument("--goal", help="Required on plan-issue kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
-    p_disp.add_argument("--evidence", help="Primary evidence pointers for plan-issue")
+    p_disp.add_argument(
+        "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
+    )
     p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
-    p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")
-    p_disp.add_argument("--contract", help="Required for refactoring")
+    p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
+    p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
