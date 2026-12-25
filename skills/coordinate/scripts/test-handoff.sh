@@ -615,7 +615,15 @@ reject_start --start --target 'https://github.com/demo/app/issues/42'
 reject_start --start --target 'https://github.com/demo/app/pull/42'
 tracked=(dispatch --playbook issue-delivery --role verify-pr --base main --worktree current)
 python3 "$handoff" "${tracked[@]}" --target 'https://github.com/demo/app/issues/42 (PR #43)' >"$tmp/url-brief"
-for target in 'https://github.com/demo/app/pull/42' 'demo/app PR #42' 'https://github.com/demo/app/issues/0'; do
+for repo in team/merge-pr team/pr team/infra.pr; do
+  for role in ship-issue verify-pr; do
+    target="$repo#42"
+    if [[ $role == verify-pr ]]; then target+=" (PR #87)"; fi
+    python3 "$handoff" dispatch --playbook issue-delivery --role "$role" --base main --worktree current --target "$target" >"$tmp/issue-brief"
+    grep -qxF -- "- Target: $target" "$tmp/issue-brief" || fail "lost Issue target: $target"
+  done
+done
+for target in 'https://github.com/demo/app/pull/42' 'demo/app PR #42' 'demo/app PR#42' 'PR#42' 'https://github.com/demo/app/issues/0'; do
   if python3 "$handoff" "${tracked[@]}" --target "$target" 2>/dev/null; then fail "invalid Issue: $target"; fi
 done
 for role in ship-issue verify-pr; do

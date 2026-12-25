@@ -13,7 +13,7 @@ from pathlib import Path
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
-PR_REF_RE = re.compile(r"/pull/[0-9]+\b|\bPR\s*#[0-9]+\b", re.IGNORECASE)
+PR_REF_RE = re.compile(r"/pull/[0-9]+\b|(?<![\w./-])PR\s*#[0-9]+\b", re.IGNORECASE)
 EXECUTION_RE = re.compile(
     r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
 )
