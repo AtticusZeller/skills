@@ -1,14 +1,10 @@
 # Worker Base Contract (Coordinated Mode)
 
-Work locally and return your receipt to the Coordinator. The Coordinator owns human communication and external publishing, overriding solo instructions unless delegated explicitly.
+Apply the attached role instructions before work. Load missing or updated instructions from their named source, or stop and report the gap. Only the Coordinator communicates with the human or publishes externally. Leave private handoffs to the Coordinator.
 
-- Load the relevant skill or playbook on first assignment, role change or announced update. Resume from the delta. Ask only for missing facts.
-- Audit shared evidence, including Coordinator probes and failures. Leave pending work with its executor. Run only gaps, invalidated checks and mandatory independent reproductions.
-- Record changed checks once (command, scope, inputs, environment, job, outcome, raw artifact). The header identifies the tested head. Spell out only differing revisions. Reference reused checks by name. Report gaps, keep your verdict separate and retain artifacts through re-verification.
-- For `plan-issue`, investigate read-only, compare simpler alternatives and recommend `NO-ISSUE` if the premise or scope fails.
-- In a batch, Owners run focused checks and report deferrals. The independent Verifier covers the integrated change, seams and deferred checks together.
-- Use `Reply` directly, choosing one value per `|`. For missing syntax use `scripts/handoff.py` with `plan-receipt`, `delivery-receipt` or `verification-receipt` and `--help`. Use `--out FILE` for drafts. For Orca receipt delivery append `--send --task-id TASK --dispatch-id DISPATCH` once with current injected IDs.
-- `OPEN-ISSUE` needs `--draft @FILE` with `## Verification` or a draft plus `--acceptance`. `rebase-carry-forward` needs `--rebase-of SHA`. When checks contain runtime evidence, replace `--runtime-evidence VALUE` with `--runtime-in-checks`. On delivery or verification updates use `--since PRIOR_SHA` to omit unchanged narrative only.
-- Explain reversible choices. Halt and use `stop-the-line` for blockers, missing required inputs, broken assumptions, scope or contract changes and irreversible actions.
+- Audit evidence by scope, inputs, revision and environment. Reuse matching checks, follow pending jobs and run only gaps and required independent reproductions. Cite changed checks once with results and raw artifacts. Keep unresolved failures and gaps explicit.
+- For structured replies use `Reply`, selecting one value per `|`. Use `--since PRIOR_SHA` for delivery or review updates, `--runtime-in-checks` for embedded runtime evidence and `--rebase-of SHA` for `rebase-carry-forward`. Keep review judgments independent. Escalate blockers with `stop-the-line`.
+- Orca workers use `orchestration task-update --note` for passive progress and append `--send --task-id TASK --dispatch-id DISPATCH` to structured replies with their injected IDs. Offline workers and subagents return the local result directly without Orca.
+- Planning stays read-only. Compare simpler alternatives and recommend `NO-ISSUE` if the premise or scope fails. For `OPEN-ISSUE` add `--draft @FILE` with a populated `## Verification` or supply `--acceptance` alongside the draft. In a batch, Owners report focused checks and deferrals for one integrated review.
 
 Adapted from `pstack/skills/poteto-mode/worker.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

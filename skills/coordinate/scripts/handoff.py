@@ -12,7 +12,8 @@ import tempfile
 from pathlib import Path
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
-ISSUE_REF_RE = re.compile(r"#\d+")
+ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
+PR_REF_RE = re.compile(r"/pull/[0-9]+\b|(?<![\w./-])PR\s*#[0-9]+\b", re.IGNORECASE)
 EXECUTION_RE = re.compile(
     r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
 )
@@ -31,6 +32,7 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "ship-issue": ("deltas",),
         "verify-pr": ("run", "audit"),
     },
+    "local": {"owner": ("goal", "constraints"), "verifier": ("goal", "constraints")},
     "refactoring": {
         "scout": ("contract",),
         "owner": ("contract",),
@@ -162,23 +164,35 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         die("--resume is for rendering only; --send --to dispatch:<id> already resumes")
     continuing = args.resume or (args.send and args.to and args.to.startswith("dispatch:"))
 
-    if playbook == "issue-delivery" and role == "plan-issue":
+    if role == "plan-issue":
         default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
         worktree = read_value(args.worktree, "worktree", required=False, default=default)
     else:
         worktree = read_value(args.worktree, "worktree")
 
+    if playbook in ("issue-delivery", "local") and re.search(r"(?:#|/issues/)0[0-9]*\b", target):
+        die("invalid Issue number. For untracked work use --playbook local --role owner or verifier")
+    if playbook == "local" and (ISSUE_REF_RE.search(target) or PR_REF_RE.search(target)):
+        die("local dispatch takes a repository or revision without an Issue or PR number")
     if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
-        primary_target = target.split("(", 1)[0]
+        primary_target = PR_REF_RE.sub("", target.split("(", 1)[0])
         if not ISSUE_REF_RE.search(primary_target):
             die(
                 f"--target for issue-delivery/{role} must include an issue reference "
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
-    kickoff = f"Read {WORKER_CONTRACT} before anything else."
-    if continuing:
-        kickoff = f"Continue within scope. Recover gaps first. Read {WORKER_CONTRACT} if missing or updated."
+    files = [WORKER_CONTRACT]
+    if playbook != "issue-delivery":
+        files.append(COORDINATE_ROOT / "playbooks" / f"{playbook}.md")
+    if playbook == "issue-delivery" or (playbook, role) == ("refactoring", "verifier"):
+        skill = role if playbook == "issue-delivery" else "verify-pr"
+        files.append(COORDINATE_ROOT.parent / skill / "SKILL.md")
+    attach = not continuing or args.reply
+    if not attach:
+        kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
+    else:
+        kickoff = "Apply the attached worker and role instructions before work. Resolve relative links from each source."
     lines = [
         kickoff,
         format_field("Playbook", playbook),
@@ -197,7 +211,11 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     if args.evidence is not None or role == "plan-issue":
         field("evidence", "Evidence")
 
-    if playbook == "design-first":
+    if playbook == "local":
+        field("goal", "Goal and acceptance", required=True)
+        field("constraints", "Constraints")
+        field("overrides", "Overrides")
+    elif playbook == "design-first":
         playbook_path = COORDINATE_ROOT / "playbooks/design-first.md"
         lines.append(format_field("Review instructions", str(playbook_path)))
         if args.overrides:
@@ -223,8 +241,16 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("deltas", "Confirmed Deltas")
         field("overrides", "Overrides")
 
-    if not continuing or args.reply:
-        reply = reply_template(playbook, role)
+    if attach:
+        for source in files:
+            try:
+                content = source.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as err:
+                die(f"cannot load required instructions {source}: {err}")
+            if not content.strip():
+                die(f"empty required instructions: {source}")
+            lines.append(f"\n### Source: {source}\n{content}")
+        reply = None if playbook == "local" else reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
 
@@ -430,7 +456,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=f"Playbooks and roles:\n{roles}",
         epilog=(
             "Continue: --send --to dispatch:<id> (omit unchanged optional brief fields)\n"
-            "Start locally: --start -- --environment local --worktree current --agent <id>\n"
+            "Start locally: --start [--agent <id>] [--model <id>] [--effort <level>]\n"
             "Use an installed Orca ID (e.g. antigravity for AgY, pi or codex). Flags after --\n"
             "go to Orca; --worktree before -- only describes the checkout in the brief.\n"
             "Use --evidence @file to embed selected facts. Without --start/--send, render only."
@@ -438,12 +464,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_disp.add_argument("--playbook", required=True, choices=DISPATCH_ROLES)
     p_disp.add_argument("--role", required=True)
+    p_disp.add_argument("--agent", action="append", help="Installed Orca agent ID for --start (default: runtime selection)")
+    p_disp.add_argument("--model", action="append", help="Model ID for --start (default: chosen agent's default)")
+    p_disp.add_argument("--effort", action="append", help="Reasoning level for --start (default: high where supported)")
     p_disp.add_argument(
         "--target", required=True, help="For verify-pr: 'org/repo#12, #13 (PR #14)' (issues first)"
     )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
-    p_disp.add_argument("--goal", help="Required on plan-issue kickoff; omit if unchanged on continuation")
+    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required on plan-issue or local kickoff")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
     p_disp.add_argument(
         "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
@@ -454,7 +483,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
-    p_disp.add_argument("--reply", action="store_true", help="Include role reply template on continuation")
+    p_disp.add_argument("--reply", action="store_true", help="Reattach required instructions and the reply template on role change or context loss")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
@@ -567,6 +596,86 @@ def delivery_status(proc: subprocess.CompletedProcess, args: argparse.Namespace)
     return {"delivery": "accepted", **ids}
 
 
+def catalog(orca: str, command: str, flags: list[str], field: str) -> list[dict]:
+    try:
+        proc = subprocess.run([orca, "agent", command, *flags, "--json"], capture_output=True, text=True)
+    except OSError as err:
+        die(f"cannot query Orca agent {command}: {err}")
+    if proc.returncode:
+        die(f"Orca agent {command} failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    try:
+        data = json.loads(proc.stdout)
+        entries = data["result"][field] if data["ok"] is True else None
+        if not isinstance(entries, list) or not all(
+            isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in entries
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        die(f"invalid Orca agent {command} catalog")
+    return entries
+
+
+def select_entry(entries: list[dict], requested: str | None, flag: str, default_key: str) -> dict:
+    if requested is None:
+        matches = [row for row in entries if row.get(default_key) is True]
+    else:
+        matches = [row for row in entries if row["id"] == requested]
+    if len(matches) != 1:
+        choices = ", ".join(row["id"] for row in entries)
+        die(f"cannot resolve --{flag} {requested or '(default)'}. Available: {choices or 'none'}")
+    return matches[0]
+
+
+def start_flags(orca: str, args: argparse.Namespace, extra: list[str]) -> list[str]:
+    native = argparse.ArgumentParser(prog="handoff.py dispatch --start --", add_help=False, allow_abbrev=False)
+    for name in ("agent", "model", "effort", "environment", "worktree", "terminal", "on", "spec", "spec-file", "task"):
+        native.add_argument(f"--{name}", action="append")
+    options, rest = native.parse_known_args(extra)
+    values = {}
+    for key, raw in vars(options).items():
+        supplied = list(raw or [])
+        if key in ("agent", "model", "effort"):
+            supplied.extend(getattr(args, key) or [])
+        if len(supplied) > 1 or (supplied and not supplied[0].strip()):
+            die(f"specify --{key.replace('_', '-')} once with a non-empty value")
+        values[key] = supplied[0] if supplied else None
+    if values["task"] or values["spec"] or values["spec_file"]:
+        die("handoff.py supplies the worker spec")
+    agent, model, effort = (values[k] for k in ("agent", "model", "effort"))
+    if values["terminal"]:
+        if agent or model or effort:
+            die("--terminal cannot be combined with --agent, --model or --effort")
+        return extra
+    if values["on"]:
+        if args.agent or args.model or args.effort or not agent or (effort and not model):
+            die("for --on pass the target's --agent and any --model/--effort after --")
+        return extra
+    placement = ["--environment", values["environment"] or "local"]
+    checkout = values["worktree"] or "current"
+    target = [*placement, "--worktree", checkout]
+    lookup = placement if checkout in ("new-child", "new-top-level") else target
+    installed = catalog(orca, "installed", lookup, "agents")
+    agent_id = select_entry(installed, agent, "agent", "default")["id"]
+    models = catalog(orca, "models", [*lookup, "--agent", agent_id], "models")
+    if not models and model is None and effort is None:
+        return [*target, "--agent", agent_id, *rest]
+    choice = select_entry(models, model, "model", "isDefault")
+    levels = choice.get("efforts", [])
+    if not isinstance(levels, list) or not all(isinstance(item, dict) and isinstance(item.get("value"), str) for item in levels):
+        die("invalid Orca effort catalog")
+    supported = [item["value"] for item in levels]
+    if effort and effort not in supported:
+        die(f"unsupported --effort {effort} for {choice['id']}. Available: {', '.join(supported) or 'none'}")
+    if effort is None and "high" in supported:
+        effort = "high"
+    flags = [*target, "--agent", agent_id]
+    if model or effort:
+        flags.extend(["--model", choice["id"]])
+    if effort:
+        flags.extend(["--effort", effort])
+    return [*flags, *rest]
+
+
 def main(argv: list[str]) -> int:
     if "--" in argv:
         idx = argv.index("--")
@@ -578,6 +687,8 @@ def main(argv: list[str]) -> int:
     start_worker = bool(getattr(args, "start", False))
     if start_worker and args.send:
         die("--start and --send are mutually exclusive")
+    if args.command == "dispatch" and not start_worker and any(x is not None for x in (args.agent, args.model, args.effort)):
+        die("--agent, --model and --effort require --start")
     orca_mode = start_worker or args.send
     if extra_orca and not orca_mode:
         die("extra Orca flags after '--' require --start or --send")
@@ -597,6 +708,11 @@ def main(argv: list[str]) -> int:
     }
     body, subject, orca_type, outcome = renderers[args.command](args)
 
+    if orca_mode:
+        orca_cli = resolve_orca_cli()
+        if start_worker:
+            extra_orca = start_flags(orca_cli, args, extra_orca)
+
     out_path: Path | None = None
     if args.out and not (orca_mode and args.dry_run):
         out_path = Path(args.out)
@@ -604,7 +720,6 @@ def main(argv: list[str]) -> int:
         out_path.write_text(body, encoding="utf-8")
 
     if orca_mode:
-        orca_cli = resolve_orca_cli()
         if args.dry_run:
             file_arg = args.out or ("<temp-spec-file>" if start_worker else "<temp-body-file>")
         else:
@@ -617,15 +732,7 @@ def main(argv: list[str]) -> int:
             file_arg = str(out_path)
 
         if start_worker:
-            start_flags = list(extra_orca)
-            if (
-                args.command == "dispatch"
-                and args.playbook == "issue-delivery"
-                and args.role == "plan-issue"
-                and "--keep-open" not in start_flags
-            ):
-                start_flags.insert(0, "--keep-open")
-            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *start_flags]
+            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *extra_orca]
         else:
             cmd = [
                 orca_cli,
