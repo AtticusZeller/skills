@@ -10,7 +10,7 @@ Each implementation issue has one Owner. Work in its dedicated checkout and pass
 
 ## 1. Check entry gate and create worktree
 
-For authorized implementation, run `start-task.sh` once to read the Issue and prepare its checkout. It requires an open, non-RFC Issue with no unresolved `[STOP-THE-LINE]`. Use the Issue as context within the requested scope. No Issue approval comment is needed. For fixes, refresh state and reuse the checkout.
+For authorized implementation, run `start-task.sh` once to read the Issue and prepare its checkout. It requires an open, non-RFC Issue with no unresolved `[STOP-THE-LINE]`. Use the Issue as context within the requested scope. For fixes, refresh state and reuse the checkout.
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]

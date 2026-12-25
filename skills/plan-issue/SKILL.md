@@ -1,6 +1,6 @@
 ---
 name: plan-issue
-description: Investigate a feature or bug and record the scope, implementation tasks and verification criteria for agents in a GitHub issue. Use for /plan-issue or before implementation.
+description: Investigate a feature or bug and record the scope, implementation tasks and verification criteria in a GitHub issue. Use for /plan-issue or before implementation.
 disable-model-invocation: true
 ---
 
@@ -35,6 +35,6 @@ bash <this-skill>/scripts/issue-status.sh --template
 
 ## 3. Hand off (solo)
 
-- Treat the Issue as an agent handoff. For planning alone, return findings and stop. Otherwise continue authorized work without requesting Issue approval. Ask only about material choices the evidence cannot settle.
-- For an open `[STOP-THE-LINE]`, resolve the blocker first. When authorized, record `[RESOLVED]` with the evidence or scope decision on the Issue. Ordinary work needs no status comment.
+- For planning alone, return findings and stop. Otherwise proceed within the authorized scope.
+- For an open `[STOP-THE-LINE]`, resolve the blocker first. When authorized, record `[RESOLVED]` with the evidence or scope decision on the Issue.
 - For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial merge order. Hand off to `/ship-issue` (or `/coordinate`).
