@@ -396,7 +396,10 @@ def resolve_orca_cli() -> str:
 def add_common_output_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--subject", help="Override canonical Orca --subject")
     parser.add_argument("--out", help="Write rendered Markdown body to this file")
-    parser.add_argument("--json", action="store_true", help="Render JSON with body, or return a compact transport receipt on --send/--start")
+    parser.add_argument(
+        "--json", action="store_true",
+        help="Render JSON or return a compact transport receipt. For raw Orca output use '-- --json --full' instead.",
+    )
     parser.add_argument("--send", action="store_true", help="Send via Orca orchestration send")
     parser.add_argument("--dry-run", action="store_true", help="With --start or --send, print command only")
     parser.add_argument("--to", help="With --send, Orca recipient (e.g. dispatch:<id>)")
@@ -578,6 +581,8 @@ def main(argv: list[str]) -> int:
     orca_mode = start_worker or args.send
     if extra_orca and not orca_mode:
         die("extra Orca flags after '--' require --start or --send")
+    if args.json and "--full" in extra_orca:
+        die("--json conflicts with Orca --full. For raw output use '-- --json --full' instead.")
     if args.dry_run and not orca_mode:
         die("--dry-run requires --start or --send")
     if (args.to or args.task_id or args.dispatch_id or args.run_id or args.interrupt) and not args.send:

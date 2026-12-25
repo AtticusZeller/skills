@@ -541,4 +541,18 @@ if python3 "$handoff" delivery-receipt --playbook refactoring --branch release -
     --checks J42 --risks blocked --runtime-in-checks --out "$tmp/conflict" 2>/dev/null; then fail 'issue-only link on refactor'; fi
 [[ ! -e $tmp/conflict ]] || fail 'invalid link wrote output'
 
+: >"$tmp/routes.calls"
+for mode in start send; do
+  args=("${followup[@]}")
+  if [[ $mode == start ]]; then args=("${resume[@]}" --goal fix --start); fi
+  rc=0
+  python3 "$handoff" "${args[@]}" --json --out "$tmp/full.md" -- --full 2>"$tmp/full.err" || rc=$?
+  [[ $rc == 2 && ! -e $tmp/full.md && ! -s $tmp/routes.calls ]] || fail "compact $mode with --full must fail before any side effects"
+  grep -qF -- '-- --json --full' "$tmp/full.err" || fail "missing raw output guidance for $mode"
+done
+raw='{"ok":true,"result":{"message":{"id":"m-full"}}}'
+ORCA_REPLY="$raw" python3 "$handoff" "${followup[@]}" -- --json --full >"$tmp/raw-full.out"
+grep -qxF -- '--json' "$tmp/routes" && grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
+printf '%s' "$raw" | cmp - "$tmp/raw-full.out" || fail 'changed raw Orca output'
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
