@@ -23,7 +23,7 @@ plan_meta="$(python3 "$handoff" dispatch \
   --constraints "Preserve public API; no schema changes" \
   --evidence "/tmp/repro.log" \
   --out "$out_plan_disp")"
-grep -qxF "Read ${worker_md} before anything else." "$out_plan_disp" || fail "missing worker.md kickoff line in plan dispatch"
+grep -qxF "### Source: ${worker_md}" "$out_plan_disp" || fail "missing worker.md kickoff line in plan dispatch"
 grep -qxF -- "- Role: plan-issue" "$out_plan_disp" || fail "missing plan-issue role"
 grep -qxF -- "- Base / Worktree: main | read-only (no implementation worktree yet)" "$out_plan_disp" || fail "missing default plan worktree"
 grep -qxF -- "- Goal: Fix stale cache after reconnect" "$out_plan_disp" || fail "missing Goal"
@@ -67,7 +67,7 @@ meta="$(python3 "$handoff" dispatch \
   --run "Test invalid SHA rejection and --send failure preservation" \
   --audit "$sha1 -> /tmp/run.log" \
   --out "$out_disp")"
-grep -qxF "Read ${worker_md} before anything else." "$out_disp" || fail "missing worker.md kickoff line"
+grep -qxF "### Source: ${worker_md}" "$out_disp" || fail "missing worker.md kickoff line"
 grep -qxF "  - Run Clues: Test invalid SHA rejection and --send failure preservation" "$out_disp" || fail "missing Run Clues"
 grep -qxF "  - Audit: $sha1 -> /tmp/run.log" "$out_disp" || fail "missing Audit scope"
 grep -qxF "subject=[dispatch] issue-delivery/verify-pr AtticusZeller/skills#103 (PR #104)" <<<"$meta" || fail "bad dispatch subject: $meta"
@@ -104,6 +104,10 @@ ref_disp="$(python3 "$handoff" dispatch \
   --worktree /tmp/wt \
   --contract "Preserve CLI exit codes")"
 grep -qxF -- "- Pinned Contract & Target Shape: Preserve CLI exit codes" <<<"$ref_disp" || fail "missing refactoring contract"
+
+if python3 "$handoff" dispatch --playbook issue-delivery --role plan --target "example/repo" --base main --goal "Alias role" 2>/dev/null; then
+  fail "plan role alias must be rejected"
+fi
 
 plan_rec_json="$(python3 "$handoff" plan-receipt \
   --recommendation OPEN-ISSUE \
@@ -252,6 +256,14 @@ grep -qxF "[STOP-THE-LINE]" <<<"$stop_out" || fail "missing STOP-THE-LINE header
 
 cat >"$tmp/orca-stub" <<'EOF'
 #!/usr/bin/env bash
+if [[ $1 == agent ]]; then
+  case "$2" in
+    installed) printf '%s\n' '{"ok":true,"result":{"agents":[{"id":"antigravity","default":true},{"id":"pi"}]}}' ;;
+    models) printf '%s\n' '{"ok":true,"result":{"models":[{"id":"m1","isDefault":true,"efforts":[{"value":"low"},{"value":"high"}]},{"id":"m2","efforts":[]}]}}' ;;
+    *) exit 2 ;;
+  esac
+  exit 0
+fi
 printf '%s\n' "$@" >"$ORCA_ARGS_LOG"
 printf '%s\n' "$2" >>"$ORCA_ARGS_LOG.calls"
 body_file=""
@@ -296,13 +308,13 @@ grep -qF "$tmp/failed.md" "$tmp/fail.err" || fail "stderr must print preserved b
 plan_start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
   --playbook issue-delivery --role plan-issue --target "example/repo" --base main --goal "Investigate bug" \
   --start --dry-run -- --environment local --agent antigravity)"
-grep -qF "orchestration worker-start --spec-file '<temp-spec-file>' --keep-open --environment local --agent antigravity" <<<"$plan_start_dry" || fail "plan-issue --start must auto-inject --keep-open: $plan_start_dry"
+grep -qF "orchestration worker-start --spec-file '<temp-spec-file>' --environment local --worktree current --agent antigravity --model m1 --effort high" <<<"$plan_start_dry" || fail "plan-issue --start must respect runtime defaults: $plan_start_dry"
 
 plan_start_dedup="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
   --playbook issue-delivery --role plan-issue --target "example/repo" --base main --goal "Investigate bug" \
   --start --dry-run -- --keep-open --environment local)"
 keep_open_count="$(grep -o -- '--keep-open' <<<"$plan_start_dedup" | wc -l | tr -d ' ')"
-[[ "$keep_open_count" == "1" ]] || fail "duplicate --keep-open injected: $plan_start_dedup"
+[[ "$keep_open_count" == "1" ]] || fail "expected explicit --keep-open exactly once: $plan_start_dedup"
 
 start_dry="$(ORCA_CLI_COMMAND="$tmp/orca-stub" python3 "$handoff" dispatch \
   --playbook issue-delivery --role ship-issue --target "a/b#1" --base main --worktree current \
@@ -352,11 +364,13 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
     if [[ $route == start ]]; then
       reply="$(sed -n 's/^- Reply: //p' "$tmp/mail")"
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
-      grep -qxF "Read ${worker_md} before anything else." "$tmp/mail" || fail "$pair missing kickoff"
+      grep -qxF "### Source: ${worker_md}" "$tmp/mail" || fail "$pair missing kickoff"
     else
       if grep -q '^- Reply:' "$tmp/mail"; then fail "$pair repeated reply on continuation"; fi
-      grep -qxF send "$tmp/routes" && grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
-      grep -qF 'Continue' "$tmp/mail" && grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing continuation or recovery instructions"
+      grep -qxF send "$tmp/routes" || fail "$pair did not send"
+      grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
+      grep -qF 'Continue' "$tmp/mail" || fail "$pair missing continuation"
+      grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing recovery instructions"
       if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Confirmed Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
         fail "$pair repeated kickoff or reset omitted fields"
       fi
@@ -552,8 +566,92 @@ for mode in start send; do
 done
 raw='{"ok":true,"result":{"message":{"id":"m-full"}}}'
 ORCA_REPLY="$raw" python3 "$handoff" "${followup[@]}" -- --json --full >"$tmp/raw-full.out"
-grep -qxF -- '--json' "$tmp/routes" && grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
+grep -qxF -- '--json' "$tmp/routes" || fail 'lost raw JSON flag'
+grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
 printf '%s' "$raw" | cmp - "$tmp/raw-full.out" || fail 'changed raw Orca output'
+
+local_args=(dispatch --playbook local --target demo/app --base main --worktree current --goal 'Fix archive cleanup')
+for role in owner verifier; do
+  python3 "$handoff" "${local_args[@]}" --role "$role" --start --effort low
+  grep -qxF -- "- Role: $role" "$tmp/mail" || fail "missing local $role"
+  grep -qxF -- '### Source: '"${script_dir%/scripts}/playbooks/local.md" "$tmp/mail" || fail 'missing local instructions'
+  if grep -Eq '^(- Reply:|### Source: .*/(ship-issue|verify-pr)/)' "$tmp/mail"; then fail 'local role used a tracked contract'; fi
+  python3 - "$tmp/routes" <<'PY'
+from pathlib import Path
+import sys
+args = Path(sys.argv[1]).read_text().splitlines()
+assert args[4:] == ['--environment', 'local', '--worktree', 'current', '--agent', 'antigravity', '--model', 'm1', '--effort', 'low'], args
+PY
+  python3 "$handoff" "${local_args[@]}" --role "$role" --send --to dispatch:d1
+  if grep -q '^### Source:' "$tmp/mail"; then fail 'continuation repeated role text'; fi
+done
+python3 "$handoff" "${local_args[@]}" --role owner --start --agent pi --model m2 -- --task-title 'Keep title'
+grep -qxF -- 'Keep title' "$tmp/routes" || fail 'dropped start arguments'
+if grep -qxF -- --effort "$tmp/routes"; then fail 'effort invented for unsupported model'; fi
+python3 "$handoff" "${local_args[@]}" --role owner --start -- --agent pi --model m1 --effort low
+grep -qxF -- low "$tmp/routes" || fail 'explicit native effort lost'
+: >"$tmp/routes.calls"
+reject_start() {
+  local rc=0
+  python3 "$handoff" "${local_args[@]}" --role owner --out "$tmp/invalid-start" "$@" 2>"$tmp/error" || rc=$?
+  [[ $rc == 2 && ! -e $tmp/invalid-start && ! -s $tmp/routes.calls ]] || fail "invalid launch reached output: $*"
+}
+reject_start --start --agent agy
+reject_start --start --agent agy --agent pi
+reject_start --start --model m2 --model m1
+reject_start --start --effort unsupported --effort low
+reject_start --start -- --agent agy --agent pi
+reject_start --start -- --agent low
+reject_start --start --model unknown
+reject_start --start --model m2 --effort low
+reject_start --start --effort unsupported
+reject_start --start --agent pi -- --agent antigravity
+reject_start --start -- --spec-file /other
+reject_start --start --agent pi -- --terminal t1
+reject_start --send --to dispatch:d1 --effort low
+reject_start --start --target 'demo/app#0'
+reject_start --start --target 'demo/app#42'
+reject_start --start --target 'https://github.com/demo/app/issues/42'
+reject_start --start --target 'https://github.com/demo/app/pull/42'
+tracked=(dispatch --playbook issue-delivery --role verify-pr --base main --worktree current)
+python3 "$handoff" "${tracked[@]}" --target 'https://github.com/demo/app/issues/42 (PR #43)' >"$tmp/url-brief"
+for target in 'https://github.com/demo/app/pull/42' 'demo/app PR #42' 'https://github.com/demo/app/issues/0'; do
+  if python3 "$handoff" "${tracked[@]}" --target "$target" 2>/dev/null; then fail "invalid Issue: $target"; fi
+done
+for role in ship-issue verify-pr; do
+  if python3 "$handoff" dispatch --playbook issue-delivery --role "$role" --target 'a/b#0 (PR #5)' --worktree current --base main --start --out "$tmp/invalid-start" 2>/dev/null; then fail 'accepted placeholder Issue'; fi
+done
+[[ ! -e $tmp/invalid-start && ! -s $tmp/routes.calls ]] || fail 'placeholder sent or wrote output'
+python3 - "$handoff" "$tmp" <<'PY'
+import os, subprocess, sys, shutil
+from pathlib import Path
+script, tmp = map(Path, sys.argv[1:])
+root = script.parents[1]
+for role in ['plan-issue', 'ship-issue', 'verify-pr']:
+    cmd = [sys.executable, str(script), 'dispatch', '--playbook', 'issue-delivery', '--role', role, '--base', 'main', '--target', 'demo/app#12', '--worktree', 'current']
+    if role == 'plan-issue':
+        cmd += ['--goal', 'find cause']
+    source = root.parent / role / 'SKILL.md'
+    for flags in [['--start'], ['--send', '--to', 'dispatch:d1', '--reply'], ['--send', '--to', 'dispatch:d1']]:
+        subprocess.run(cmd+flags, check=True)
+        body = Path(os.environ['ORCA_BODY_COPY']).read_text()
+        for path in [source, root/'references/worker.md']:
+            assert str(path) in body
+            assert body.count(path.read_text()) == int('--start' in flags or '--reply' in flags)
+copy = tmp / 'isolated' / 'coordinate'
+shutil.copytree(root, copy)
+cmd[1] = str(copy/'scripts/handoff.py')
+log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
+before = log.read_bytes()
+for value in [None, '  ']:
+    if value is not None:
+        absent = copy.parent / 'verify-pr/SKILL.md'
+        absent.parent.mkdir()
+        absent.write_text(value)
+    result = subprocess.run(cmd+['--start','--out',str(tmp/'invalid-start')], capture_output=True)
+    assert result.returncode == 2 and b'verify-pr/SKILL.md' in result.stderr
+    assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
+PY
 
 ver_help="$(python3 "$handoff" verification-receipt --help | tr '\n' ' ' | tr -s ' ')"
 for mode in independent rebase-carry-forward 'not-applicable (<reason>)' 'blocked (<reason>)'; do

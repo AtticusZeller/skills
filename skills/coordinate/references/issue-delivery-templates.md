@@ -2,7 +2,7 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
-The script adds a local `Reply` command for receipt roles on kickoff or `--reply`. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+On kickoff or `--reply` the script attaches the current worker and role instructions plus the applicable `Reply` command. Missing instructions stop dispatch. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
