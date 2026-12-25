@@ -1103,7 +1103,6 @@
         $('aside').hidden = !rail
         $('.layout').style.gridTemplateColumns = rail ? '' : 'minmax(0,1fr)'
         $('aside').innerHTML = rail
-        $('main').className = view
         $('main').innerHTML = html || '<div class="empty">当前范围没有匹配的改动。</div>'
         controls()
         document.querySelectorAll('.patch').forEach(fillDiff)
