@@ -5,6 +5,7 @@ import json
 import os
 import select
 import shutil
+import sqlite3
 import subprocess as sp
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -42,7 +43,10 @@ def api(path, data=None, code=200, **headers):
     raw = response.read()
     conn.close()
     assert response.status == code, (path, response.status, raw)
-    if path == '/':
+    if code == 200 and path in ('/', '/review-tools.js'):
+        media = 'text/html' if path == '/' else 'text/javascript'
+        assert response.getheader('Content-Type') == media + '; charset=utf-8'
+        assert response.getheader('X-Content-Type-Options') == 'nosniff'
         return raw
     value = json.loads(raw)
     if code >= 400:
@@ -56,6 +60,7 @@ with TemporaryDirectory() as tmp:
     repo.mkdir()
     os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
     git('init', '-q', '-b', 'main')
+    git('config', 'core.autocrlf', 'false')
     git('config', 'user.name', 'Test')
     git('config', 'user.email', 'test@example.com')
     git('commit', '--allow-empty', '-qm', 'base')
@@ -75,6 +80,7 @@ with TemporaryDirectory() as tmp:
     shutil.copy(sys.argv[1], script)
     (root / 'assets').mkdir()
     (root / 'assets/index.html').write_bytes(b'<html>fixture</html>')
+    (root / 'assets/review-tools.js').write_bytes(b'const fixture = 1;')
     cli = [sys.executable, script, '--review', 'test-1']
     missing = run(*cli, 'status', fail=True)
     assert 'init' in missing and 'Traceback' not in missing
@@ -99,6 +105,11 @@ with TemporaryDirectory() as tmp:
             server = urlsplit(process.stdout.readline().strip())
             assert server.hostname == '127.0.0.1' and server.port
             assert api('/') == b'<html>fixture</html>'
+            assert api('/review-tools.js') == b'const fixture = 1;'
+            api('/review-tools.js', code=403, Host='example.org')
+            api('/review-tools.js', code=403, Origin='https://example.org')
+            api('/assets/review-tools.js', code=404)
+            api('/../scripts/review.py', code=404)
             diff = '/api/diff?'
             patch = api(diff + urlencode(dict(commit=first, file=file)))['diff']
             assert '+first' in patch and 'private' not in patch
@@ -129,7 +140,7 @@ with TemporaryDirectory() as tmp:
                 resolved = api(f"{comments}/{saved['id']}", {'resolved': True})
                 for write in writes:
                     write.result()
-            assert resolved == dict(saved, resolved=True)
+            assert dict(resolved, outdated=False) == dict(saved, resolved=True)
             assert [c['commit'] for c in json.loads(run(*cli, 'comments', '--open'))] == [second]
             assert {i['id']: i['text'] for i in api('/api/state')['items']} == dict.fromkeys('abc', 'revised')
             git('switch', '-qc', 'new-topic', base)
@@ -137,8 +148,9 @@ with TemporaryDirectory() as tmp:
             rewritten = git('rev-parse', 'HEAD')
             state = api('/api/state')
             assert [c['subject'] for c in state['commits']] == ['rewrite']
-            assert state['comments'][0] == resolved
+            assert state['comments'][0] == dict(resolved, outdated=True)
             api(f"{comments}/{saved['id']}", {'resolved': 'false'}, 400)
+            saved = dict(saved, outdated=True)
             assert api(f"{comments}/{saved['id']}", {'resolved': False}) == saved
             pr = root / 'pr.json'
             metadata = dict(baseRefOid=base, headRefOid=first, title='PR')
@@ -177,6 +189,157 @@ with TemporaryDirectory() as tmp:
             assert api(diff + urlencode(dict(commit=second, file='unknown')), code=400, Host=host)['error']
         finally:
             process.terminate()
+    update(item, head=second)
+    (root / 'pr.json').unlink()
+    assert not json.loads(run(*cli, 'comments', '--outdated'))
+    offline = json.loads(run(*cli, 'reply', str(saved['id']), '--body', '离线回复'))
+    assert offline['replies'][-1]['author'] == 'agent'
+    assert json.loads(run(*cli, 'comments'))[-1] == offline
+    assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 4
+
+    git('switch', '-q', 'topic')
+    cli[-1] = 'legacy'
+    old = dict(note, id=9, created='2025-01-01T12:00:00Z', item_text='C', resolved=False)
+    legacy_line = dict(old, id=8, file=file, line=patch.split('\n').index('+first') + 1, quote='first')
+    source = dict(repo=str(repo), base='main', head='HEAD', title='Legacy', pr=None)
+    db = sqlite3.connect(repo / '.git/show-me-change/legacy.sqlite3')
+    with db:
+        db.execute('CREATE TABLE review (id INTEGER PRIMARY KEY, data TEXT)')
+        db.execute('INSERT INTO review VALUES (1, ?)', (json.dumps(dict(source=source, items=[item], comments=[old, legacy_line])),))
+    db.close()
+    legacy = json.loads(run(*cli, 'status'))
+    assert legacy['comments'][0].items() >= dict(old, replies=[], outdated=False).items()
+    assert legacy['reviewed'] == {'items': {}, 'files': {}}
+    assert legacy['comments'][1].items() >= dict(legacy_line, source_line=1, source_end=1, side='new').items()
+    git('switch', '-qc', 'legacy-update')
+    (repo / file).write_text('another version\n')
+    git('add', '.')
+    git('commit', '-qm', 'advance tracked branch')
+    assert [c['id'] for c in json.loads(run(*cli, 'comments', '--outdated'))] == [9, 8]
+    git('switch', '-q', 'topic')
+    assert not json.loads(run(*cli, 'comments', '--outdated'))
+    update(item, dict(item, id='b', files=['other']), dict(item, id='both', files=['other', file]),
+           head=second)
+    with sp.Popen([*cli, 'serve'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
+        try:
+            server = urlsplit(process.stdout.readline().strip())
+            progress = '/api/reviewed'
+            v = api('/api/state')['versions']
+            assert v['files'] == {file: first, 'other': first}
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda k: api(progress, {k: v[k]}), ['items', 'files']))
+            assert api('/api/state')['reviewed'] == v
+            api(progress, {'items': {'a': None}, 'files': {'unknown': None}}, 400)
+            api(progress, {'items': {'missing': None}}, 400)
+            api(progress, {'files': []}, 400)
+            api(progress, {'items': {'a': 'stale'}}, 400)
+            assert json.loads(run(*cli, '--repo', sibling, 'status'))['reviewed'] == v
+            line = patch.split('\n').index('+first') + 1
+            anchor = dict(note, item='', file=file, line=line, quote='first')
+            for invalid in [dict(note, line=1), dict(anchor, line=0), dict(anchor, line=True),
+                            dict(anchor, line=line+1), dict(anchor, line=1), dict(anchor, file='*'),
+                            dict(anchor, commit=second), dict(note, quote=1)]:
+                api(comments, invalid, 400)
+            code = api(comments, anchor)
+            assert code['id'] == 10 and code['line'] == line and not code['outdated']
+            commit_note = api(comments, dict(note, item=''))
+            summary = api(comments, dict(note, quote='C'))
+            git('commit', '--allow-empty', '-qm', 'unrelated')
+            assert api('/api/state')['versions'] == v
+            (repo / file).write_text('edited\n')
+            git('add', '.')
+            git('commit', '-qm', 'touch')
+            current = git('rev-parse', 'HEAD')
+            state = api('/api/state')
+            now = state['versions']
+            assert now['files'] == {file: current, 'other': first}
+            assert now['items']['a'] != v['items']['a'] and now['items']['b'] == v['items']['b']
+            assert now['items']['both'] != v['items']['both']
+            api(progress, {'files': {'other': None, file: first}}, 400)
+            assert api('/api/state')['reviewed'] == v
+            assert api(progress, {'items': {'a': None}, 'files': {file: None}}) == {
+                'items': {key: v['items'][key] for key in ('b', 'both')}, 'files': {'other': first}}
+            assert api(progress, now) == now
+            outdated = json.loads(run(*cli, 'comments', '--outdated', '--open', '--commit', first))
+            assert [c['id'] for c in outdated] == [9, 8, code['id'], summary['id']]
+            assert outdated[2]['quote'] == 'first' and outdated[2]['line'] == line
+            assert commit_note in state['comments']
+            update(dict(item, id='both', files=['other']), head=current)
+            assert api('/api/state')['versions']['items']['both'] != now['items']['both']
+            changed_b = dict(item, id='b', files=['other'], text='改写')
+            update(changed_b, head=current)
+            revised = api('/api/state')['versions']
+            assert revised['items']['b'] != now['items']['b']
+            update(dict(changed_b, commits=[first, second]), head=current)
+            assert api('/api/state')['versions']['items']['b'] != revised['items']['b']
+            thread = f"{comments}/{code['id']}"
+            api(thread, {'delete': True}, 400)
+            api(thread, {'reply': ' '}, 400)
+            api(thread, {'reply': '用户补充', 'author': 'agent'}, 400)
+            assert api(thread, {'reply': '用户补充'})['replies'][0]['author'] == 'user'
+            replied = json.loads(run(*cli, 'reply', str(code['id']), '--body', 'Agent 答复'))
+            assert [(r['author'], r['body']) for r in replied['replies']] == [
+                ('user', '用户补充'), ('agent', 'Agent 答复')]
+            assert all(r['created'] for r in replied['replies'])
+            assert replied['outdated'] and not replied['resolved']
+            assert json.loads(run(*cli, 'resolve', '10'))['resolved']
+            assert not json.loads(run(*cli, 'reopen', '10'))['resolved']
+            run(*cli, 'delete', '10', fail=True)
+            api(thread, {'resolved': True})
+            assert api(thread, {'delete': True}) == {'deleted': 10}
+            api(thread, {'reply': 'removed'}, 404)
+            run(*cli, 'resolve', str(summary['id']))
+            assert json.loads(run(*cli, 'delete', str(summary['id']))) == {'deleted': summary['id']}
+            newer = api(comments, note)
+            assert newer['id'] > summary['id'] and not newer['outdated']
+            assert [c['id'] for c in json.loads(run(*cli, 'comments'))] == [9, 8, commit_note['id'], newer['id']]
+            api(comments, dict(note, file='other', quote='private'), 400)
+
+            middle = ''.join(f'row {i}\r\n' for i in range(10))
+            for top, tail in [('old\r\nold two', 'old tail'), ('new\r\n\r\nnew three', 'new tail')]:
+                (repo / 'rows').write_bytes(('intro\r\n' + top + '\r\n' + middle + tail).encode())
+                (repo / 'sibling').write_text(tail)
+                git('add', '.')
+                git('commit', '-qm', tail)
+            head = git('rev-parse', 'HEAD')
+            multi = dict(item, id='range', commits=[head], files=['rows', 'sibling'])
+            update(multi, head=head)
+            rows = api(diff + urlencode(dict(commit=head, file='rows')))['diff'].split('\n')
+            assert rows[8:11] == ['+new\r', '+\r', '+new three\r']
+            line_note = dict(note, item='range', commit=head, file='rows')
+            for bad in [dict(end_line=9), dict(line=8, end_line=7), dict(line=9, end_line=True),
+                        dict(line=9, end_line=23), dict(line=5), dict(line=20), dict(line=14, end_line=16),
+                        dict(line=9, end_line=11, quote='+new\n+new three')]:
+                api(comments, dict(line_note, **bad), 400)
+            for start, end, quote, side, a, b in [
+                (7, 8, '-old\n-old two', 'old', 2, 3),
+                (6, 8, 'intro\n-old\n-old two', 'old', 1, 3),
+                (7, 11, '\n'.join(rows[6:11]), 'old', 2, 3),
+                (19, 21, '\n'.join(rows[18:21]), 'old', 14, 14),
+                (10, 10, '+', 'new', 3, 3),
+                (12, 12, 'row 0', 'new', 5, 5),
+                (19, 19, 'old tail', 'old', 14, 14),
+                (21, 21, 'new tail', 'new', 15, 15),
+                (9, 11, 'new\r\n+\r\n+new', 'new', 2, 4),
+            ]:
+                data = dict(line_note, line=start, end_line=end, quote=quote)
+                anchored = api(comments, data)
+                assert anchored.items() >= dict(data, side=side, source_line=a, source_end=b).items()
+            text_only = api(comments, dict(note, item='range', commit=head))
+            for path in ['sibling', 'rows']:
+                (repo / path).write_text('another change\n')
+                git('add', '.')
+                git('commit', '-qm', path)
+                notes = json.loads(run(*cli, 'comments', '--commit', head))
+                assert notes[-1] == dict(text_only, outdated=True)
+                assert notes[-2] == dict(anchored, outdated=path == 'rows')
+            git('switch', '-q', '--detach', head)
+            assert json.loads(run(*cli, 'comments', '--commit', head))[-2] == anchored
+            git('switch', '-q', '--detach', second)
+            assert json.loads(run(*cli, 'comments', '--commit', head))[-2] == dict(anchored, outdated=True)
+        finally:
+            process.terminate()
+    assert json.loads(run(*cli, 'status'))['reviewed'] == now
     assert not git('status', '--porcelain')
     print('show-me-change: CLI + HTTP OK')
 PY

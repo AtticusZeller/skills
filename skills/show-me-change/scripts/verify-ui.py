@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+import os
+import socket
+import subprocess as sp
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+SKILL = Path(__file__).resolve().parents[1]
+
+
+def write(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+@contextmanager
+def fixture(root):
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+    def run(*args):
+        return sp.check_output(args, cwd=root, text=True, env=env).strip()
+
+    def git(*args):
+        return run("git", *args)
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Reader")
+    git("config", "user.email", "reader@example.invalid")
+    git("commit", "--allow-empty", "-qm", "base")
+    git("switch", "-qc", "topic")
+    path = "docs/使用说明.md"
+    (root / "docs").mkdir()
+    (root / path).write_text("source_" + "x" * 600 + "\n" + "".join(f"第 {i} 行的说明\n" for i in range(120)))
+    git("add", ".")
+    git("commit", "-qm", "补充使用说明")
+    first = git("rev-parse", "HEAD")
+    (root / "example.txt").write_text("示例内容\n")
+    git("add", ".")
+    git("commit", "-qm", "添加示例")
+    last = git("rev-parse", "HEAD")
+    cli = [sys.executable, SKILL / "scripts/review.py", "--review", "ui"]
+    run(*cli, "init", "--base", "main", "--head", "topic", "--title", "审阅使用说明")
+    common = {"group": "快速入门", "section": "阅读和使用"}
+    items = [
+        dict(
+            common,
+            id="guide",
+            text="阅读使用说明和示例。",
+            commits=[first, last],
+            files=[path, "example.txt"],
+        ),
+        dict(common, id="example", text="运行示例。", commits=[last], files=["example.txt"]),
+    ]
+    write(root / "summary.json", {"head": last, "items": items})
+    run(*cli, "update", "summary.json")
+    with sp.Popen([*cli, "serve", "--port", "0"], cwd=root, env=env, stdout=sp.PIPE, text=True) as server:
+        try:
+            url = server.stdout.readline().strip()
+            assert urlsplit(url).hostname == "127.0.0.1"
+            yield url, lambda *args: json.loads(run(*cli, *(args or ("comments",)))), first, git
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+    with socket.socket() as sock:
+        assert sock.connect_ex(("127.0.0.1", urlsplit(url).port)) != 0
+
+
+def exercise(page, url, comments, first, folder, mobile, traffic):
+    def press(locator):
+        if mobile:
+            locator.tap()
+        else:
+            locator.click()
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True)
+
+    def capture(name):
+        page.screenshot(path=folder / f"{name}.png")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def overflow(pre):
+        return pre.evaluate("el=>el.scrollWidth-el.clientWidth")
+
+    page.goto(url)
+    press(button("源码 · 2"))
+    code = page.get_by_label("源码差异")
+    expect(code).to_contain_text("第 119 行")
+    assert overflow(code) == 0
+    capture("wrapped")
+    press(button("自动换行"))
+    assert overflow(code) > 0
+    press(button("自动换行"))
+    assert overflow(code) == 0
+    code.hover()
+    page.mouse.wheel(0, 240)
+    page.wait_for_function('document.querySelector("pre").scrollTop>0')
+    start = code.evaluate("el=>el.scrollTop")
+    reads = page.get_by_role("checkbox", name="第 1 条已读")
+    count = len(traffic["diff"])
+    with page.expect_response("**/api/reviewed") as update:
+        press(reads)
+    assert update.value.ok
+    expect(reads).to_be_checked()
+    if not mobile:
+        expect(reads).to_be_focused()
+        page.keyboard.press("Space")
+        expect(reads).not_to_be_checked()
+    expect(code).to_contain_text("第 119 行")
+    assert code.evaluate("el=>el.scrollTop") == start
+    assert len(traffic["diff"]) == count
+    press(button("批注").first)
+    expect(page.get_by_label("批注关联的提交")).to_have_value(first)
+    press(page.locator("form").get_by_role("button", name="收起", exact=True))
+    press(button("收起源码"))
+    expect(code).to_have_count(0)
+    press(button("批注").first)
+    note = page.get_by_role("textbox", name="批注内容")
+    note.fill("请补充输入示例。")
+    page.get_by_label("批注关联的提交").select_option(value=first)
+    page.route(
+        "**/api/comments", lambda route: route.fulfill(status=503, json={"error": "连接中断"}), times=1
+    )
+    press(button("保存批注"))
+    expect(page.get_by_text("连接中断", exact=False)).to_be_in_viewport()
+    capture("failed-save")
+    page.reload()
+    press(button("批注").first)
+    expect(note).to_have_value("请补充输入示例。")
+    expect(page.get_by_label("批注关联的提交")).to_have_value(first)
+    press(button("保存批注"))
+    expect(page.get_by_text("请补充输入示例。", exact=True)).to_be_visible()
+    assert [(c["item"], c["commit"], c["body"]) for c in comments()] == [("guide", first, "请补充输入示例。")]
+    press(button("标记解决"))
+    expect(button("重新打开")).to_be_visible()
+    assert comments()[0]["resolved"]
+    press(button("重新打开"))
+    expect(button("标记解决")).to_be_visible()
+    assert not comments()[0]["resolved"]
+    press(page.get_by_role("link", name="提交时间线"))
+    press(button("提交批注").first)
+    note.fill("请确认这次提交的范围。")
+    press(button("保存批注"))
+    expect(page.get_by_text("请确认这次提交的范围。", exact=True)).to_be_visible()
+    press(page.get_by_role("link", name="功能清单"))
+    press(button("有批注"))
+    expect(button("提交批注 · 1")).to_be_visible()
+    expect(page.get_by_text("请确认这次提交的范围。", exact=True)).to_be_visible()
+    capture("comments")
+    assert len(comments()) == 2
+    return {
+        "scroll_top": start,
+        "extra_diff_requests": len(traffic["diff"]) - count,
+        "comments": len(comments()),
+    }
+
+
+def revisions(browser, phone, url, cli, git, root, folder, traffic):
+    phone.goto(url)
+    with phone.expect_response("**/api/reviewed") as post:
+        phone.locator(".batch").tap()
+    assert post.value.ok
+    expect(phone.locator("#ratio")).to_have_text("2 / 2")
+    phone.get_by_role("button", name="源码 · 2").tap()
+    phone.get_by_role("button", name="批注新文件第 2 行", exact=True).tap()
+    composer = phone.locator("#compose")
+    expect(composer.locator("blockquote")).to_contain_text("第 0 行")
+    composer.get_by_role("textbox").fill("这里从零开始吗？")
+    phone.screenshot(path=folder / "line.png")
+    composer.get_by_role("button", name="保存批注").tap()
+    expect(composer).not_to_be_visible()
+    thread = cli()[-1]
+    assert thread["file"] == "docs/使用说明.md" and thread["quote"].endswith("第 0 行的说明")
+    assert not thread["outdated"]
+    cli("reply", str(thread["id"]), "--body", "是的，从零开始。")
+    desktop = browser.new_page(viewport={"width": 1280, "height": 844})
+    desktop.set_default_timeout(5000)
+    record(desktop, traffic)
+    desktop.goto(url)
+    expect(desktop.locator("#ratio")).to_have_text("2 / 2")
+    desktop.locator("#inbox").click()
+    discussion = desktop.locator(".discussion").filter(has_text="这里从零开始吗？")
+    expect(discussion).to_contain_text("是的，从零开始。")
+    discussion.get_by_role("button", name="回复", exact=True).click()
+    desktop.locator("#compose").get_by_role("textbox").fill("请更新说明。")
+    desktop.keyboard.press("Control+Enter")
+    expect(discussion).to_contain_text("请更新说明。")
+    assert [r["author"] for r in cli()[-1]["replies"]] == ["agent", "user"]
+    file = root / thread["file"]
+    file.write_text(file.read_text().replace("第 0 行的说明", "第 100 行的说明"))
+    git("commit", "-qam", "修订说明")
+    desktop.get_by_role("button", name="刷新", exact=True).click()
+    expect(discussion).to_contain_text("已过期")
+    assert [c["id"] for c in cli("comments", "--outdated")] == [1, thread["id"]]
+    desktop.screenshot(path=folder / "outdated.png")
+    discussion.locator(".jump").click()
+    expect(desktop.locator(".current-line")).to_contain_text("第 0 行")
+    expect(desktop.get_by_role("button", name="文件树")).to_have_attribute("aria-pressed", "true")
+    expect(desktop.locator(".tree-node")).to_have_count(2)
+    desktop.locator(".tree-list summary").first.click()
+    expect(desktop.locator(".tree-node").filter(has_text="使用说明.md")).not_to_be_visible()
+    desktop.locator(".tree-list summary").first.click()
+    desktop.locator(".tree-node").filter(has_text="example.txt").click()
+    expect(desktop.get_by_label("源码差异")).to_contain_text("示例内容")
+    desktop.locator("#inbox").click()
+    discussion.get_by_role("button", name="标记解决").click()
+    expect(discussion).not_to_be_visible()
+    desktop.get_by_role("button", name="含已解决").click()
+    assert not desktop.locator("dialog").count()
+    discussion.get_by_role("button", name="删除").click()
+    discussion.get_by_role("button", name="确认删除").click()
+    expect(discussion).to_have_count(0)
+    assert [c["id"] for c in cli()] == [1, 2]
+    desktop.get_by_role("link", name="功能清单").click()
+    expect(desktop.locator("#ratio")).to_have_text("1 / 2")
+    expect(desktop.get_by_role("checkbox", name="第 1 条已读")).not_to_be_checked()
+    expect(desktop.get_by_role("checkbox", name="第 2 条已读")).to_be_checked()
+    desktop.locator(".group-body").first.wait_for()
+    desktop.locator(".group-body").locator("..").locator("summary").click()
+    changed = desktop.locator(".file-row").filter(has_text="使用说明.md").last
+    expect(changed).to_contain_text("有新改动")
+    expect(desktop.locator(".file-row").filter(has_text="example.txt")).to_contain_text("已阅")
+    desktop.locator(".commit summary").first.click()
+    desktop.locator(".commit button.path").first.click()
+    expect(desktop.locator(".patch .del mark")).to_have_text("0")
+    expect(desktop.locator(".patch .add mark")).to_have_text("100")
+    desktop.screenshot(path=folder / "revised.png")
+    desktop.get_by_role("link", name="源码对照").click()
+    desktop.get_by_role("button", name="按主题").click()
+    desktop.get_by_placeholder("搜索编号、说明、文件或批注").fill("example.txt")
+    expect(desktop.get_by_label("源码差异")).to_contain_text("示例内容")
+    desktop.get_by_role("button", name="收起源码").click()
+    desktop.get_by_role("button", name="源码 · 2").click()
+    expect(desktop.get_by_label("源码差异")).to_contain_text("示例内容")
+    text = desktop.locator(".entry .text")
+    box = text.bounding_box()
+    desktop.mouse.move(box["x"] + 1, box["y"] + 10)
+    desktop.mouse.down()
+    desktop.mouse.move(box["x"] + 62, box["y"] + 10, steps=8)
+    desktop.mouse.up()
+    desktop.get_by_role("button", name="＋ 批注所选文字").click()
+    expect(desktop.locator(".bodyline + #compose")).to_be_in_viewport()
+    desktop.locator("#compose textarea").fill("这段请补充。")
+    desktop.keyboard.press("Control+Enter")
+    expect(desktop.locator("#compose")).not_to_be_visible()
+    assert cli()[-1]["quote"] in "阅读使用说明和示例。"
+    desktop.close()
+
+
+def record(page, traffic):
+    page.on("pageerror", lambda e: traffic["errors"].append(str(e)))
+    page.on("requestfailed", lambda r: traffic["errors"].append([r.url, r.failure]))
+    page.on("console", lambda m: traffic["errors"].append(m.text) if m.type == "error" else None)
+    page.on("request", lambda r: traffic["diff"].append(r.url) if "/api/diff?" in r.url else None)
+    page.on("response", lambda r: traffic["http"].append([r.request.method, r.url, r.status]))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Exercise the installed or checked-out local panel with isolated Chromium sessions."
+    )
+    parser.add_argument("--doctor", action="store_true")
+    args = parser.parse_args()
+    out = Path(mkdtemp(prefix="show-me-change-ui-"))
+    print(out, flush=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            run = {
+                "browser": browser.version,
+                "python": sys.version,
+                "skill": str(SKILL),
+                "sha256": {
+                    f.name: hashlib.sha256(f.read_bytes()).hexdigest()
+                    for f in [SKILL / "assets/index.html", SKILL / "scripts/review.py"]
+                },
+            }
+            write(out / "run.json", run)
+            for width in (390, 1366):
+                folder = out / str(width)
+                folder.mkdir()
+                traffic = {"errors": [], "diff": [], "http": []}
+                with TemporaryDirectory() as tmp, fixture(Path(tmp)) as (url, comments, first, git):
+                    page = browser.new_page(
+                        viewport={"width": width, "height": 844},
+                        is_mobile=width == 390,
+                        has_touch=width == 390,
+                    )
+                    page.set_default_timeout(5000)
+                    record(page, traffic)
+                    try:
+                        if args.doctor:
+                            page.goto(url)
+                            expect(page.get_by_role("heading", name="审阅使用说明")).to_be_visible()
+                            print(run)
+                            return
+                        metrics = exercise(page, url, comments, first, folder, width == 390, traffic)
+                        if width == 390:
+                            revisions(browser, page, url, comments, git, Path(tmp), folder, traffic)
+                        write(folder / "metrics.json", metrics)
+                        assert [
+                            (method, status) for method, _, status in traffic["http"] if status >= 400
+                        ] == [("POST", 503)]
+                        assert all(isinstance(e, str) and "503" in e for e in traffic["errors"]), traffic[
+                            "errors"
+                        ]
+                    except Exception:
+                        page.screenshot(path=folder / "failure.png")
+                        raise
+                    finally:
+                        page.close()
+                        write(folder / "traffic.json", traffic)
+                print(width, metrics, "server closed")
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

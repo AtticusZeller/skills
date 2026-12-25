@@ -7,6 +7,7 @@ import subprocess
 import sys
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Network
 from itertools import takewhile
@@ -131,6 +132,75 @@ def update(state, payload):
     return {"head": state["head"], "updated": len(payload["items"])}
 
 
+def versions(commits, items):
+    files = {path: c["sha"] for c in commits for path in c["files"]}
+    tokens = {}
+    for item in items:
+        paths = [(path, files.get(path)) for path in item["files"]]
+        content = json.dumps([item["text"], item["commits"], paths]).encode()
+        tokens[item["id"]] = sha256(content).hexdigest()
+    return {"files": files, "items": tokens}
+
+
+def mark_reviewed(state, changes):
+    candidates = changes.pop("coverage", {})
+    if not changes or changes.keys() - {"items", "files"} or not isinstance(candidates, dict):
+        raise ValueError("请提供 items 或 files")
+    for kind, entries in changes.items():
+        if not isinstance(entries, dict):
+            raise TypeError("审阅记录需要键值对")
+        current = state["versions"][kind]
+        reviewed = state["reviewed"][kind]
+        for key, token in entries.items():
+            if key not in current or (token is not None and token != current[key]):
+                raise ValueError("条目或文件不存在，或版本已变化，请刷新")
+            if token is None:
+                reviewed.pop(key, None)
+            else:
+                reviewed[key] = token
+    versions = state["versions"]
+    for path, token in candidates.items():
+        if not token or versions["files"].get(path) != token:
+            raise ValueError("文件版本已变化，请刷新")
+        refs = [item for item in state["items"] if path in item["files"]]
+        if not any(token in item["commits"] and changes.get("items", {}).get(item["id"]) for item in refs):
+            raise ValueError("文件不属于本次审阅的版本")
+        if all(state["reviewed"]["items"].get(item["id"]) == versions["items"][item["id"]] for item in refs):
+            state["reviewed"]["files"][path] = token
+    return state["reviewed"]
+
+
+def refresh_threads(repo, state):
+    shas = {c["sha"] for c in state["commits"]}
+    items = {i["id"]: i for i in state["items"]}
+    tokens = state["versions"]
+    migrated = False
+    for note in state["comments"]:
+        sha, key = note["commit"], note["item"]
+        outdated = sha not in shas
+        if "file" in note:
+            path = note["file"]
+            if not outdated and "line" in note and "source_line" not in note:
+                try:
+                    note.update(source_range(file_diff(repo, state, sha, path), note))
+                    migrated = True
+                except ValueError:
+                    outdated = True
+            outdated = outdated or tokens["files"].get(path) != sha
+        elif key:
+            item = items.get(key)
+            if not item or sha not in item["commits"] or note.get("item_text", item["text"]) != item["text"]:
+                outdated = True
+            else:
+                token = tokens["items"][key]
+                if "item_version" not in note:
+                    note["item_version"] = token
+                    migrated = True
+                outdated = outdated or note["item_version"] != token
+        note["outdated"] = outdated
+    return migrated
+
+
 class Review:
     def __init__(self, repo, slug):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", slug):
@@ -153,7 +223,7 @@ class Review:
             return self.cached_revisions
 
     @contextmanager
-    def state(self, *, write=False, source=None, refresh=True):
+    def state(self, *, write=False, source=None, local=False):
         initial = revisions(source) if source else None
         if source:
             self.path.parent.mkdir(mode=0o700, exist_ok=True)
@@ -165,33 +235,144 @@ class Review:
             if source:
                 db.execute("CREATE TABLE IF NOT EXISTS review (id INTEGER PRIMARY KEY, data TEXT)")
             row = db.execute("SELECT data FROM review WHERE id=1").fetchone()
-            state = json.loads(row[0]) if row else {"items": [], "comments": []}
-            source = source or state.get("source")
-            state.pop("source", None)
-            if refresh:
-                base, head, title = initial or self.current_revisions(source)
-                commits = list(history(source["repo"], base, head))
-                state.update(review=self.slug, title=title, base=base, head=head, commits=commits)
+            record = json.loads(row[0]) if row else {"items": [], "comments": []}
+            source = source or record["source"]
+            comments = record["comments"]
+            for note in comments:
+                note.setdefault("replies", [])
+                note.setdefault("outdated", False)
+            state = {
+                "items": record["items"],
+                "comments": comments,
+                "reviewed": record.get("reviewed", {"items": {}, "files": {}}),
+            }
+            if write:
+                state["next_id"] = record.get("next_id", max((c["id"] for c in comments), default=0) + 1)
+            previous = record.get("last_pr")
+            migrated = False
+            try:
+                if local and source["pr"]:
+                    tip = previous
+                else:
+                    tip = initial or self.current_revisions(source)
+                if tip:
+                    base, head, title = tip
+                    commits = list(history(self.repo, base, head))
+                    state.update(review=self.slug, title=title, base=base, head=head, commits=commits)
+                    state["versions"] = versions(commits, state["items"])
+                    migrated = refresh_threads(self.repo, state)
+                    if source["pr"]:
+                        record["last_pr"] = list(tip)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                if not local:
+                    raise
             yield state
             if write:
-                data = {"source": source, "items": state["items"], "comments": state["comments"]}
-                db.execute("REPLACE INTO review VALUES (1, ?)", (json.dumps(data),))
+                record.update(
+                    source=source,
+                    next_id=state.pop("next_id"),
+                    items=state["items"],
+                    reviewed=state["reviewed"],
+                )
+                db.execute("REPLACE INTO review VALUES (1, ?)", (json.dumps(record),))
+            elif migrated or record.get("last_pr") != previous:
+                db.execute("UPDATE review SET data=? WHERE id=1 AND data=?", (json.dumps(record), row[0]))
 
 
-def add_comment(state, data):
-    if set(data) != {"item", "commit", "body"} or not text(data["body"]):
+def file_diff(repo, state, sha, path):
+    if not any(c["sha"] == sha and path in c["files"] for c in state["commits"]):
+        raise ValueError("无效的提交或文件")
+    return run(repo, "git", "--literal-pathspecs", "show", "--format=", *DIFF_OPTIONS, sha, "--", path)
+
+
+def source_range(patch, data):
+    patch = patch.replace("\r\n", "\n")
+    quote = data.get("quote", "").replace("\r\n", "\n").removesuffix("\r")
+    if "line" not in data:
+        if quote not in patch:
+            raise ValueError("引用不在指定差异中")
+        return {}
+    rows = patch.removesuffix("\n").split("\n")
+    start = data["line"]
+    end = data.get("end_line", start)
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= len(rows):
+        raise ValueError("行号不在文件差异中")
+    selected = rows[start - 1 : end]
+    if quote not in "\n".join(selected):
+        raise ValueError("引用不在指定差异中")
+    if not all(row.startswith((" ", "-", "+")) for row in (selected[0], selected[-1])) or any(
+        row.startswith("@@") for row in selected
+    ):
+        raise ValueError("请选择同一个差异块内的源码行")
+    for i in range(start - 2, -1, -1):
+        header = re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", rows[i])
+        if header:
+            sign = next((row[0] for row in selected if row.startswith(("-", "+"))), "+")
+            prefixes = (" ", sign)
+            first = int(header[1 if sign == "-" else 2]) + sum(
+                row.startswith(prefixes) for row in rows[i + 1 : start - 1]
+            )
+            last = first + sum(row.startswith(prefixes) for row in selected) - 1
+            return {"side": "old" if sign == "-" else "new", "source_line": first, "source_end": last}
+    raise ValueError("差异标题不对应源码行")
+
+
+def add_comment(repo, state, data):
+    required = {"item", "commit", "body"}
+    optional = {"file", "line", "end_line", "quote"}
+    if not required <= data.keys() <= required | optional or not text(data["body"]):
         raise ValueError("需要 item、commit 和非空 body")
-    sha, item = data["commit"], data["item"]
+    sha, key = data["commit"], data["item"]
     if not any(c["sha"] == sha for c in state["commits"]):
         raise ValueError("提交不在评审范围内")
-    comments = state["comments"]
-    note = dict(data, id=len(comments) + 1, resolved=False, created=datetime.now(timezone.utc).isoformat())
-    if item != "":
-        linked = next((i for i in state["items"] if i["id"] == item), None)
+    if (
+        not isinstance(data.get("quote", ""), str)
+        or ("line" in data and "file" not in data)
+        or ("end_line" in data and "line" not in data)
+    ):
+        raise ValueError("引用须为文本，行号须关联文件")
+    note = dict(
+        data,
+        id=state["next_id"],
+        resolved=False,
+        created=datetime.now(timezone.utc).isoformat(),
+        replies=[],
+        outdated=False,
+    )
+    if key != "":
+        linked = next((i for i in state["items"] if i["id"] == key), None)
         if not linked or sha not in linked["commits"]:
             raise ValueError("条目未关联此提交")
-        note["item_text"] = linked["text"]
-    comments.append(note)
+        if "file" in data and data["file"] not in linked["files"]:
+            raise ValueError("条目未关联此文件")
+        note.update(item_text=linked["text"], item_version=state["versions"]["items"][key])
+    if "file" in data:
+        path = data["file"]
+        note.update(source_range(file_diff(repo, state, sha, path), data))
+        note["outdated"] = state["versions"]["files"][path] != sha
+    state["comments"].append(note)
+    state["next_id"] += 1
+    return note
+
+
+def edit_comment(state, number, data, author):
+    comments = state["comments"]
+    note = next((c for c in comments if c["id"] == number), None)
+    if note is None:
+        raise LookupError("批注不存在")
+    if set(data) == {"resolved"} and isinstance(data["resolved"], bool):
+        note.update(data)
+    elif set(data) == {"reply"} and text(data["reply"]):
+        note["replies"].append(
+            {"author": author, "body": data["reply"], "created": datetime.now(timezone.utc).isoformat()}
+        )
+    elif set(data) == {"delete"} and data["delete"] is True:
+        if not note["resolved"]:
+            raise ValueError("只能删除已解决的批注")
+        comments.remove(note)
+        return {"deleted": number}
+    else:
+        raise ValueError("请提供 resolved、非空 reply 或 delete: true")
     return note
 
 
@@ -199,16 +380,11 @@ def diff(review, query):
     params = parse_qs(query, strict_parsing=True, max_num_fields=2)
     if set(params) != {"commit", "file"}:
         raise ValueError("需要 commit 和 file")
-    sha, path = params["commit"][0], params["file"][0]
     with review.state() as state:
-        if not any(c["sha"] == sha and path in c["files"] for c in state["commits"]):
-            raise ValueError("无效的提交或文件")
-    patch = run(
-        review.repo, "git", "--literal-pathspecs", "show", "--format=", *DIFF_OPTIONS, sha, "--", path
-    )
-    return {"diff": patch}
+        return {"diff": file_diff(review.repo, state, params["commit"][0], params["file"][0])}
 
 
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
 TAILNET = IPv4Network("100.64.0.0/10")
 
 
@@ -230,11 +406,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
-    def respond(self, data, code=200):
-        html = isinstance(data, bytes)
-        body = data if html else json.dumps(data).encode()
+    def respond(self, data, code=200, content_type="application/json"):
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
@@ -260,7 +435,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST":
                 return self.post(review, path)
             if path == "/":
-                return self.respond((Path(__file__).resolve().parents[1] / "assets/index.html").read_bytes())
+                return self.respond(
+                    (ASSETS / "index.html").read_bytes(), content_type="text/html; charset=utf-8"
+                )
+            if path == "/review-tools.js":
+                return self.respond(
+                    (ASSETS / "review-tools.js").read_bytes(), content_type="text/javascript; charset=utf-8"
+                )
             if path == "/api/state":
                 with self.server.head_lock, review.state() as state:
                     if state["head"] != self.server.last_head:
@@ -270,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/diff":
                 return self.respond(diff(review, query))
             self.send_error(404)
-        except (ValueError, RecursionError) as exc:
+        except (ValueError, TypeError, RecursionError) as exc:
             self.send_error(400, str(exc))
         except ERRORS as exc:
             self.send_error(500, str(exc))
@@ -286,22 +467,22 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(size))
         if not isinstance(data, dict):
             return self.send_error(400, "需要 JSON 对象")
-        if path == "/api/comments":
+        if path == "/api/reviewed":
             with review.state(write=True) as state:
-                note = add_comment(state, data)
+                result = mark_reviewed(state, data)
+        elif path == "/api/comments":
+            with review.state(write=True) as state:
+                result = add_comment(review.repo, state, data)
         else:
             match = re.fullmatch(r"/api/comments/([1-9][0-9]*)", path)
             if not match:
                 return self.send_error(404)
-            if set(data) != {"resolved"} or not isinstance(data["resolved"], bool):
-                raise ValueError("需要布尔值 resolved")
-            with review.state(write=True, refresh=False) as state:
-                index = int(match[1]) - 1
-                if index >= len(state["comments"]):
-                    return self.send_error(404, "评论不存在")
-                note = state["comments"][index]
-                note.update(data)
-        self.respond(note)
+            try:
+                with review.state(write=True, local=True) as state:
+                    result = edit_comment(state, int(match[1]), data, "user")
+            except LookupError as exc:
+                return self.send_error(404, str(exc))
+        self.respond(result)
 
     do_GET = do_POST = handle_api
 
@@ -333,6 +514,12 @@ def main():
     comments = commands.add_parser("comments")
     comments.add_argument("--open", action="store_true")
     comments.add_argument("--commit")
+    comments.add_argument("--outdated", action="store_true")
+    for action in ("reply", "resolve", "reopen", "delete"):
+        command = commands.add_parser(action)
+        command.add_argument("id", type=int)
+        if action == "reply":
+            command.add_argument("--body", required=True)
     server = commands.add_parser("serve")
     server.add_argument("--port", type=int, default=0)
     server.add_argument(
@@ -363,19 +550,30 @@ def main():
         with review.state(write=True) as state:
             return update(state, payload)
     if args.command == "comments":
-        with review.state(refresh=False) as state:
+        with review.state(local=True) as state:
             return [
                 c
                 for c in state["comments"]
-                if (not args.open or not c["resolved"]) and (not args.commit or c["commit"] == args.commit)
+                if (not args.open or not c["resolved"])
+                and (not args.commit or c["commit"] == args.commit)
+                and (not args.outdated or c["outdated"])
             ]
+    if args.command in {"reply", "resolve", "reopen", "delete"}:
+        if args.command == "reply":
+            change = {"reply": args.body}
+        elif args.command == "delete":
+            change = {"delete": True}
+        else:
+            change = {"resolved": args.command == "resolve"}
+        with review.state(write=True, local=True) as state:
+            return edit_comment(state, args.id, change, "agent")
     if args.command == "status":
         with review.state() as state:
             return state
     serve(review, args.host, args.port)
 
 
-ERRORS = (OSError, TypeError, ValueError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired)
+ERRORS = (OSError, TypeError, ValueError, LookupError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired)
 
 if __name__ == "__main__":
     try:
