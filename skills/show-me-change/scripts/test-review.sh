@@ -162,6 +162,21 @@ with TemporaryDirectory() as tmp:
         assert events == [f'SHOW_ME_CHANGE_HEAD {sha}' for sha in (second, rewritten, first, second)], events
     assert json.loads(run(*cli, 'comments', '--commit', first))[0] == saved
     assert [c['commit'] for c in json.loads(run(*cli, 'comments', '--open'))] == [first, second, first]
+    with sp.Popen([*cli, 'serve', '--host', '0.0.0.0'], cwd=repo,
+                  stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
+        try:
+            server = urlsplit(process.stdout.readline().strip())
+            host = f'100.98.76.54:{server.port}'
+            assert api('/api/state', Host=host)['head'] == second
+            assert api('/', Host=f'desktop.example.ts.net:{server.port}') == b'<html>fixture</html>'
+            remote = dict(item='', commit=second, body='手机批注')
+            api(comments, remote, 403, Host=host, Origin='https://example.org')
+            api('/api/state', code=403, Host=f'example.org:{server.port}')
+            saved = api(comments, remote, Host=host, Origin=f'http://{host}')
+            assert json.loads(run(*cli, 'comments'))[-1] == saved
+            assert api(diff + urlencode(dict(commit=second, file='unknown')), code=400, Host=host)['error']
+        finally:
+            process.terminate()
     assert not git('status', '--porcelain')
     print('show-me-change: CLI + HTTP OK')
 PY

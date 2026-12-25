@@ -8,6 +8,7 @@ import sys
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import IPv4Address, IPv4Network
 from itertools import takewhile
 from pathlib import Path
 from threading import Lock
@@ -208,7 +209,27 @@ def diff(review, query):
     return {"diff": patch}
 
 
+TAILNET = IPv4Network("100.64.0.0/10")
+
+
 class Handler(BaseHTTPRequestHandler):
+    def allowed_host(self, host):
+        address, _, port = host.partition(":")
+        if port != str(self.server.server_port):
+            return False
+        local = self.connection.getsockname()[0]
+        if self.server.server_address[0] == "127.0.0.1":
+            return address == local
+        peer = IPv4Address(self.client_address[0])
+        if not (peer.is_loopback or peer in TAILNET or str(peer) == local):
+            return False
+        if address == local or re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net", address):
+            return True
+        try:
+            return IPv4Address(address) in TAILNET
+        except ValueError:
+            return False
+
     def respond(self, data, code=200):
         html = isinstance(data, bytes)
         body = data if html else json.dumps(data).encode()
@@ -225,9 +246,13 @@ class Handler(BaseHTTPRequestHandler):
         self.respond({"error": message or self.responses[code][0]}, code)
 
     def handle_api(self):
-        host = f"127.0.0.1:{self.server.server_port}"
+        host = self.headers.get("Host", "")
         origin = f"http://{host}"
-        if self.headers.get_all("Host") != [host] or self.headers.get_all("Origin", [origin]) != [origin]:
+        if (
+            self.headers.get_all("Host") != [host]
+            or not self.allowed_host(host)
+            or self.headers.get_all("Origin", [origin]) != [origin]
+        ):
             return self.send_error(403, "来源不匹配")
         path, _, query = self.path.partition("?")
         review = self.server.review
@@ -281,10 +306,10 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_api
 
 
-def serve(review, port):
+def serve(review, host, port):
     if not 0 <= port <= 65535:
         raise ValueError("无效的端口")
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    with ThreadingHTTPServer((host, port), Handler) as server:
         server.review = review
         server.head_lock = Lock()
         with review.state() as state:
@@ -308,7 +333,14 @@ def main():
     comments = commands.add_parser("comments")
     comments.add_argument("--open", action="store_true")
     comments.add_argument("--commit")
-    commands.add_parser("serve").add_argument("--port", type=int, default=0)
+    server = commands.add_parser("serve")
+    server.add_argument("--port", type=int, default=0)
+    server.add_argument(
+        "--host",
+        choices=("127.0.0.1", "0.0.0.0"),
+        default="127.0.0.1",
+        help="Listen locally by default. 0.0.0.0 accepts local and Tailscale IPv4 clients.",
+    )
     args = parser.parse_args()
     review = Review(args.repo, args.review)
     if args.command == "init":
@@ -340,7 +372,7 @@ def main():
     if args.command == "status":
         with review.state() as state:
             return state
-    serve(review, args.port)
+    serve(review, args.host, args.port)
 
 
 ERRORS = (OSError, TypeError, ValueError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired)
