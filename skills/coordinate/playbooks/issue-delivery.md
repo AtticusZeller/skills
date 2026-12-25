@@ -4,7 +4,7 @@ Multi-agent GitHub delivery loop across `design-rfc`, `plan-issue`, `ship-issue`
 
 ## Workflow
 
-Use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with the role options below. For explicitly untracked changes, implement and verify directly or delegate the required work under the [local execution contract](local.md). Return the evidence and stop. Read-only planning follows step 1.
+Use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with the role options below. For implementation or review authorized without a GitHub Issue, follow [issue-free](issue-free.md). Read-only planning follows step 1.
 
 1. **Investigate (`plan-issue`)** for a new Issue or a planning request. Align open architecture via `/design-rfc` when needed. Assign a read-only planning Owner. For planning alone return the findings and stop. For an existing Issue verify status and reuse confirmed scope.
 2. **Align & open issue**: resolve `NEED-DECISION` with the human. Stop on `NO-ISSUE`. For `OPEN-ISSUE`, review the draft with the human, publish only with permission and wait for `[CONFIRMED]`. Group related issues before dispatch.

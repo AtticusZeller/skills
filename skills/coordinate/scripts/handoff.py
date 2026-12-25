@@ -32,7 +32,7 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "ship-issue": ("deltas",),
         "verify-pr": ("run", "audit"),
     },
-    "local": {"owner": ("goal", "constraints"), "verifier": ("goal", "constraints")},
+    "issue-free": {"owner": ("goal", "constraints"), "verifier": ("goal", "constraints")},
     "refactoring": {
         "scout": ("contract",),
         "owner": ("contract",),
@@ -170,10 +170,10 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     else:
         worktree = read_value(args.worktree, "worktree")
 
-    if playbook in ("issue-delivery", "local") and re.search(r"(?:#|/issues/)0[0-9]*\b", target):
-        die("invalid Issue number. For untracked work use --playbook local --role owner or verifier")
-    if playbook == "local" and (ISSUE_REF_RE.search(target) or PR_REF_RE.search(target)):
-        die("local dispatch takes a repository or revision without an Issue or PR number")
+    if playbook in ("issue-delivery", "issue-free") and re.search(r"(?:#|/issues/)0[0-9]*\b", target):
+        die("invalid Issue number. For work without a GitHub Issue use --playbook issue-free --role owner or verifier")
+    if playbook == "issue-free" and (ISSUE_REF_RE.search(target) or PR_REF_RE.search(target)):
+        die("issue-free dispatch takes a repository or revision without an Issue or PR number")
     if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
         primary_target = PR_REF_RE.sub("", target.split("(", 1)[0])
         if not ISSUE_REF_RE.search(primary_target):
@@ -211,7 +211,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     if args.evidence is not None or role == "plan-issue":
         field("evidence", "Evidence")
 
-    if playbook == "local":
+    if playbook == "issue-free":
         field("goal", "Goal and acceptance", required=True)
         field("constraints", "Constraints")
         field("overrides", "Overrides")
@@ -250,7 +250,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             if not content.strip():
                 die(f"empty required instructions: {source}")
             lines.append(f"\n### Source: {source}\n{content}")
-        reply = None if playbook == "local" else reply_template(playbook, role)
+        reply = None if playbook == "issue-free" else reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
 
@@ -472,8 +472,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
-    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required on plan-issue or local kickoff")
-    p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
+    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required on plan-issue or issue-free kickoff")
+    p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue or issue-free")
     p_disp.add_argument(
         "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
     )

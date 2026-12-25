@@ -13,7 +13,8 @@ The Coordinator alone communicates with the human and publishes externally when 
 | Workflow | When to use | Playbook |
 |---|---|---|
 | Design-first | The human wants a separately reviewed RFC PR before deciding whether to implement | [playbooks/design-first.md](playbooks/design-first.md) |
-| Issue delivery | Plan or deliver issues, including related batches and [explicitly untracked changes](playbooks/local.md) | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
+| Issue delivery | Investigate, plan or deliver GitHub Issues, including related batches | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
+| Issue-free | Implement or review a change authorized without a GitHub Issue | [playbooks/issue-free.md](playbooks/issue-free.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
 ## 2. Worker lifecycle via `handoff.py`
@@ -24,14 +25,14 @@ For multi-owner or multi-round work, keep one compact private handoff per delive
 
 | Record | Key | Current facts |
 |---|---|---|
-| Work | repo + issue(s)/PR | authorization and confirmation status, criteria link, current head, blocker, next action |
+| Work | repo + task or issue(s)/PR | authorization and confirmation status, criteria link, current head, blocker, next action |
 | Route | slice + responsibility + reviewer slot | agent, owning Run, worktree, current thread, last delta and delivery confirmation or pending recipient |
 | Check | command/scenario + scope + inputs + revision + environment | one executor, assigned / running (job ID) / passed / failed, observed result and raw artifact pointer |
 
 On takeover read the handoff and latest delta. Refresh Git state and reconcile pending work in the owning Run. Recover only missing facts. Check the actual verdict against the assignment and tested revision. Keep unresolved failures.
 
 - **Dispatch**: `python3 <coordinate>/scripts/handoff.py dispatch --playbook issue-delivery --role <plan-issue|ship-issue|verify-pr> --target <ref> --base <branch> [--worktree <path>] [--evidence <facts|@file>] [--overrides <notes>] <role flags> --json (--start [--agent <id>] [--model <id>] [--effort <level>] | --send --to dispatch:<id> [--reply])`
-- **Route by responsibility**: delegate read-only planning to `plan-issue --goal <request>` even before an Issue exists. On a confirmed Issue use `ship-issue [--deltas <changes>]` and `verify-pr [--run <clues>] [--audit <evidence>]`. Only planning may omit the checkout. Only for explicitly untracked implementation or review use `--playbook local --role owner|verifier --goal <scope-and-checks>` with a repository target.
+- **Route by responsibility**: delegate read-only planning to `plan-issue --goal <request>` even before an Issue exists. On a confirmed Issue use `ship-issue [--deltas <changes>]` and `verify-pr [--run <clues>] [--audit <evidence>]`. Only planning may omit the checkout. For issue-free work use `--playbook issue-free --role owner|verifier --goal <scope-and-checks>` with a repository or revision target.
 - **Placement**: `--start` resolves the installed default agent and model on the local current workspace, using High where supported unless overridden. `--worktree` describes the checkout. For other placement pass `-- --worktree <selector>`. Omit unchanged optional fields on continuation.
 - **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. For offline or subagent continuations, render with `dispatch --resume`. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
 - **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
