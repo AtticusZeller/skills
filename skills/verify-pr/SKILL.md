@@ -37,14 +37,12 @@ Check out `headRefOid`. On first review read the confirmed issue, changed files 
 
 **Verdict bar:** PASS promptly when all five checks hold in the default environment and stated scope. Block on even one substantiated contract violation, broken boundary, wrong behavior, real safety defect (including rare high-impact bugs) or proven efficiency regression. Exclude style preferences, out-of-scope issues and unverified claims at every severity. Keep minor findings non-blocking or omit them. Give a concrete artifact path for each visual finding (GUI, simulation or rendered output) and report honest gaps.
 
-## 3. Validate and publish verdict (direct invocation only)
+## 3. Validate and publish verdict
 
-After adjudication, fill the verbatim template and validate the final verdict with `check-verdict.sh`. Publish that exact file, or return its contents unchanged when asked for a draft only:
+The publisher (Coordinator or solo Lead) edits the existing draft or starts from `patch-id.sh --template`. For `PASS+NOTES`, append `(follow-up: #123)` to each note using its actual issue number before validation. Reuse existing issues or create them when authorized. To validate and publish once with permission:
 
 ```bash
-bash <this-skill>/scripts/patch-id.sh --template
-bash <this-skill>/scripts/check-verdict.sh <verdict-file>
-gh pr comment <pr> -R <owner/repo> --body-file <verdict-file> [--attach <file>#<alt>...]
+bash <this-skill>/scripts/check-verdict.sh <verdict-file> --post <PR-URL> [--attach <file>#<alt>...]
 ```
 
-File follow-up issues for `PASS+NOTES` non-blocking items. After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
+For a draft only, pass the file alone. After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).

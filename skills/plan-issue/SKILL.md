@@ -23,13 +23,14 @@ bash <this-skill>/scripts/issue-status.sh <issue> [--repo owner/repo] [--pr numb
 
 ## 2. Author or revise the issue
 
-Fetch the implementation template verbatim (use `/design-rfc` for open-ended design, roadmap, or tracking issues):
+For a new implementation draft, load the template once. Revise existing drafts in place. Use `/design-rfc` for open-ended design, roadmap, or tracking issues.
 
 ```bash
 bash <this-skill>/scripts/issue-status.sh --template
 ```
 
-- Open the issue in the repo whose code changes (`-R <owner/repo>`); split large or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
+- Under `/coordinate`, return the template-ready `--draft` to the Coordinator. A populated `## Verification` supplies `--acceptance` directly.
+- In solo mode, open the issue in the repo whose code changes (`-R <owner/repo>`); split large or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
 - Title with a concrete delivery summary (`feat(<scope>): ...` / `fix(<scope>): ...`); keep only the matching Feature/Bug bullet, omit routine gate commands, and delete empty optional sections.
 - On `[STOP-THE-LINE]`, align with the human, update the issue body to the current plan, and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
 

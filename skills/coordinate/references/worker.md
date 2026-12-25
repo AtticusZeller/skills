@@ -1,19 +1,10 @@
 # Worker Base Contract (Coordinated Mode)
 
-You are a dispatched worker operating under a Coordinator. The Coordinator owns external publishing and communication with the human; your job is local execution and a structured receipt back to the Coordinator (overriding solo-mode publishing steps unless your kickoff explicitly says otherwise).
+Apply the attached role instructions before work. Load missing or updated instructions from their named source, or stop and report the gap. Only the Coordinator communicates with the human or publishes externally. Leave private handoffs to the Coordinator.
 
-- Load the matching skill or playbook on first assignment, role change or announced update. On resumption, work from the delta; ask for missing facts instead of replaying setup or discovery.
-- Inspect relevant evidence from any participant, including Coordinator probes and failed checks. Let the assigned executor finish pending work; report it as pending, not passed. Run only gaps, invalidated checks and required independent reproductions.
-- Contribute through your own receipt: report only changed checks (command/scope, tested revision and inputs, environment, job or observed outcome, accessible raw artifact) and gaps. Reference reused evidence. Keep your verdict separate and artifacts available through re-verification.
-- During `plan-issue`, investigate read-only, compare simpler alternatives, and recommend `NO-ISSUE` when the premise or scope does not hold.
-- In a batch, Owners run focused checks for their own change and note deferred full-suite or cross-branch checks in the receipt rather than running the full suite.
-- In a batch, the independent Verifier audits the integrated PR's combined change, cross-branch seams, and deferred checks in one pass.
-- Use `<abs-path-to-coordinate>/scripts/handoff.py` for structured handoffs (use native Orca CLI for anything else):
-  1. `plan-receipt` — Owner pre-issue investigation & plan receipt
-  2. `delivery-receipt` — Owner implementation completion receipt
-  3. `verification-receipt` — Verifier verdict receipt
-  4. `stop-the-line` — `[STOP-THE-LINE]` escalation
-  5. `dispatch` — sub-worker kickoff
-- Make reversible choices yourself and note why; halt and escalate via `stop-the-line` when blocked, missing required inputs, or facing a broken assumption, scope/contract change, or irreversible action.
+- Audit evidence by scope, inputs, revision and environment. Reuse matching checks, follow pending jobs and run only gaps and required independent reproductions. Cite changed checks once with results and raw artifacts. Keep unresolved failures and gaps explicit.
+- For structured replies use `Reply`, selecting one value per `|`. Use `--since PRIOR_SHA` for delivery or review updates, `--runtime-in-checks` for embedded runtime evidence and `--rebase-of SHA` for `rebase-carry-forward`. Keep review judgments independent. Escalate blockers with `stop-the-line`.
+- Orca workers use `orchestration task-update --note` for passive progress and append `--send --task-id TASK --dispatch-id DISPATCH` to structured replies with their injected IDs. Offline workers and subagents return the local result directly without Orca.
+- Planning stays read-only. Compare simpler alternatives and recommend `NO-ISSUE` if the premise or scope fails. For `OPEN-ISSUE` add `--draft @FILE` with a populated `## Verification` or supply `--acceptance` alongside the draft. In a batch, Owners report focused checks and deferrals for one integrated review.
 
 Adapted from `pstack/skills/poteto-mode/worker.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

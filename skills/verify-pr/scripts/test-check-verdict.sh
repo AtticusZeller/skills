@@ -99,6 +99,28 @@ cat >"$tmp_dir/valid-pass-na-visual.md" <<EOF
 EOF
 expect_pass "valid PASS+NOTES independent with Visuals N/A reason" "$tmp_dir/valid-pass-na-visual.md"
 
+mkdir "$tmp_dir/bin"
+cat >"$tmp_dir/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >>"$CAPTURE.args"
+cat >"$CAPTURE.body"
+exit "${GH_EXIT:-0}"
+STUB
+chmod +x "$tmp_dir/bin/gh"
+(
+  export CAPTURE="$tmp_dir/comment" PATH="$tmp_dir/bin:$PATH"
+  pr=https://github.com/example/tools/pull/4
+  sed 's/ (follow-up: .*)$//' "$tmp_dir/valid-pass-na-visual.md" >"$tmp_dir/no-link.md"
+  if bash "$script" "$tmp_dir/no-link.md" --post "$pr" 2>"$tmp_dir/error"; then fail 'posted without follow-up'; fi
+  [[ ! -e $CAPTURE.args ]] || fail 'invalid verdict called gh'
+  bash "$script" "$tmp_dir/valid-pass-na-visual.md" --post "$pr" --attach 'plot.png#Plot'
+  cmp "$tmp_dir/valid-pass-na-visual.md" "$CAPTURE.body"
+  [[ $(cat "$CAPTURE.args") == "$(printf '%s\n' pr comment "$pr" --body-file - --attach 'plot.png#Plot')" ]] || fail 'wrong PR or attachment'
+  rc=0
+  GH_EXIT=7 bash "$script" "$tmp_dir/valid-pass.md" --post "$pr" || rc=$?
+  [[ $rc == 7 ]] || fail 'publication error swallowed'
+)
+
 cat >"$tmp_dir/valid-rebase.md" <<EOF
 [VERDICT: PASS]
 - head_sha: \`$sha2\`

@@ -12,12 +12,16 @@ import tempfile
 from pathlib import Path
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
-ISSUE_REF_RE = re.compile(r"#\d+")
+ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
+PR_REF_RE = re.compile(r"/pull/[0-9]+\b|(?<![\w./-])PR\s*#[0-9]+\b", re.IGNORECASE)
 EXECUTION_RE = re.compile(
     r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
 )
 CRITERIA_STATUS_CHOICES = ("all-met", "unmet-fix", "unmet-needs-human")
 RECOMMENDATION_CHOICES = ("OPEN-ISSUE", "NO-ISSUE", "NEED-DECISION")
+DELIVERY_STATUS_CHOICES = ("READY-FOR-PR", "READY-FOR-REVERIFY", "BLOCKED")
+VERDICT_CHOICES = ("PASS", "PASS+NOTES", "FAIL")
+EXECUTION_CHOICES = ("independent", "rebase-carry-forward", "not-applicable (<reason>)", "blocked (<reason>)")
 DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
@@ -28,6 +32,7 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "ship-issue": ("deltas",),
         "verify-pr": ("run", "audit"),
     },
+    "local": {"owner": ("goal", "constraints"), "verifier": ("goal", "constraints")},
     "refactoring": {
         "scout": ("contract",),
         "owner": ("contract",),
@@ -38,7 +43,8 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
-COORDINATE_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = Path(__file__).resolve()
+COORDINATE_ROOT = SCRIPT_PATH.parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 
 
@@ -103,6 +109,35 @@ def format_field(label: str, value: str) -> str:
     return f"- {label}:\n{indented}"
 
 
+def reply_template(playbook: str, role: str) -> str | None:
+    base = f"python3 {shlex.quote(str(SCRIPT_PATH))}"
+    if role == "plan-issue":
+        return (
+            f"{base} plan-receipt --recommendation '{'|'.join(RECOMMENDATION_CHOICES)}' "
+            "--facts '…' --unknowns '…' --options '…' --decisions '…'"
+        )
+    if role in ("ship-issue", "owner"):
+        details = (
+            "--summary 'change only' --runtime-evidence 'separate artifacts or none'"
+            if role == "ship-issue" else "--structure '…' --pin '…' --legacy-deleted '…' --equivalence '…' --reader-load '…' --reverted '…'"
+        )
+        return (
+            f"{base} delivery-receipt --playbook {playbook} --status '{'|'.join(DELIVERY_STATUS_CHOICES)}' "
+            f"--branch '…' --head-sha '40-hex' --checks 'job, result, artifact' {details} --risks 'gaps only'"
+        )
+    if role in ("verify-pr", "verifier"):
+        audit = (
+            f"--criteria-status '{'|'.join(CRITERIA_STATUS_CHOICES)}' --layered-audit '…' --runs '…' --owner-artifacts '…'"
+            if role == "verify-pr" else "--pin-audit '…' --legacy-audit '…' --reader-load-verdict '…'"
+        )
+        return (
+            f"{base} verification-receipt --playbook {playbook} --verdict '{'|'.join(VERDICT_CHOICES)}' "
+            f"--head-sha '40-hex' --patch-id '40-hex' --gates '…' --execution '{'|'.join(EXECUTION_CHOICES)}' "
+            f"{audit} --visuals '…' --gaps '…' --findings '…' --decision '…'"
+        )
+    return None
+
+
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     role = read_value(args.role, "role")
@@ -125,29 +160,39 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
-    continuing = args.send and args.to and args.to.startswith("dispatch:")
+    if args.resume and (args.start or args.send):
+        die("--resume is for rendering only; --send --to dispatch:<id> already resumes")
+    continuing = args.resume or (args.send and args.to and args.to.startswith("dispatch:"))
 
-    if playbook == "issue-delivery" and role == "plan-issue":
+    if role == "plan-issue":
         default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
         worktree = read_value(args.worktree, "worktree", required=False, default=default)
     else:
         worktree = read_value(args.worktree, "worktree")
 
+    if playbook in ("issue-delivery", "local") and re.search(r"(?:#|/issues/)0[0-9]*\b", target):
+        die("invalid Issue number. For untracked work use --playbook local --role owner or verifier")
+    if playbook == "local" and (ISSUE_REF_RE.search(target) or PR_REF_RE.search(target)):
+        die("local dispatch takes a repository or revision without an Issue or PR number")
     if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
-        primary_target = target.split("(", 1)[0]
+        primary_target = PR_REF_RE.sub("", target.split("(", 1)[0])
         if not ISSUE_REF_RE.search(primary_target):
             die(
                 f"--target for issue-delivery/{role} must include an issue reference "
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
-    kickoff = f"Read {WORKER_CONTRACT} before anything else."
-    if continuing:
-        kickoff = (
-            "Continue under the existing scope and worker contract. "
-            f"Read {WORKER_CONTRACT} only if absent from context or an update is announced. "
-            "Recover missing context before acting."
-        )
+    files = [WORKER_CONTRACT]
+    if playbook != "issue-delivery":
+        files.append(COORDINATE_ROOT / "playbooks" / f"{playbook}.md")
+    if playbook == "issue-delivery" or (playbook, role) == ("refactoring", "verifier"):
+        skill = role if playbook == "issue-delivery" else "verify-pr"
+        files.append(COORDINATE_ROOT.parent / skill / "SKILL.md")
+    attach = not continuing or args.reply
+    if not attach:
+        kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
+    else:
+        kickoff = "Apply the attached worker and role instructions before work. Resolve relative links from each source."
     lines = [
         kickoff,
         format_field("Playbook", playbook),
@@ -166,7 +211,11 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     if args.evidence is not None or role == "plan-issue":
         field("evidence", "Evidence")
 
-    if playbook == "design-first":
+    if playbook == "local":
+        field("goal", "Goal and acceptance", required=True)
+        field("constraints", "Constraints")
+        field("overrides", "Overrides")
+    elif playbook == "design-first":
         playbook_path = COORDINATE_ROOT / "playbooks/design-first.md"
         lines.append(format_field("Review instructions", str(playbook_path)))
         if args.overrides:
@@ -192,6 +241,19 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("deltas", "Confirmed Deltas")
         field("overrides", "Overrides")
 
+    if attach:
+        for source in files:
+            try:
+                content = source.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as err:
+                die(f"cannot load required instructions {source}: {err}")
+            if not content.strip():
+                die(f"empty required instructions: {source}")
+            lines.append(f"\n### Source: {source}\n{content}")
+        reply = None if playbook == "local" else reply_template(playbook, role)
+        if reply:
+            lines.append(format_field("Reply", reply))
+
     subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
     return "\n".join(lines) + "\n", subject, "dispatch", None
 
@@ -203,10 +265,13 @@ def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | 
     options = read_value(args.options, "options")
     decisions = read_value(args.decisions, "decisions")
     need_issue_fields = recommendation == "OPEN-ISSUE"
-    acceptance = read_value(
-        args.acceptance, "acceptance", required=need_issue_fields, default="N/A"
-    )
     draft = read_value(args.draft, "draft", required=need_issue_fields, default="N/A")
+    if need_issue_fields and args.acceptance is None and re.search(
+        r"(?m)^## Verification[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*[^\s#]", draft
+    ):
+        acceptance = "See Issue Draft § Verification"
+    else:
+        acceptance = read_value(args.acceptance, "acceptance", required=need_issue_fields, default="N/A")
 
     lines = [
         format_field("Recommendation", recommendation),
@@ -221,6 +286,15 @@ def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | 
     return "\n".join(lines) + "\n", subject, "worker_done", "succeeded"
 
 
+def receipt_fields(args: argparse.Namespace, lines: list[str], fields: dict[str, str]) -> None:
+    if args.since is not None:
+        lines.append(format_field("Changes since", require_sha40(args.since, "since")))
+    for option, label in fields.items():
+        value = getattr(args, option)
+        if value is not None or not args.since:
+            lines.append(format_field(label, read_value(value, option.replace("_", "-"))))
+
+
 def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     status = args.status
@@ -233,24 +307,22 @@ def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, st
         format_field("Status", status),
         format_field("Branch / Head SHA", f"{branch} (`{head_sha}`)"),
     ]
+    if args.runtime_in_checks:
+        if playbook != "issue-delivery":
+            die("--runtime-in-checks requires issue-delivery")
+        args.runtime_evidence = "See Checks Run"
     if playbook == "issue-delivery":
         lines.append(format_field("Summary of Changes", read_value(args.summary, "summary")))
         lines.append(format_field("Checks Run", checks))
-        lines.append(
-            format_field("Runtime Evidence", read_value(args.runtime_evidence, "runtime-evidence"))
-        )
-        lines.append(format_field("Risks / Not Proven", risks))
+        receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
     else:
         lines.append(format_field("Structure Changed", read_value(args.structure, "structure")))
-        lines.append(format_field("Behavior Pin", read_value(args.pin, "pin")))
-        lines.append(
-            format_field("Legacy APIs Deleted", read_value(args.legacy_deleted, "legacy-deleted"))
-        )
+        receipt_fields(args, lines, {"pin": "Behavior Pin", "legacy_deleted": "Legacy APIs Deleted"})
         lines.append(format_field("Equivalence Proof", read_value(args.equivalence, "equivalence")))
         lines.append(format_field("Reader-Load Delta", read_value(args.reader_load, "reader-load")))
         lines.append(format_field("Checks Run", checks))
         lines.append(format_field("Reverted / Split Out", read_value(args.reverted, "reverted")))
-        lines.append(format_field("Risks / Not Proven", risks))
+    lines.append(format_field("Risks / Not Proven", risks))
 
     subject = args.subject or f"[delivery] {branch} {status}"
     outcome = "failed" if status == "BLOCKED" else "succeeded"
@@ -265,7 +337,6 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     gates = read_value(args.gates, "gates")
     execution_raw = read_value(args.execution, "execution")
     execution, rebase_of = validate_execution(execution_raw, verdict, args.rebase_of)
-    visuals = read_value(args.visuals, "visuals")
     gaps = read_value(args.gaps, "gaps")
     findings = read_value(args.findings, "findings")
     decision = read_value(args.decision, "decision")
@@ -295,36 +366,19 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     ]
     if playbook == "issue-delivery":
         lines.append(format_field("Acceptance Criteria", criteria_status))
-        lines.append(
-            format_field(
-                "Layered Audit (Arch / Tests / Rules / Summary)",
-                read_value(args.layered_audit, "layered-audit"),
-            )
-        )
+        receipt_fields(args, lines, {
+            "layered_audit": "Layered Audit (Arch / Tests / Rules / Summary)",
+            "owner_artifacts": "Audited Owner artifacts",
+            "visuals": "Visuals",
+        })
         lines.append(format_field("Independent runs", read_value(args.runs, "runs")))
-        lines.append(
-            format_field(
-                "Audited Owner artifacts", read_value(args.owner_artifacts, "owner-artifacts")
-            )
-        )
     else:
-        lines.append(
-            format_field("Pin & Equivalence Audit", read_value(args.pin_audit, "pin-audit"))
-        )
-        lines.append(
-            format_field(
-                "Legacy Cleanup & Scope Audit", read_value(args.legacy_audit, "legacy-audit")
-            )
-        )
-        lines.append(
-            format_field(
-                "Reader-Load Verdict", read_value(args.reader_load_verdict, "reader-load-verdict")
-            )
-        )
+        lines.append(format_field("Pin & Equivalence Audit", read_value(args.pin_audit, "pin-audit")))
+        receipt_fields(args, lines, {"legacy_audit": "Legacy Cleanup & Scope Audit", "visuals": "Visuals"})
+        lines.append(format_field("Reader-Load Verdict", read_value(args.reader_load_verdict, "reader-load-verdict")))
 
     lines.extend(
         [
-            format_field("Visuals", visuals),
             format_field("Not Covered (Gaps)", gaps),
             format_field("Findings", findings),
             format_field("Human Decision", decision),
@@ -368,7 +422,10 @@ def resolve_orca_cli() -> str:
 def add_common_output_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--subject", help="Override canonical Orca --subject")
     parser.add_argument("--out", help="Write rendered Markdown body to this file")
-    parser.add_argument("--json", action="store_true", help="Emit JSON metadata and body to stdout")
+    parser.add_argument(
+        "--json", action="store_true",
+        help="Render JSON or return a compact transport receipt. For raw Orca output use '-- --json --full' instead.",
+    )
     parser.add_argument("--send", action="store_true", help="Send via Orca orchestration send")
     parser.add_argument("--dry-run", action="store_true", help="With --start or --send, print command only")
     parser.add_argument("--to", help="With --send, Orca recipient (e.g. dispatch:<id>)")
@@ -399,7 +456,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=f"Playbooks and roles:\n{roles}",
         epilog=(
             "Continue: --send --to dispatch:<id> (omit unchanged optional brief fields)\n"
-            "Start locally: --start -- --environment local --worktree current --agent <id>\n"
+            "Start locally: --start [--agent <id>] [--model <id>] [--effort <level>]\n"
             "Use an installed Orca ID (e.g. antigravity for AgY, pi or codex). Flags after --\n"
             "go to Orca; --worktree before -- only describes the checkout in the brief.\n"
             "Use --evidence @file to embed selected facts. Without --start/--send, render only."
@@ -407,12 +464,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_disp.add_argument("--playbook", required=True, choices=DISPATCH_ROLES)
     p_disp.add_argument("--role", required=True)
+    p_disp.add_argument("--agent", action="append", help="Installed Orca agent ID for --start (default: runtime selection)")
+    p_disp.add_argument("--model", action="append", help="Model ID for --start (default: chosen agent's default)")
+    p_disp.add_argument("--effort", action="append", help="Reasoning level for --start (default: high where supported)")
     p_disp.add_argument(
         "--target", required=True, help="For verify-pr: 'org/repo#12, #13 (PR #14)' (issues first)"
     )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
-    p_disp.add_argument("--goal", help="Required on plan-issue kickoff; omit if unchanged on continuation")
+    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required on plan-issue or local kickoff")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue")
     p_disp.add_argument(
         "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
@@ -422,6 +482,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
+    p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
+    p_disp.add_argument("--reply", action="store_true", help="Reattach required instructions and the reply template on role change or context loss")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
@@ -431,54 +493,56 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--unknowns", required=True)
     p_plan.add_argument("--options", required=True)
     p_plan.add_argument("--decisions", required=True)
-    p_plan.add_argument("--acceptance", help="Required when --recommendation is OPEN-ISSUE")
+    p_plan.add_argument("--acceptance", help="For OPEN-ISSUE, defaults to the draft’s populated ## Verification section")
     p_plan.add_argument("--draft", help="Required when --recommendation is OPEN-ISSUE")
     add_common_output_args(p_plan)
 
     p_deliv = sub.add_parser("delivery-receipt", help="Render Owner -> Coordinator Receipt")
     p_deliv.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
-    p_deliv.add_argument(
-        "--status", required=True, choices=["READY-FOR-PR", "READY-FOR-REVERIFY", "BLOCKED"]
-    )
+    p_deliv.add_argument("--status", required=True, choices=DELIVERY_STATUS_CHOICES)
     p_deliv.add_argument("--branch", required=True)
     p_deliv.add_argument("--head-sha", required=True)
     p_deliv.add_argument("--checks", required=True)
     p_deliv.add_argument("--risks", required=True)
     p_deliv.add_argument("--summary", help="Required for issue-delivery")
-    p_deliv.add_argument("--runtime-evidence", help="Required for issue-delivery")
+    runtime = p_deliv.add_mutually_exclusive_group()
+    runtime.add_argument("--runtime-evidence", help="Runtime artifacts or explicit absence for issue-delivery")
+    runtime.add_argument("--runtime-in-checks", action="store_true", help="Cite this receipt's Checks Run as runtime evidence")
     p_deliv.add_argument("--structure", help="Required for refactoring")
-    p_deliv.add_argument("--pin", help="Required for refactoring")
-    p_deliv.add_argument("--legacy-deleted", help="Required for refactoring")
+    p_deliv.add_argument("--pin", help="Required on full receipts for refactoring")
+    p_deliv.add_argument("--legacy-deleted", help="Required on full receipts for refactoring")
     p_deliv.add_argument("--equivalence", help="Required for refactoring")
     p_deliv.add_argument("--reader-load", help="Required for refactoring")
     p_deliv.add_argument("--reverted", help="Required for refactoring")
+    p_deliv.add_argument("--since", metavar="SHA", help="Prior receipt head. Omit unchanged runtime evidence or refactoring pin and cleanup")
     add_common_output_args(p_deliv)
 
     p_ver = sub.add_parser(
         "verification-receipt", help="Render Verifier -> Coordinator Verification Receipt"
     )
     p_ver.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
-    p_ver.add_argument("--verdict", required=True, choices=["PASS", "PASS+NOTES", "FAIL"])
+    p_ver.add_argument("--verdict", required=True, choices=VERDICT_CHOICES)
     p_ver.add_argument("--head-sha", required=True)
     p_ver.add_argument("--patch-id", required=True)
     p_ver.add_argument("--rebase-of", help="Required when --execution is rebase-carry-forward")
     p_ver.add_argument("--gates", required=True)
-    p_ver.add_argument("--execution", required=True)
+    p_ver.add_argument("--execution", required=True, help=" | ".join(EXECUTION_CHOICES))
     p_ver.add_argument(
         "--criteria-status",
         choices=list(CRITERIA_STATUS_CHOICES),
         help="Required for issue-delivery; blocks PASS/PASS+NOTES when unmet",
     )
-    p_ver.add_argument("--visuals", required=True)
+    p_ver.add_argument("--visuals", help="Required on full receipts")
     p_ver.add_argument("--gaps", required=True)
     p_ver.add_argument("--findings", required=True)
     p_ver.add_argument("--decision", required=True)
-    p_ver.add_argument("--layered-audit", help="Required for issue-delivery")
+    p_ver.add_argument("--layered-audit", help="Required on full receipts for issue-delivery")
     p_ver.add_argument("--runs", help="Required for issue-delivery")
-    p_ver.add_argument("--owner-artifacts", help="Required for issue-delivery")
+    p_ver.add_argument("--owner-artifacts", help="Required on full receipts for issue-delivery")
     p_ver.add_argument("--pin-audit", help="Required for refactoring")
-    p_ver.add_argument("--legacy-audit", help="Required for refactoring")
+    p_ver.add_argument("--legacy-audit", help="Required on full receipts for refactoring")
     p_ver.add_argument("--reader-load-verdict", help="Required for refactoring")
+    p_ver.add_argument("--since", metavar="SHA", help="Prior receipt head. Omit unchanged visuals, layered audit, Owner artifacts or legacy audit")
     add_common_output_args(p_ver)
 
     p_stop = sub.add_parser("stop-the-line", help="Render Worker -> Coordinator [STOP-THE-LINE]")
@@ -489,6 +553,127 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_output_args(p_stop)
 
     return parser
+
+
+def delivery_status(proc: subprocess.CompletedProcess, args: argparse.Namespace) -> dict:
+    unknown = {"delivery": "unknown"}
+    try:
+        response = json.loads(proc.stdout)
+    except (ValueError, RecursionError):
+        return unknown
+    if not isinstance(response, dict):
+        return unknown
+    if proc.returncode:
+        error = response.get("error")
+        if response.get("ok") is not False or not isinstance(error, dict):
+            return unknown
+        code = error.get("code")
+        if error.get("message"):
+            print(error["message"], file=sys.stderr)
+        data = error.get("data")
+        rejected = code in ("dispatch_inactive", "consumer_fenced", "no_active_sender_terminal", "runtime_access_denied")
+        return {
+            "delivery": "failed" if rejected else "unknown", "error": code,
+            "request_id": data.get("orchestrationRequestId") if isinstance(data, dict) else None,
+        }
+    result = response.get("result")
+    if response.get("ok") is not True or not isinstance(result, dict):
+        return unknown
+    keys = {"messageId": "message_id", "dispatchId": "dispatch_id", "taskId": "task_id",
+            "runId": "run_id", "delivery": "continuation", "followUpOf": "follow_up_of"}
+    ids = {label: result[k] for k, label in keys.items()
+           if isinstance(result.get(k), str) and result[k].strip()}
+    if "dispatch_id" in ids and args.send:
+        if (ids.get("continuation") not in ("follow_up", "reopened", "started_fresh")
+                or not ids.get("run_id") or (args.run_id and ids["run_id"] != args.run_id)
+                or args.to != "dispatch:" + ids.get("follow_up_of", "")):
+            return unknown
+    elif ("message_id" if args.send else "dispatch_id") not in ids:
+        return unknown
+    warnings = response.get("warnings") or result.get("warnings")
+    if warnings:
+        ids["warnings"] = warnings
+    return {"delivery": "accepted", **ids}
+
+
+def catalog(orca: str, command: str, flags: list[str], field: str) -> list[dict]:
+    try:
+        proc = subprocess.run([orca, "agent", command, *flags, "--json"], capture_output=True, text=True)
+    except OSError as err:
+        die(f"cannot query Orca agent {command}: {err}")
+    if proc.returncode:
+        die(f"Orca agent {command} failed: {proc.stderr.strip() or proc.stdout.strip()}")
+    try:
+        data = json.loads(proc.stdout)
+        entries = data["result"][field] if data["ok"] is True else None
+        if not isinstance(entries, list) or not all(
+            isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] for row in entries
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        die(f"invalid Orca agent {command} catalog")
+    return entries
+
+
+def select_entry(entries: list[dict], requested: str | None, flag: str, default_key: str) -> dict:
+    if requested is None:
+        matches = [row for row in entries if row.get(default_key) is True]
+    else:
+        matches = [row for row in entries if row["id"] == requested]
+    if len(matches) != 1:
+        choices = ", ".join(row["id"] for row in entries)
+        die(f"cannot resolve --{flag} {requested or '(default)'}. Available: {choices or 'none'}")
+    return matches[0]
+
+
+def start_flags(orca: str, args: argparse.Namespace, extra: list[str]) -> list[str]:
+    native = argparse.ArgumentParser(prog="handoff.py dispatch --start --", add_help=False, allow_abbrev=False)
+    for name in ("agent", "model", "effort", "environment", "worktree", "terminal", "on", "spec", "spec-file", "task"):
+        native.add_argument(f"--{name}", action="append")
+    options, rest = native.parse_known_args(extra)
+    values = {}
+    for key, raw in vars(options).items():
+        supplied = list(raw or [])
+        if key in ("agent", "model", "effort"):
+            supplied.extend(getattr(args, key) or [])
+        if len(supplied) > 1 or (supplied and not supplied[0].strip()):
+            die(f"specify --{key.replace('_', '-')} once with a non-empty value")
+        values[key] = supplied[0] if supplied else None
+    if values["task"] or values["spec"] or values["spec_file"]:
+        die("handoff.py supplies the worker spec")
+    agent, model, effort = (values[k] for k in ("agent", "model", "effort"))
+    if values["terminal"]:
+        if agent or model or effort:
+            die("--terminal cannot be combined with --agent, --model or --effort")
+        return extra
+    if values["on"]:
+        if args.agent or args.model or args.effort or not agent or (effort and not model):
+            die("for --on pass the target's --agent and any --model/--effort after --")
+        return extra
+    placement = ["--environment", values["environment"] or "local"]
+    checkout = values["worktree"] or "current"
+    target = [*placement, "--worktree", checkout]
+    lookup = placement if checkout in ("new-child", "new-top-level") else target
+    installed = catalog(orca, "installed", lookup, "agents")
+    agent_id = select_entry(installed, agent, "agent", "default")["id"]
+    models = catalog(orca, "models", [*lookup, "--agent", agent_id], "models")
+    if not models and model is None and effort is None:
+        return [*target, "--agent", agent_id, *rest]
+    choice = select_entry(models, model, "model", "isDefault")
+    levels = choice.get("efforts", [])
+    if not isinstance(levels, list) or not all(isinstance(item, dict) and isinstance(item.get("value"), str) for item in levels):
+        die("invalid Orca effort catalog")
+    supported = [item["value"] for item in levels]
+    if effort and effort not in supported:
+        die(f"unsupported --effort {effort} for {choice['id']}. Available: {', '.join(supported) or 'none'}")
+    if effort is None and "high" in supported:
+        effort = "high"
+    flags = [*target, "--agent", agent_id]
+    if model or effort:
+        flags.extend(["--model", choice["id"]])
+    if effort:
+        flags.extend(["--effort", effort])
+    return [*flags, *rest]
 
 
 def main(argv: list[str]) -> int:
@@ -502,9 +687,13 @@ def main(argv: list[str]) -> int:
     start_worker = bool(getattr(args, "start", False))
     if start_worker and args.send:
         die("--start and --send are mutually exclusive")
+    if args.command == "dispatch" and not start_worker and any(x is not None for x in (args.agent, args.model, args.effort)):
+        die("--agent, --model and --effort require --start")
     orca_mode = start_worker or args.send
     if extra_orca and not orca_mode:
         die("extra Orca flags after '--' require --start or --send")
+    if args.json and "--full" in extra_orca:
+        die("--json conflicts with Orca --full. For raw output use '-- --json --full' instead.")
     if args.dry_run and not orca_mode:
         die("--dry-run requires --start or --send")
     if (args.to or args.task_id or args.dispatch_id or args.run_id or args.interrupt) and not args.send:
@@ -519,6 +708,11 @@ def main(argv: list[str]) -> int:
     }
     body, subject, orca_type, outcome = renderers[args.command](args)
 
+    if orca_mode:
+        orca_cli = resolve_orca_cli()
+        if start_worker:
+            extra_orca = start_flags(orca_cli, args, extra_orca)
+
     out_path: Path | None = None
     if args.out and not (orca_mode and args.dry_run):
         out_path = Path(args.out)
@@ -526,7 +720,6 @@ def main(argv: list[str]) -> int:
         out_path.write_text(body, encoding="utf-8")
 
     if orca_mode:
-        orca_cli = resolve_orca_cli()
         if args.dry_run:
             file_arg = args.out or ("<temp-spec-file>" if start_worker else "<temp-body-file>")
         else:
@@ -539,15 +732,7 @@ def main(argv: list[str]) -> int:
             file_arg = str(out_path)
 
         if start_worker:
-            start_flags = list(extra_orca)
-            if (
-                args.command == "dispatch"
-                and args.playbook == "issue-delivery"
-                and args.role == "plan-issue"
-                and "--keep-open" not in start_flags
-            ):
-                start_flags.insert(0, "--keep-open")
-            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *start_flags]
+            cmd = [orca_cli, "orchestration", "worker-start", "--spec-file", file_arg, *extra_orca]
         else:
             cmd = [
                 orca_cli,
@@ -574,11 +759,22 @@ def main(argv: list[str]) -> int:
                 cmd.append("--interrupt")
             cmd.extend(extra_orca)
 
+        if args.json and "--json" not in extra_orca:
+            cmd.append("--json")
         if args.dry_run:
             print(" ".join(shlex.quote(part) for part in cmd))
             return 0
 
-        proc = subprocess.run(cmd, check=False)
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE if args.json else None, check=False)
+        except OSError as exc:
+            if args.json:
+                print(json.dumps({"delivery": "failed", "exit_code": 127, "body_file": file_arg, "error": str(exc)}))
+            die(f"{exc}; file preserved at {file_arg}", 127)
+        if args.json:
+            status = delivery_status(proc, args)
+            print(json.dumps(dict(status, exit_code=proc.returncode, body_file=file_arg), ensure_ascii=False))
+            return proc.returncode or int(status["delivery"] != "accepted")
         if proc.returncode != 0:
             action = "worker-start" if start_worker else "send"
             print(

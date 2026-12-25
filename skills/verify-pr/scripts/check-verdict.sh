@@ -3,11 +3,12 @@ set -Eeuo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: check-verdict.sh <verdict-file>
+Usage: check-verdict.sh <verdict-file> [--post <PR-URL> [--attach <file>#<alt>...]]
        check-verdict.sh -
        check-verdict.sh -h | --help
 
-Validate a compact verify-pr verdict comment before posting with gh pr comment.
+Validate a compact verdict. Only --post sends it to the given PR after validation.
+Use attachment paths relative to the current working directory or absolute paths.
 
 Checks enforced:
   - Machine-readable header ([VERDICT: PASS|PASS+NOTES|FAIL], head_sha, patch_id, optional rebase_of, concise gates)
@@ -55,12 +56,20 @@ case "$1" in
     ;;
 esac
 
-(($# == 1)) || {
-  usage >&2
-  die_usage "expected exactly one verdict file argument"
-}
-
 input_path="$1"
+shift
+post=()
+if (($#)); then
+  [[ $1 == --post && ${2:-} =~ ^https://[^/]+/[^/]+/[^/]+/pull/[1-9][0-9]*$ ]] || die_usage "expected --post <PR-URL>"
+  [[ $input_path != - ]] || die_usage "--post requires a verdict file"
+  post=("$2" --body-file -)
+  shift 2
+  while (($#)); do
+    [[ $1 == --attach && -n ${2:-} && $2 != -* ]] || die_usage "expected --attach <file>#<alt>"
+    post+=(--attach "$2")
+    shift 2
+  done
+fi
 if [[ "$input_path" != "-" ]]; then
   [[ -f "$input_path" && -r "$input_path" ]] || die_usage "cannot read verdict file: $input_path"
 fi
@@ -75,7 +84,7 @@ path = sys.argv[1]
 if path == "-":
     raw = sys.stdin.read()
 else:
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8", newline="") as fh:
         raw = fh.read()
 
 text = raw.replace("\r\n", "\n").replace("\r", "\n")
@@ -805,8 +814,12 @@ if errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
+if len(sys.argv) > 2:
+    import subprocess
+    cmd = ["gh", "pr", "comment", *sys.argv[2:]]
+    sys.exit(subprocess.run(cmd, input=raw.encode()).returncode)
 print(f"[OK] {path}")
 PY
 )"
 
-python3 -c "$py_code" "$input_path"
+python3 -c "$py_code" "$input_path" "${post[@]}"

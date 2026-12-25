@@ -1,6 +1,6 @@
 # Playbook: Refactoring
 
-Multi-agent workflow for behavior-preserving structural changes. The contract stays fixed while structure changes. Coordinator owns the contract, GitHub publishing (RFCs, issues, PRs, verdicts, follow-ups), and human communication. Message schemas live in [refactoring-templates.md](../references/refactoring-templates.md).
+Multi-agent workflow for behavior-preserving structural changes. The contract stays fixed while structure changes. Coordinator owns the contract, GitHub publishing (RFCs, issues, PRs, verdicts, follow-ups), and human communication.
 
 ## Scope & Routing Boundaries
 
@@ -17,7 +17,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
    - For GitHub-tracked work, record the preserved contract, target shape, and non-goals via `/plan-issue` and wait for `[CONFIRMED]`; for an unissued refactor explicitly requested by the human, state the contract once before dispatch. Group related parallel slices into one batch before dispatch.
 
 2. **Dispatch Owner (worktree execution)**:
-   - Use the Dispatch Brief (template 1). Owner works in an isolated worktree (`start-task.sh` from `/ship-issue` when issue-tracked, or `~/worktrees/<repo>/<branch>`).
+   - Use `handoff.py dispatch --playbook refactoring --role owner --contract <contract>`. Owner works in an isolated worktree (`start-task.sh` from `/ship-issue` when issue-tracked, or `~/worktrees/<repo>/<branch>`).
    - Owner executes in strict sequence:
      1. **Pin behavior first**: write characterization tests, snapshots, or an equivalence harness asserting observable behavior (`/principle-test-behavior-not-implementation`) before moving structure. Typecheck and lint are not a pin.
      2. **Subtract before adding** (`/principle-subtract-before-you-add`): delete dead code, collapse single-caller wrappers, drop redundant validators, and remove orphan references. Revert speculative cleanups that do not serve the target shape.
@@ -39,7 +39,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 
 5. **Handle verdict & relay to human (Coordinator)**:
    - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and resume the Verifier for targeted re-verification.
-   - On `PASS` or `PASS+NOTES`: validate and post the verdict comment (`patch-id.sh --template` and `check-verdict.sh` from `/verify-pr`), file follow-up issues for any split-out bugs or non-blocking notes, and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
+   - On `PASS` or `PASS+NOTES`: track split-out bugs, follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
    - On `[STOP-THE-LINE]`: align with the human, update the contract/issue, and re-confirm before resuming.
 
 Adapted from `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
