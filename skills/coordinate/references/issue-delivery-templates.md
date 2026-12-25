@@ -50,7 +50,8 @@ On kickoff or `--reply` the script attaches the current worker and role instruct
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix>
 - Checks Run: <new and audited checks with evidence pointers; note any deferred gates>
-- Runtime Evidence: <None, See Checks Run (`--runtime-in-checks`), or `head_sha` | scenarios | local raw artifact paths>
+- Changes since: <40-char-prior-head-sha> (present only with `--since`)
+- Runtime Evidence: <None, See Checks Run (`--runtime-in-checks`), or `head_sha` | scenarios | local raw artifact paths; omitted if unchanged with `--since`>
 - Risks / Not Proven: <anomalies, uncovered paths, or None.>
 ```
 
@@ -76,10 +77,11 @@ On kickoff or `--reply` the script attaches the current worker and role instruct
 - Gates: <executed, credited or pending checks with source and revision; failed or blocked checks with evidence>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Acceptance Criteria: all-met | unmet-fix | unmet-needs-human
-- Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer>
+- Changes since: <40-char-prior-head-sha> (present only with `--since`)
+- Layered Audit (Arch / Tests / Rules / Summary): <concise findings per layer; omitted if unchanged with `--since`>
+- Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.; omitted if unchanged with `--since`>
+- Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`; omitted if unchanged with `--since`>
 - Independent runs: <realistic default-environment checks or re-runs, metrics, raw paths, or reason not run>
-- Audited Owner artifacts: <same-SHA scenarios -> raw paths and invariants checked, or None.>
-- Visuals: <local paths mapped to visual findings/scenarios, or `N/A — <reason>`>
 - Not Covered (Gaps): <untested realistic scenarios or environments, or None.>
 - Findings: <None. | Blocking: `<path:line>` — contract conflict or failing command, inputs, expected vs actual and raw artifact (visual: `<path>` | `N/A — <reason>`) | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra scenario>

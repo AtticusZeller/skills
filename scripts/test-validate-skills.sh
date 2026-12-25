@@ -14,6 +14,7 @@ fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
 fix="$tmp_dir/repo"
 mkdir -p \
+  "$fix/docs" \
   "$fix/scripts" \
   "$fix/manifests" \
   "$fix/skills/repo-docs/scripts" \
@@ -29,6 +30,8 @@ cp "$repo_root/skills/repo-docs/scripts/check-docs.sh" "$fix/skills/repo-docs/sc
 
 printf '# Demo\n\nHuman readme.\n' >"$fix/README.md"
 printf '# Demo\n\nAgent guide.\n' >"$fix/AGENTS.md"
+printf 'experiments.md\n' >"$fix/docs/.docs-allowlist"
+printf '# Experiments\n' >"$fix/docs/experiments.md"
 printf '# Common\n\nShared notes.\n' >"$fix/skills/bootstrap-dev-machine/assets/agents/common.md"
 
 make_skill() {
@@ -143,4 +146,10 @@ bash "$fix/scripts/validate-skills.sh" --changed >/dev/null
 expected_repo="$(printf 'repo-manifest\nrepo-install\ninstall-dry-run\nbundle-list')"
 [[ "$(cat "$TEST_LOG")" == "$expected_repo" ]] || fail "--changed with script edit should run repo tests, got: $(cat "$TEST_LOG")"
 
-printf '[PASS] validate-skills.sh scoped --skill and --changed checks\n'
+printf '# Stray doc\n' >"$fix/docs/stray.md"
+if bash "$fix/scripts/validate-skills.sh" --changed >/dev/null 2>&1; then
+  fail "unlisted file under docs/ must fail validate-skills.sh"
+fi
+rm -f "$fix/docs/stray.md"
+
+printf '[PASS] validate-skills.sh scoped --skill, --changed, and docs allowlist checks\n'

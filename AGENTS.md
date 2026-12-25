@@ -20,6 +20,7 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 | `skills/<name>/` | Personal skills (`SKILL.md`, `agents/openai.yaml`, optional `scripts/`, `assets/`, `references/`, `playbooks/`) |
 | `manifests/skills.json` | Skill sources and install scopes (`global`, `skillset`, `bundle`) |
 | `scripts/` | Validation (`validate-skills.sh`, `skills-manifest.mjs`), installers (`install-skills.sh`, `install-bundle.sh`), `setup-context7.sh` |
+| `docs/` | Allowlisted repository docs (`docs/.docs-allowlist`, `docs/experiments.md`) |
 
 ## Gate Commands
 
@@ -42,7 +43,7 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 
 | Rule | Enforced by |
 |---|---|
-| `README.md` (`<= 150`), `AGENTS.md` (`<= 100`), and `common.md` (`<= 100`) length | `bash scripts/validate-skills.sh` (`check-docs.sh`) |
+| `README.md` (`<= 150`), `AGENTS.md` (`<= 100`), `common.md` (`<= 100`) length, and `docs/.docs-allowlist` | `bash scripts/validate-skills.sh` (`check-docs.sh`) |
 | Manifest scopes, personal-only `skills/`, `SKILL.md` `< 80` lines (ratchet), manual-only dual switches, dangling `/skill` refs, no per-skill `README*` | `node scripts/skills-manifest.mjs check` |
 | Skill frontmatter, asset executable helpers, and per-skill regression tests | `bash scripts/validate-skills.sh` |
 | `README.md` human-facing vs `AGENTS.md` agent-facing, eval & PR verification quality | Code review |
