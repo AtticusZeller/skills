@@ -19,20 +19,20 @@ The Coordinator alone communicates with the human and publishes externally when 
 
 ## 2. Worker lifecycle via `handoff.py`
 
-Use `/orchestration` for lifecycle and progress. Use subagents only for local read-only scouting or when Orca is unavailable. Implement clear, authorized work directly unless delegation is requested or needed. For a confirmed Issue read `../ship-issue/SKILL.md` before implementing yourself. Every change to `main` requires a PR. Use an independent Verifier for PRs and explicitly requested reviews.
+Use `/orchestration` for lifecycle and progress. Use subagents only for local read-only scouting or when Orca is unavailable. Implement clear, authorized work directly unless delegation is requested or needed. When working from an Issue read `../ship-issue/SKILL.md` before implementing yourself. Every change to `main` requires a PR. Use an independent Verifier for PRs and explicitly requested reviews.
 
 For multi-owner or multi-round work, keep one compact private handoff per delivery across chats and Runs. Use private task notes or a private file outside the checkout. Pass its location to the next Coordinator. The active Coordinator alone updates these rows on assignment and return, including its own probes:
 
 | Record | Key | Current facts |
 |---|---|---|
-| Work | repo + task or issue(s)/PR | authorization and confirmation status, criteria link, current head, blocker, next action |
+| Work | repo + task or issue(s)/PR | authorized scope, acceptance criteria, current head, blocker, next action |
 | Route | slice + responsibility + reviewer slot | agent, owning Run, worktree, current thread, last delta and delivery confirmation or pending recipient |
 | Check | command/scenario + scope + inputs + revision + environment | one executor, assigned / running (job ID) / passed / failed, observed result and raw artifact pointer |
 
 On takeover read the handoff and latest delta. Refresh Git state and reconcile pending work in the owning Run. Recover only missing facts. Check the actual verdict against the assignment and tested revision. Keep unresolved failures.
 
 - **Dispatch**: `python3 <coordinate>/scripts/handoff.py dispatch --playbook issue-delivery --role <plan-issue|ship-issue|verify-pr> --target <ref> --base <branch> [--worktree <path>] [--evidence <facts|@file>] [--overrides <notes>] <role flags> --json (--start [--agent <id>] [--model <id>] [--effort <level>] | --send --to dispatch:<id> [--reply])`
-- **Route by responsibility**: delegate read-only planning to `plan-issue --goal <request>` even before an Issue exists. On a confirmed Issue use `ship-issue [--deltas <changes>]` and `verify-pr [--run <clues>] [--audit <evidence>]`. Only planning may omit the checkout. Use `--playbook issue-free --goal <scope-and-checks>` with `--role owner|verifier` for a repository or revision, or `--role verify-pr --target "org/repo (PR #14)"` for a PR without an Issue.
+- **Route by responsibility**: delegate read-only planning to `plan-issue --goal <request>` even before an Issue exists. For Issue delivery use `ship-issue [--deltas <changes>]` and `verify-pr [--run <clues>] [--audit <evidence>]`. Only planning may omit the checkout. Use `--playbook issue-free --goal <scope-and-checks>` with `--role owner|verifier` for a repository or revision, or `--role verify-pr --target "org/repo (PR #14)"` for a PR without an Issue.
 - **Placement**: `--start` resolves the installed default agent and model on the local current workspace, using High where supported unless overridden. `--worktree` describes the checkout. For other placement pass `-- --worktree <selector>`. Omit unchanged optional fields on continuation.
 - **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. For offline or subagent continuations, render with `dispatch --resume`. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
 - **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.

@@ -41,8 +41,8 @@ ship_disp="$(python3 "$handoff" dispatch \
   --target "example/repo#42" \
   --base main \
   --worktree /tmp/wt-42 \
-  --deltas "Keep default timeout unchanged per human confirmation")"
-grep -qxF -- "- Confirmed Deltas: Keep default timeout unchanged per human confirmation" <<<"$ship_disp" || fail "missing Confirmed Deltas"
+  --deltas "Keep default timeout unchanged")"
+grep -qxF -- "- Scope Deltas: Keep default timeout unchanged" <<<"$ship_disp" || fail "missing Scope Deltas"
 
 if python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "example/repo" --base main --worktree /tmp/wt 2>/dev/null; then
   fail "ship-issue dispatch without #<issue> must fail"
@@ -379,7 +379,7 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-p
       grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
       grep -qF 'Continue' "$tmp/mail" || fail "$pair missing continuation"
       grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing recovery instructions"
-      if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Confirmed Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
+      if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Scope Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
         fail "$pair repeated kickoff or reset omitted fields"
       fi
     fi

@@ -100,9 +100,22 @@ pid1="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 write_fixture "acme_demo-issue-1.json" <<'EOF'
 {"number":1,"state":"OPEN","body":"Please fix the crash on startup.","comments":[]}
 EOF
-run_case "raw unready issue" 1
-expect_kv "raw unready issue" "confirmation=unconfirmed"
-expect_kv "raw unready issue" "next_role=coordinator"
+run_case "plain open issue" 1
+expect_kv "plain open issue" "next_role=owner"
+expect_kv "plain open issue" "stop_the_line=none"
+if grep -q '^confirmation=' "$tmp_dir/out"; then fail 'retired confirmation gate'; fi
+
+write_fixture "acme_demo-issue-10.json" <<'EOF'
+{"number":10,"comments":[]}
+EOF
+if bash "$script" 10 >/dev/null 2>"$tmp_dir/err"; then fail 'missing Issue state'; fi
+grep -q 'missing or invalid issue state' "$tmp_dir/err" || fail 'missing state diagnostic'
+
+write_fixture "acme_demo-issue-11.json" <<'EOF'
+{"number":11,"state":"OPEN","comments":[{"body":"[READY-FOR-CONFIRM]"}]}
+EOF
+run_case "legacy draft needs no approval" 11
+expect_kv "legacy draft needs no approval" "next_role=owner"
 
 write_fixture "acme_demo-issue-2.json" <<'EOF'
 {
@@ -110,30 +123,26 @@ write_fixture "acme_demo-issue-2.json" <<'EOF'
   "state": "OPEN",
   "body": "## Background\r\n\r\nBug details.\r\n\r\n## Task: Fix startup\r\n\r\n**Change**\r\n- [ ] Fix\r\n",
   "comments": [
-    {"createdAt": "2026-12-01T01:00:00Z", "isMinimized": false, "body": "> [CONFIRMED]\nDo not trigger on quotes."},
-    {"createdAt": "2026-12-01T01:05:00Z", "isMinimized": true, "body": "[CONFIRMED]\nHidden old comment."}
+    {"createdAt": "2026-12-01T01:00:00Z", "isMinimized": false, "body": "> [STOP-THE-LINE]\nDo not trigger on quotes."},
+    {"createdAt": "2026-12-01T01:05:00Z", "isMinimized": true, "body": "[STOP-THE-LINE]\nHidden old comment."}
   ]
 }
 EOF
-run_case "ready unconfirmed issue" 2
-expect_kv "ready unconfirmed issue" "confirmation=unconfirmed"
-expect_kv "ready unconfirmed issue" "stop_the_line=none"
-expect_kv "ready unconfirmed issue" "next_role=human-confirm"
+run_case "hidden and quoted stops" 2
+expect_kv "hidden and quoted stops" "stop_the_line=none"
+expect_kv "hidden and quoted stops" "next_role=owner"
 
 write_fixture "acme_demo-issue-3.json" <<'EOF'
 {
   "number": 3,
   "state": "OPEN",
   "body": "## Task: Add feature",
-  "comments": [
-    {"createdAt": "2026-12-01T02:00:00Z", "isMinimized": false, "body": "\r\n[CONFIRMED] 2026-12-01\r\nGo ahead."}
-  ]
+  "comments": []
 }
 EOF
-run_case "confirmed no PR" 3
-expect_kv "confirmed no PR" "confirmation=confirmed"
-expect_kv "confirmed no PR" "pr_number=none"
-expect_kv "confirmed no PR" "next_role=owner"
+run_case "no comments or PR" 3
+expect_kv "no comments or PR" "pr_number=none"
+expect_kv "no comments or PR" "next_role=owner"
 
 write_fixture "acme_demo-prlist-issue-3.json" <<'EOF'
 [
@@ -347,7 +356,6 @@ write_fixture "acme_demo-issue-3.json" <<'EOF'
 }
 EOF
 run_case "open stop-the-line overrides PR" 3
-expect_kv "open stop-the-line overrides PR" "confirmation=stop-the-line"
 expect_kv "open stop-the-line overrides PR" "stop_the_line=open"
 expect_kv "open stop-the-line overrides PR" "next_role=coordinator"
 
@@ -363,10 +371,9 @@ write_fixture "acme_demo-issue-3.json" <<'EOF'
   ]
 }
 EOF
-run_case "stop-the-line revised awaiting human reconfirm" 3
-expect_kv "stop-the-line revised awaiting human reconfirm" "confirmation=unconfirmed"
-expect_kv "stop-the-line revised awaiting human reconfirm" "stop_the_line=none"
-expect_kv "stop-the-line revised awaiting human reconfirm" "next_role=human-confirm"
+run_case "unresolved stop survives draft" 3
+expect_kv "unresolved stop survives draft" "stop_the_line=open"
+expect_kv "unresolved stop survives draft" "next_role=coordinator"
 
 write_fixture "acme_demo-issue-3.json" <<'EOF'
 {
@@ -376,14 +383,20 @@ write_fixture "acme_demo-issue-3.json" <<'EOF'
   "comments": [
     {"createdAt": "2026-12-01T02:00:00Z", "isMinimized": false, "body": "[CONFIRMED]"},
     {"createdAt": "2026-12-01T05:00:00Z", "isMinimized": false, "body": "[STOP-THE-LINE]"},
-    {"createdAt": "2026-12-01T06:00:00Z", "isMinimized": false, "body": "[CONFIRMED] Reconfirmed."}
+    {"createdAt": "2026-12-01T06:00:00Z", "isMinimized": false, "body": "[RESOLVED] Fixed API."}
   ]
 }
 EOF
-run_case "reconfirmed after stop-the-line" 3
-expect_kv "reconfirmed after stop-the-line" "confirmation=confirmed"
-expect_kv "reconfirmed after stop-the-line" "stop_the_line=none"
-expect_kv "reconfirmed after stop-the-line" "next_role=verifier"
+run_case "resolved blocker" 3
+expect_kv "resolved blocker" "stop_the_line=none"
+expect_kv "resolved blocker" "next_role=verifier"
+
+write_fixture "acme_demo-issue-12.json" <<'EOF'
+{"number":12,"state":"OPEN","comments":[{"body":"[STOP-THE-LINE]\nOld blocker"},{"body":"[CONFIRMED] Resolved under previous workflow"}]}
+EOF
+run_case "legacy resolution" 12
+expect_kv "legacy resolution" "stop_the_line=none"
+expect_kv "legacy resolution" "next_role=owner"
 
 write_fixture "other_repo-issue-9.json" <<'EOF'
 {"number":9,"state":"OPEN","body":"## Task: Ship","comments":[{"createdAt":"2026-12-01T01:00:00Z","isMinimized":false,"body":"[CONFIRMED]"}]}
@@ -552,6 +565,6 @@ write_fixture "acme_demo-issue-8.json" <<'EOF'
 {"number":8,"title":"feat(design-rfc): enforce [RFC] title prefix","state":"OPEN","body":"## Task: Ship","comments":[]}
 EOF
 run_case "implementation issue mentioning [RFC] mid-title" 8
-expect_kv "implementation issue mentioning [RFC] mid-title" "next_role=human-confirm"
+expect_kv "implementation issue mentioning [RFC] mid-title" "next_role=owner"
 
 echo "[OK] issue-status.sh"

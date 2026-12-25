@@ -14,7 +14,7 @@ Check logic, computations and data transformations against the contract using re
 
 ## Contract
 
-Map each confirmed acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change.
+Map each applicable acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change.
 
 ## Challenger
 

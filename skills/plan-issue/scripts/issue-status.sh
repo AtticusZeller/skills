@@ -7,20 +7,19 @@ Usage: issue-status.sh <issue> [--repo owner/repo] [--pr number]
        issue-status.sh --template
 
 Inspect a GitHub issue and its linked pull request (head branch issue-<N> by default)
-read-only and print key=value handoff fields, including next_role=.
+read-only and print key=value handoff fields. next_role reports routing, not authorization.
 
 Output fields:
-  repo, issue, issue_state, confirmation (unconfirmed|confirmed|stop-the-line),
-  stop_the_line (none|open), pr_number, pr_state, pr_draft, pr_head_sha,
+  repo, issue, issue_state, stop_the_line (none|open),
+  pr_number, pr_state, pr_draft, pr_head_sha,
   ci (none|pending|fail|pass), verdict, verdict_sha, verdict_patch_id,
   verdict_matches_head (yes|no),
-  next_role (coordinator|human-confirm|owner|verifier|human-merge|done)
+  next_role (coordinator|owner|verifier|human-merge|done)
 
 Marker conventions (first non-empty line of non-minimized comments):
   Issue comments:
-    [READY-FOR-CONFIRM]  Coordinator finished drafting/revising; awaiting human confirmation
-    [CONFIRMED]          Human confirmed the issue contract
-    [STOP-THE-LINE]      Open blocker or plan correction; returns control to coordinator
+    [STOP-THE-LINE]      Unresolved blocker routes to the coordinator
+    [RESOLVED]           Prior blocker resolved (legacy [CONFIRMED] also clears a stop)
   PR comments or reviews:
     [VERDICT: PASS] | [VERDICT: PASS+NOTES] | [VERDICT: FAIL]
     accompanied by metadata lines:
@@ -105,6 +104,8 @@ fi
 issue_json="$(gh issue view "$issue" -R "$repo" --json number,title,state,body,comments)" ||
   die "cannot read issue #$issue in $repo"
 
+jq -e '.state == "OPEN" or .state == "CLOSED"' <<<"$issue_json" >/dev/null ||
+  die "missing or invalid issue state for #$issue in $repo"
 issue_title="$(jq -r '.title // ""' <<<"$issue_json")"
 if jq -en --arg t "$issue_title" '($t | gsub("^\\s+"; "") | test("^\\[RFC(?:\\s*/\\s*[^\\]]+)?\\](?:\\s|$)"; "i"))' >/dev/null; then
   die "issue #$issue in $repo has an [RFC] title ('$issue_title'); design/roadmap/tracking RFCs belong to /design-rfc, not /plan-issue. Split it into single-owner implementation issue(s) without an [RFC] prefix."
@@ -168,26 +169,12 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
         empty
       end;
 
-  ($issue.state // "OPEN") as $issue_state
-  | (($issue.body // "") | gsub("\r"; "") | test("(?m)^##\\s+(Task|任务)(:|：|\\s|$)")) as $body_has_task
+  $issue.state as $issue_state
   | (($issue.comments // [])
       | map(select((.isMinimized // false) | not))
       | sort_by(.createdAt // "")
-      | map(
-          (.body | first_line) as $line
-          | if ($line | test("^\\[CONFIRMED\\](?:\\s|$)")) then "confirmed"
-            elif ($line | test("^\\[STOP-THE-LINE\\](?:\\s|$)")) then "stop-the-line"
-            elif ($line | test("^\\[READY-FOR-CONFIRM\\](?:\\s|$)")) then "ready-for-confirm"
-            else empty
-            end
-        )) as $issue_markers
-  | ($issue_markers[-1] // "") as $last_marker
-  | (if $last_marker == "confirmed" then "confirmed"
-     elif $last_marker == "stop-the-line" then "stop-the-line"
-     else "unconfirmed"
-     end) as $confirmation
-  | (if $last_marker == "stop-the-line" then "open" else "none" end) as $stop_the_line
-  | ($last_marker == "ready-for-confirm" or $body_has_task) as $issue_ready
+      | map(.body | first_line | capture("^\\[(?<m>STOP-THE-LINE|RESOLVED|CONFIRMED)\\](?:\\s|$)").m)
+      | if last == "STOP-THE-LINE" then "open" else "none" end) as $stop_the_line
 
   | (if $pr == null then "none" else ($pr.number | tostring) end) as $pr_number
   | (if $pr == null then "none" else ($pr.state // "none") end) as $pr_state
@@ -225,9 +212,7 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
      then "yes" else "no" end) as $verdict_matches_head
 
   | (if ($issue_state == "CLOSED" or $pr_state == "MERGED") then "done"
-     elif $confirmation == "stop-the-line" then "coordinator"
-     elif $confirmation == "unconfirmed" then
-       if $issue_ready then "human-confirm" else "coordinator" end
+     elif $stop_the_line == "open" then "coordinator"
      elif $pr_state != "OPEN" then "owner"
      elif $pr_draft == "true" then "owner"
      elif ($ci == "fail" or $ci == "pending") then "owner"
@@ -240,7 +225,6 @@ jq -rn --arg repo "$repo" --argjson issue "$issue_json" --argjson pr "$pr_json" 
       "repo=\($repo)",
       "issue=\($issue.number)",
       "issue_state=\($issue_state)",
-      "confirmation=\($confirmation)",
       "stop_the_line=\($stop_the_line)",
       "pr_number=\($pr_number)",
       "pr_state=\($pr_state)",

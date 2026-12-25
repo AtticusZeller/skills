@@ -249,7 +249,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("goal", "Goal", required=True)
             field("constraints", "Constraints")
         else:
-            field("deltas", "Confirmed Deltas")
+            field("deltas", "Scope Deltas")
         field("overrides", "Overrides")
 
     if attach:
@@ -487,7 +487,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument(
         "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
     )
-    p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
+    p_disp.add_argument("--deltas", help="Scope changes since the plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")

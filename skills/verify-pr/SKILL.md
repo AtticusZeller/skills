@@ -12,7 +12,7 @@ As Lead Verifier, stay independent of all PR authors and strictly read-only on `
 
 Fetch PR metadata and diff via `gh`. Require an `OPEN`, non-draft PR with green or unconfigured CI. Establish the review contract:
 
-- For Issue delivery, fetch each governing Issue. Require `OPEN`, `[CONFIRMED]` and no unresolved `[STOP-THE-LINE]`.
+- For Issue delivery, read each governing Issue. Require `OPEN` and no unresolved `[STOP-THE-LINE]`. Check its criteria against the authorized task. Issue approval is not required.
 - For issue-free delivery, check the PR against the user-authorized scope and acceptance criteria. Resolve missing or conflicting criteria before review. An absent link cannot waive a governing Issue.
 
 Bind the verdict to `headRefOid` and compute `patch_id`:

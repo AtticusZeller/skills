@@ -1,6 +1,7 @@
 ## Git Preferences
 
 - **Worktrees**: By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
+- **Issues**: Use GitHub Issues as agent working records. Continue authorized work without asking the user to review an Issue. Surface only decisions that need human input.
 - **Main branch**: Every change to `main` goes through a pull request, with or without a GitHub Issue. Commit on a topic branch. With merge authorization, squash the reviewed PR (`gh pr merge --squash`) and fast-forward local `main`.
 - **Parallel agents**: Partition work by non-overlapping scope before starting. Integrate branches sequentially—land conflict-free branches first, and for each remaining branch rebase onto the updated `main`, re-verify, and land via the same squash-merge workflow.
 - **Base branch protection**: Never commit or push directly to `main`. Other base branches require explicit authorization for direct commits or pushes.

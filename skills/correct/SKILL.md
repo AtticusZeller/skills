@@ -1,6 +1,6 @@
 ---
 name: correct
-description: Turn recurring agent mistakes in a repository into checks that make them impossible. Mines history for mistake classes, picks the strongest layer that stops each (architecture, types/lint/tests, runtime, written rule, human), and files a guardrail issue through plan-issue for delivery via ship-issue and verify-pr; nothing changes in code until the human confirms. Use for /correct or when the human corrects a repeated mistake.
+description: Turn recurring agent mistakes in a repository into checks that make them impossible. Mines history for mistake classes, picks the strongest layer that stops each (architecture, types/lint/tests, runtime, written rule, human), and files a guardrail issue through plan-issue for delivery via ship-issue and verify-pr. Use for /correct or when the human corrects a repeated mistake.
 disable-model-invocation: true
 ---
 
@@ -10,8 +10,8 @@ When agents repeat a mistake, change the repo so the next agent cannot make it. 
 contributor who reads only opened files, copies the nearest example, and stops once it runs.
 
 `/correct` is the dedicated ratchet for recurring mistake classes. File a guardrail issue via
-`plan-issue`, wait for human confirmation, then deliver via `ship-issue` and verify via
-`verify-pr`. Do not edit code, rules, or checks before confirmation.
+`plan-issue` when authorized. Deliver requested fixes via `ship-issue` and verify via
+`verify-pr`. A proposal alone does not authorize implementation.
 
 ## 1. Collect evidence and group classes
 
@@ -32,7 +32,7 @@ File via `plan-issue` with a prevention table (`## 这类错误由什么来防�
 row per class (evidence, layer, why stronger layers fail), plus matching `Task` and
 `Verification` items (one commit per class). Prove every new check fails on the mistake it stops
 (see [references/mechanisms.md](references/mechanisms.md)). Inline exceptions need a reason, expiry,
-and approver. Stop and wait for confirmation.
+and approver. Escalate unresolved policy choices.
 
 ## 4. Gate, rule table, and reply
 

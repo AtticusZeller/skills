@@ -57,10 +57,10 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | 按[交付流程](skills/coordinate/playbooks/issue-delivery.md)推进已确认的 Issue，或用 [issue-free](skills/coordinate/playbooks/issue-free.md) 直接实施和验收。无论是否建 Issue，合入 `main` 都要通过 PR。见[实验记录](docs/experiments.md)。 |
+| [coordinate](skills/coordinate/SKILL.md) | 按[交付流程](skills/coordinate/playbooks/issue-delivery.md)推进需要 Issue 的任务，或用 [issue-free](skills/coordinate/playbooks/issue-free.md) 直接实施和验收。无论是否建 Issue，合入 `main` 都要通过 PR。见[实验记录](docs/experiments.md)。 |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
-| [plan-issue](skills/plan-issue/SKILL.md) | 只读调查并判断是否需要开 Issue。单独使用时由人确认范围，在协调流程中只返回规划回执。 |
-| [ship-issue](skills/ship-issue/SKILL.md) | Implement a confirmed issue in a dedicated worktree and prepare a pull request. |
+| [plan-issue](skills/plan-issue/SKILL.md) | 调查需求，为 Agent 记录范围、任务和验收标准。已授权的工作无需等待用户审阅 Issue。 |
+| [ship-issue](skills/ship-issue/SKILL.md) | 在专用工作树中实施已授权的任务，验证后准备 PR。 |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
 | [show-me-your-work](skills/show-me-your-work/SKILL.md) | Record decisions and evidence for a handoff. |

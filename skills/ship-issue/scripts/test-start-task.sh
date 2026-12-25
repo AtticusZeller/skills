@@ -55,8 +55,7 @@ touch_issue() {
   local title="${3:-feat: implement issue $num}"
   local state="${4:-OPEN}"
   local body="${5:-## Task\nImplement issue #$num}"
-  local default_comments='[{"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]\nProceed."}]'
-  local comments="${6:-$default_comments}"
+  local comments="${6:-[]}"
   jq -n \
     --argjson number "$num" \
     --arg title "$title" \
@@ -229,29 +228,32 @@ touch_issue 26 acme_demo "feat: closed issue" "CLOSED"
 expect_fail "closed issue rejected" "has state CLOSED" 26 --repo acme/demo
 [[ ! -e "$HOME/worktrees/demo/issue-26" ]] || fail "closed issue: worktree created"
 
-touch_issue 27 acme_demo "feat: unconfirmed" "OPEN" "body" '[]'
-expect_fail "unconfirmed issue rejected" "not \[CONFIRMED\]" 27 --repo acme/demo
-[[ ! -e "$HOME/worktrees/demo/issue-27" ]] || fail "unconfirmed issue: worktree created"
+touch_issue 27 acme_demo "feat: plain issue" "OPEN" "Fix startup" '[]'
+run 27 --repo acme/demo || fail "plain issue: $(cat "$tmp_dir/err")"
+expect_kv 'plain issue' 'branch=issue-27'
 
-touch_issue 28 acme_demo "feat: ready for confirm" "OPEN" "body" '[
-  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]"},
-  {"createdAt":"2026-01-02T00:00:00Z","isMinimized":false,"body":"[READY-FOR-CONFIRM]\nUpdated scope"}
-]'
-expect_fail "ready-for-confirm after confirmed rejected" "awaiting confirmation" 28 --repo acme/demo
+touch_issue 28 acme_demo "feat: old draft" "OPEN" "body" '[{"body":"[READY-FOR-CONFIRM]"}]'
+run 28 --repo acme/demo || fail "legacy draft: $(cat "$tmp_dir/err")"
+expect_kv 'legacy draft' 'branch=issue-28'
 
 touch_issue 29 acme_demo "feat: stopped" "OPEN" "body" '[
-  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]"},
-  {"createdAt":"2026-01-02T00:00:00Z","isMinimized":false,"body":"[STOP-THE-LINE]\nBlocked on API"}
+  {"createdAt":"2026-01-01T00:00:00Z","body":"[STOP-THE-LINE]\nBlocked on API"},
+  {"createdAt":"2026-01-02T00:00:00Z","body":"[READY-FOR-CONFIRM]"},
+  {"createdAt":"2026-01-03T00:00:00Z","body":"> [RESOLVED]"},
+  {"createdAt":"2026-01-04T00:00:00Z","isMinimized":true,"body":"[RESOLVED]"}
 ]'
-expect_fail "stop-the-line after confirmed rejected" "open \[STOP-THE-LINE\]" 29 --repo acme/demo
+expect_fail "unresolved blocker" "open \[STOP-THE-LINE\]" 29 --repo acme/demo
+[[ ! -e "$HOME/worktrees/demo/issue-29" ]] || fail 'blocked issue created worktree'
 
-touch_issue 30 acme_demo "feat: minimized confirm" "OPEN" "body" '[
-  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":true,"body":"[CONFIRMED]"}
+touch_issue 30 acme_demo "feat: resolved" "OPEN" "body" '[
+  {"createdAt":"2026-01-03T00:00:00Z","body":"\r\n[RESOLVED] Fixed API"},
+  {"createdAt":"2026-01-01T00:00:00Z","body":"[STOP-THE-LINE]"}
 ]'
-expect_fail "minimized confirmed rejected" "not \[CONFIRMED\]" 30 --repo acme/demo
+run 30 --repo acme/demo || fail "resolved: $(cat "$tmp_dir/err")"
+expect_kv 'resolved' 'branch=issue-30'
 
-touch_issue 31 other_thing "feat: gate before remote" "OPEN" "body" '[]'
-expect_fail "gate fails before remote match/fetch" "not \[CONFIRMED\]" 31 --repo other/thing
+touch_issue 31 other_thing "feat: gate before remote" "OPEN" "body" '[{"body":"[STOP-THE-LINE]"}]'
+expect_fail "gate fails before remote match/fetch" "open \[STOP-THE-LINE\]" 31 --repo other/thing
 
 touch_issue 32 acme_demo "feat: confirmed with chatter and minimized stop" "OPEN" "Contract body 32" '[
   {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[STOP-THE-LINE]\nOld blocker"},

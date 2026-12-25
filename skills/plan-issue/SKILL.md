@@ -1,6 +1,6 @@
 ---
 name: plan-issue
-description: Plan a feature (from a design RFC/spec or direct request) or bug fix in a concise implementation GitHub issue before code is written. Explores code with /how and /why, maps touched modules and boundaries with a directory tree, states optional runtime verification evidence, and waits for explicit human confirmation. Use for /plan-issue or before implementation.
+description: Investigate a feature or bug and record the scope, implementation tasks and verification criteria for agents in a GitHub issue. Use for /plan-issue or before implementation.
 disable-model-invocation: true
 ---
 
@@ -30,11 +30,11 @@ bash <this-skill>/scripts/issue-status.sh --template
 ```
 
 - Under `/coordinate`, return a `plan-receipt` and stop. For `OPEN-ISSUE`, include the template-ready `--draft`. A populated `## Verification` supplies `--acceptance` directly.
-- In solo mode, open the issue in the repo whose code changes (`-R <owner/repo>`); split large or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
+- In solo mode, publish only when authorized, in the repo whose code changes (`-R <owner/repo>`). Split large or multi-repo work into single-owner issues (`1 issue = 1 owner = 1 PR`).
 - Title with a concrete delivery summary (`feat(<scope>): ...` / `fix(<scope>): ...`); keep only the matching Feature/Bug bullet, omit routine gate commands, and delete empty optional sections.
-- In solo mode on `[STOP-THE-LINE]`, align with the human, update the issue body to the current plan, and post `[READY-FOR-CONFIRM]` or `[CONFIRMED]`.
 
-## 3. Confirm and hand off (solo)
+## 3. Hand off (solo)
 
-- Share only the issue link with the human and wait for explicit confirmation (`[CONFIRMED]` on GitHub, or post `[CONFIRMED]` quoting conversation confirmation and date).
-- For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial merge order. Once `[CONFIRMED]`, hand off to `/ship-issue` (or `/coordinate`).
+- Treat the Issue as an agent handoff. For planning alone, return findings and stop. Otherwise continue authorized work without requesting Issue approval. Ask only about material choices the evidence cannot settle.
+- For an open `[STOP-THE-LINE]`, resolve the blocker first. When authorized, record `[RESOLVED]` with the evidence or scope decision on the Issue. Ordinary work needs no status comment.
+- For parallelizable subtasks, partition by module/file blast radius, isolate shared foundations upfront, and note serial merge order. Hand off to `/ship-issue` (or `/coordinate`).

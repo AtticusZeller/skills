@@ -10,14 +10,14 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 
 ## Workflow
 
-1. **Ground, shape & confirm contract (Coordinator, optional read-only Scout)**:
+1. **Establish the contract (Coordinator, optional read-only Scout)**:
    - Trace affected modules via `/how`, `/why`, and `/blast-radius` (parallel read-only Scouts when wide) to establish ownership, historical rationale, and non-grep risks.
    - Name the missing domain structure per `/principle-model-the-domain`. Leave clear local code alone unless the reshape deletes branches or invalid states rather than adding indirection.
    - State the target module layout, types, and call graph; when the reshape crosses a function or module boundary, settle interfaces via `/architect` (or `/design-rfc` for cross-cutting boundaries) first.
-   - For work with a GitHub Issue, record the contract, target shape and non-goals via `/plan-issue` and wait for `[CONFIRMED]`. Group related slices before dispatch.
+   - For work with a GitHub Issue, record the contract, target shape and non-goals via `/plan-issue`. Group related slices before dispatch.
 
 2. **Dispatch Owner (worktree execution)**:
-   - For an existing confirmed Issue, use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with `--playbook refactoring --role owner --contract <contract>` in the Issue worktree. For [issue-free work](issue-free.md), state the contract once. Include the behavior pin, equivalence checks and reader-load criteria in the brief. Require independent equivalence runs for reviews. For local-only work return the evidence and stop before step 3.
+   - For an open, unblocked Issue, use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with `--playbook refactoring --role owner --contract <contract>` in the Issue worktree. For [issue-free work](issue-free.md), state the contract once. Include the behavior pin, equivalence checks and reader-load criteria in the brief. Require independent equivalence runs for reviews. For local-only work return the evidence and stop before step 3.
    - Owner executes in strict sequence:
      1. **Pin behavior first**: write characterization tests, snapshots, or an equivalence harness asserting observable behavior (`/principle-test-behavior-not-implementation`) before moving structure. Typecheck and lint are not a pin.
      2. **Subtract before adding** (`/principle-subtract-before-you-add`): delete dead code, collapse single-caller wrappers, drop redundant validators, and remove orphan references. Revert speculative cleanups that do not serve the target shape.
@@ -40,6 +40,6 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 5. **Handle verdict & relay to human (Coordinator)**:
    - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and resume the Verifier for targeted re-verification.
    - On `PASS` or `PASS+NOTES`: track split-out bugs, follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) and send the human the `<= 5`-line Refactoring Decision Relay (template 5).
-   - On `[STOP-THE-LINE]`: align with the human and re-confirm the contract before resuming. Update the Issue when applicable.
+   - On `[STOP-THE-LINE]`: resolve blockers before resuming. Ask only for outstanding scope decisions. Update the Issue when applicable.
 
 Adapted from `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).
