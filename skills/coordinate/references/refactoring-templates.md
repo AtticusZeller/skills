@@ -2,7 +2,7 @@
 
 Markdown message templates used by [playbooks/refactoring.md](../playbooks/refactoring.md).
 
-The examples show initial briefs. On continuation, omitted fields retain their prior values.
+Examples show full messages. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Worker (Dispatch Brief)
 

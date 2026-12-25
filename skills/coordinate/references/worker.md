@@ -10,10 +10,9 @@ You are a dispatched worker operating under a Coordinator. The Coordinator owns 
 - In a batch, the independent Verifier audits the integrated PR's combined change, cross-branch seams, and deferred checks in one pass.
 - Use `<abs-path-to-coordinate>/scripts/handoff.py` for structured handoffs (use native Orca CLI for anything else):
   1. `plan-receipt` — Owner pre-issue investigation & plan receipt
-  2. `delivery-receipt` — Owner implementation completion receipt
-  3. `verification-receipt` — Verifier verdict receipt
-  4. `stop-the-line` — `[STOP-THE-LINE]` escalation
-  5. `dispatch` — sub-worker kickoff
+  2. `delivery-receipt` or `verification-receipt` — use `--since <prior-head-sha>` for updates to a known receipt. Omit unchanged narrative only. Report current checks, gaps and failures.
+  3. `stop-the-line` — `[STOP-THE-LINE]` escalation
+  4. `dispatch` — sub-worker kickoff
 - Make reversible choices yourself and note why; halt and escalate via `stop-the-line` when blocked, missing required inputs, or facing a broken assumption, scope/contract change, or irreversible action.
 
 Adapted from `pstack/skills/poteto-mode/worker.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

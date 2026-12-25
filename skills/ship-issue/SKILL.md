@@ -10,11 +10,10 @@ disable-model-invocation: true
 
 ## 1. Check entry gate and create worktree
 
-Refresh the issue via `gh`; proceed when `OPEN`, `[CONFIRMED]`, and free of open `[STOP-THE-LINE]` (otherwise hand back to `/plan-issue` or the human). On a fix round, confirm the existing checkout and continue there. For initial setup:
+Run `start-task.sh` once to check the issue and get its contract and checkout. It requires an open implementation issue with `[CONFIRMED]` as the latest status. Return rejected issues to `/plan-issue` or the human. For fixes, refresh issue status and continue in the existing checkout.
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]
-bash <this-skill>/scripts/start-task.sh --template
 ```
 
 Work strictly inside the printed `worktree`.
@@ -33,5 +32,5 @@ Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and che
 
 ## 4. Push, publish PR (solo mode), and answer verification
 
-1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template—filling `## Summary` as a concise human-review walkthrough (changed modules, core design/flow, and review focus)—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
+1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template (`bash <this-skill>/scripts/start-task.sh --template`)—filling `## Summary` as a concise human-review walkthrough (changed modules, core design/flow, and review focus)—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
 2. On `/verify-pr` findings, use a verified failure on the current inputs as the pre-fix reproduction. Fix the cause, add regression coverage and check the affected paths once on the fixed version. Push and return the delta, head and evidence. Dispute unsupported findings with evidence; escalate contract changes.

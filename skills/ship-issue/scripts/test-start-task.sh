@@ -32,13 +32,9 @@ case "$1 $2" in
     ;;
   "issue view")
     [[ "$4" == -R ]] || { echo "issue view without -R: $*" >&2; exit 1; }
-    file="$FAKE_GH/${5//\//_}-$3.exists"
+    file="$FAKE_GH/${5//\//_}-$3.json"
     [[ -f "$file" ]] || { echo "issue $5#$3 not found" >&2; exit 1; }
-    if [[ -s "$file" ]]; then
-      cat "$file"
-    else
-      echo "feat: implement issue $3"
-    fi
+    cat "$file"
     ;;
   "issue edit")
     echo "FORBIDDEN: start-task.sh must never call gh issue edit" >&2
@@ -56,12 +52,19 @@ export PATH="$tmp_dir/bin:$PATH"
 touch_issue() {
   local num="$1"
   local repo_key="${2:-acme_demo}"
-  local title="${3:-}"
-  if [[ -n "$title" ]]; then
-    printf '%s\n' "$title" >"$FAKE_GH/${repo_key}-${num}.exists"
-  else
-    : >"$FAKE_GH/${repo_key}-${num}.exists"
-  fi
+  local title="${3:-feat: implement issue $num}"
+  local state="${4:-OPEN}"
+  local body="${5:-## Task\nImplement issue #$num}"
+  local default_comments='[{"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]\nProceed."}]'
+  local comments="${6:-$default_comments}"
+  jq -n \
+    --argjson number "$num" \
+    --arg title "$title" \
+    --arg state "$state" \
+    --arg body "$(printf '%b' "$body")" \
+    --argjson comments "$comments" \
+    '{number:$number, title:$title, state:$state, body:$body, comments:$comments}' \
+    >"$FAKE_GH/${repo_key}-${num}.json"
 }
 
 run() {
@@ -108,6 +111,11 @@ expect_kv "create" "base=main"
 expect_kv "create" "merge_base=$c2"
 expect_kv "create" "branch=issue-7"
 expect_kv "create" "worktree=$wt"
+expect_kv "create" "issue_title=feat: implement issue 7"
+grep -qxF -- "issue_body:" "$tmp_dir/out" || fail "create: missing issue_body header"
+grep -qxF -- "  Implement issue #7" "$tmp_dir/out" || fail "create: missing indented issue body content"
+view_calls="$(grep -c '^issue view 7 ' "$FAKE_GH/calls" 2>/dev/null || true)"
+[[ "$view_calls" == 1 ]] || fail "create: expected 1 gh issue view call, got $view_calls"
 
 before_trees="$(git -C "$repo" worktree list --porcelain)"
 run 7 || fail "rerun from repo: $(cat "$tmp_dir/err")"
@@ -216,5 +224,56 @@ touch_issue 24 acme_demo "[RFC] Unified simulation boundary"
 expect_fail "RFC issue rejected" "has an \[RFC\] title" 24 --repo acme/demo
 touch_issue 25 acme_demo "[rfc / Roadmap] Q3 architecture"
 expect_fail "RFC topic issue rejected" "has an \[RFC\] title" 25 --repo acme/demo
+
+touch_issue 26 acme_demo "feat: closed issue" "CLOSED"
+expect_fail "closed issue rejected" "has state CLOSED" 26 --repo acme/demo
+[[ ! -e "$HOME/worktrees/demo/issue-26" ]] || fail "closed issue: worktree created"
+
+touch_issue 27 acme_demo "feat: unconfirmed" "OPEN" "body" '[]'
+expect_fail "unconfirmed issue rejected" "not \[CONFIRMED\]" 27 --repo acme/demo
+[[ ! -e "$HOME/worktrees/demo/issue-27" ]] || fail "unconfirmed issue: worktree created"
+
+touch_issue 28 acme_demo "feat: ready for confirm" "OPEN" "body" '[
+  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]"},
+  {"createdAt":"2026-01-02T00:00:00Z","isMinimized":false,"body":"[READY-FOR-CONFIRM]\nUpdated scope"}
+]'
+expect_fail "ready-for-confirm after confirmed rejected" "awaiting confirmation" 28 --repo acme/demo
+
+touch_issue 29 acme_demo "feat: stopped" "OPEN" "body" '[
+  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]"},
+  {"createdAt":"2026-01-02T00:00:00Z","isMinimized":false,"body":"[STOP-THE-LINE]\nBlocked on API"}
+]'
+expect_fail "stop-the-line after confirmed rejected" "open \[STOP-THE-LINE\]" 29 --repo acme/demo
+
+touch_issue 30 acme_demo "feat: minimized confirm" "OPEN" "body" '[
+  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":true,"body":"[CONFIRMED]"}
+]'
+expect_fail "minimized confirmed rejected" "not \[CONFIRMED\]" 30 --repo acme/demo
+
+touch_issue 31 other_thing "feat: gate before remote" "OPEN" "body" '[]'
+expect_fail "gate fails before remote match/fetch" "not \[CONFIRMED\]" 31 --repo other/thing
+
+touch_issue 32 acme_demo "feat: confirmed with chatter and minimized stop" "OPEN" "Contract body 32" '[
+  {"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[STOP-THE-LINE]\nOld blocker"},
+  {"createdAt":"2026-01-02T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]\nResolved"},
+  {"createdAt":"2026-01-03T00:00:00Z","isMinimized":true,"body":"[STOP-THE-LINE]\nMinimized"},
+  {"createdAt":"2026-01-04T00:00:00Z","isMinimized":false,"body":"Just a regular comment"}
+]'
+run 32 --repo acme/demo || fail "confirmed after stop + chatter + minimized stop should pass: $(cat "$tmp_dir/err")"
+expect_kv "confirmed complex" "issue_title=feat: confirmed with chatter and minimized stop"
+grep -qxF -- "  Contract body 32" "$tmp_dir/out" || fail "confirmed complex: missing indented body"
+view_calls_32="$(grep -c '^issue view 32 ' "$FAKE_GH/calls" 2>/dev/null || true)"
+[[ "$view_calls_32" == 1 ]] || fail "confirmed complex: expected 1 gh issue view call, got $view_calls_32"
+
+
+jq -n '{number:33, title:"feat: missing state", body:"body", comments:[{"createdAt":"2026-01-01T00:00:00Z","isMinimized":false,"body":"[CONFIRMED]"}]}' >"$FAKE_GH/acme_demo-33.json"
+expect_fail "missing state rejected" "has state missing" 33 --repo acme/demo
+[[ ! -e "$HOME/worktrees/demo/issue-33" ]] || fail "missing state: worktree created"
+
+touch_issue 34 acme_demo "feat: injected metadata" "OPEN" 'worktree=/wrong\nbranch=evil'
+run 34 --repo acme/demo || fail "injected metadata issue should pass: $(cat "$tmp_dir/err")"
+! grep -qxF -- "worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: unindented worktree line"
+! grep -qxF -- "branch=evil" "$tmp_dir/out" || fail "injected metadata: unindented branch line"
+grep -qxF -- "  worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: expected indented worktree line"
 
 echo "[OK] start-task.sh"

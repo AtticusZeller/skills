@@ -260,6 +260,7 @@ while (($#)); do
   shift
 done
 [[ -f "$body_file" ]] && cp "$body_file" "$ORCA_BODY_COPY"
+printf '%s' "${ORCA_REPLY:-}"
 exit "${ORCA_EXIT_CODE:-0}"
 EOF
 chmod +x "$tmp/orca-stub"
@@ -334,7 +335,7 @@ evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
 dispatch_help="$(python3 "$handoff" dispatch --help)"
 for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
-  grep -F "${pair%/*}: " <<<"$dispatch_help" | grep -qwF "${pair#*/}" || fail "dispatch help missing $pair"
+  grep -qwF "${pair#*/}" <<<"$(grep -F "${pair%/*}: " <<<"$dispatch_help")" || fail "dispatch help missing $pair"
   args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
   initial=(--start --overrides 'Remain offline')
   case "$pair" in
@@ -436,5 +437,72 @@ done
 [[ ! -e "$tmp/no-write.md" && ! -e "$tmp/no-start.md" && ! -e "$tmp/no-send.md" ]] || fail "incompatible dispatch created --out"
 [[ "$(cat "$tmp/existing.md")" == "keep-me" ]] || fail "incompatible dispatch overwrote existing --out"
 [[ ! -e "$tmp/bad-routes" && ! -e "$tmp/bad-routes.calls" && ! -e "$tmp/bad-mail" ]] || fail "incompatible dispatch invoked Orca stub"
+
+resume=(dispatch --playbook issue-delivery --role plan-issue --target demo/app --base main --evidence 'waiting on J42')
+python3 "$handoff" "${resume[@]}" --resume >"$tmp/preview"
+python3 "$handoff" "${resume[@]}" --send --to dispatch:abc
+cmp "$tmp/preview" "$tmp/mail" || fail 'offline resume differs from the delivered brief'
+if python3 "$handoff" "${resume[@]}" --resume --start --out "$tmp/conflict" 2>/dev/null; then fail 'resume started a worker'; fi
+[[ ! -e "$tmp/conflict" ]] || fail 'invalid resume wrote output'
+
+plan=(plan-receipt --recommendation OPEN-ISSUE --facts repro --unknowns none --options fix --decisions none)
+draft=$'## Goal\nFix quoting\n\n## Verification\n- Preserve --foo as data\n\n## Task\n- Update parser'
+body=$(python3 "$handoff" "${plan[@]}" --draft "$draft")
+[[ $(grep -c 'Preserve --foo' <<<"$body") == 1 && $body == *'Acceptance Criteria: See Issue Draft'* ]] || fail 'duplicated or missing acceptance'
+if python3 "$handoff" "${plan[@]}" --draft $'## Verification\n\n## Task\n- foo' 2>/dev/null; then fail 'empty verification section accepted'; fi
+
+fix=(delivery-receipt --playbook issue-delivery --branch issue-42 --status READY-FOR-REVERIFY --head-sha "$sha1" --checks 'CLI pass /logs/new' --risks none --summary 'fix quoting')
+if python3 "$handoff" "${fix[@]}" 2>/dev/null; then fail 'missing runtime evidence on full receipt'; fi
+body=$(python3 "$handoff" "${fix[@]}" --since "$sha2")
+[[ $body == *"$sha1"* && $body == *"$sha2"* && $body == *'/logs/new'* && $body != *'Runtime Evidence:'* ]] || fail 'incomplete delta or reset evidence'
+review=(verification-receipt --playbook issue-delivery --since "$sha2" --head-sha "$sha1" --patch-id "$sha3" --gates 'CLI fail /logs/J42' --execution independent --criteria-status unmet-fix --runs 'CLI exit 1' --gaps none --findings 'Blocking: exit 1' --decision fix)
+body=$(python3 "$handoff" "${review[@]}" --verdict FAIL --json)
+jq -e --arg old "$sha2" --arg new "$sha1" '.outcome=="failed" and (.body|contains($old) and contains($new) and contains("/logs/J42") and contains("Blocking:"))' <<<"$body" >/dev/null
+if python3 "$handoff" "${review[@]}" --verdict PASS 2>/dev/null; then fail 'delta passed with unmet criteria'; fi
+if python3 "$handoff" "${fix[@]}" --since bad 2>/dev/null; then fail 'invalid receipt base'; fi
+
+: >"$tmp/routes.calls"
+for mode in send follow refused interrupted corrupt; do
+  rc=0
+  case "$mode" in
+    send) reply='{"ok":true,"result":{"messageId":"m1"}}'; status=0; expected=accepted ;;
+    follow) reply='{"ok":true,"result":{"delivery":"reopened","dispatchId":"d43","followUpOf":"d42","runId":"r1","taskId":"t2"}}'; status=0; expected=accepted ;;
+    refused) reply='{"ok":false,"error":{"code":"dispatch_inactive","data":{"orchestrationRequestId":"req1"}}}'; status=7; expected=failed ;;
+    interrupted) reply=''; status=124; expected=unknown ;;
+    corrupt) reply='{"ok":true,"result":{}}'; status=0; expected=unknown ;;
+  esac
+  ORCA_REPLY="$reply" ORCA_EXIT_CODE="$status" python3 "$handoff" "${followup[@]}" --json --out "$tmp/msg" >"$tmp/result" 2>"$tmp/log" || rc=$?
+  grep -qxF -- --json "$tmp/routes" || fail 'did not request JSON from Orca'
+  cmp "$tmp/mail" "$tmp/msg" || fail 'transport lost body'
+  jq -e --arg state "$expected" --arg file "$tmp/msg" --argjson code "$status" '.delivery==$state and .exit_code==$code and .body_file==$file and (has("body")|not)' "$tmp/result" >/dev/null
+  if [[ $mode == corrupt ]]; then [[ $rc != 0 ]] || fail 'accepted malformed receipt'; else [[ $rc == "$status" ]] || fail 'lost exit code'; fi
+  case "$mode" in
+    send) jq -e '.message_id=="m1"' "$tmp/result" >/dev/null ;;
+    follow) jq -e '.continuation=="reopened" and .dispatch_id=="d43" and .run_id=="r1" and .task_id=="t2"' "$tmp/result" >/dev/null ;;
+    refused) jq -e '.error=="dispatch_inactive" and .request_id=="req1"' "$tmp/result" >/dev/null ;;
+  esac
+done
+[[ $(wc -l <"$tmp/routes.calls") == 5 ]] || fail 'transport retried'
+
+: >"$tmp/routes.calls"
+rc=0
+ORCA_CLI_COMMAND="$tmp/no-executable" python3 "$handoff" "${followup[@]}" --json --out "$tmp/unsent" >"$tmp/result" 2>"$tmp/log" || rc=$?
+[[ $rc == 127 && ! -s $tmp/routes.calls && -s $tmp/unsent ]] || fail 'missing executable lost unsent body'
+jq -e '.delivery=="failed" and .exit_code==127' "$tmp/result" >/dev/null
+ORCA_REPLY='{"ok":true,"result":{"dispatchId":"initial","runId":"r1","taskId":"t1"}}' python3 "$handoff" "${resume[@]}" --goal fix --start --json -- --json >"$tmp/result"
+jq -e '.delivery=="accepted" and .dispatch_id=="initial"' "$tmp/result" >/dev/null
+[[ $(grep -cxF -- --json "$tmp/routes") == 1 ]] || fail 'duplicated transport flag'
+for bad in wrong-run wrong-target; do
+  reply='{"ok":true,"result":{"delivery":"follow_up","dispatchId":"d43","followUpOf":"d42","runId":"r1"}}'
+  if [[ $bad == wrong-run ]]; then reply=${reply/r1/r2}; else reply=${reply/d42/d41}; fi
+  if ORCA_REPLY="$reply" python3 "$handoff" "${followup[@]}" --run-id r1 --json >"$tmp/result"; then fail 'mismatched continuation'; fi
+  jq -e '.delivery=="unknown" and (has("dispatch_id")|not)' "$tmp/result" >/dev/null
+done
+[[ $(wc -l <"$tmp/routes.calls") == 3 ]] || fail 'unexpected repeat delivery'
+
+ref_review=(verification-receipt --playbook refactoring --since "$sha2" --verdict PASS --head-sha "$sha1" --patch-id "$sha3" --gates PASS --execution independent --reader-load-verdict IMPROVED --gaps none --findings none --decision merge)
+if python3 "$handoff" "${ref_review[@]}" 2>/dev/null; then fail 'delta dropped mandatory independent check'; fi
+python3 "$handoff" "${ref_review[@]}" --pin-audit 'diff /old /new exit 0' >"$tmp/ref-delta"
+grep -qF 'diff /old /new exit 0' "$tmp/ref-delta" || fail 'lost independent audit'
 
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

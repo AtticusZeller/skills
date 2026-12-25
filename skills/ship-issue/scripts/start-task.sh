@@ -7,10 +7,12 @@ Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
        start-task.sh --template
 
 Run inside a checkout of the repository the issue belongs to (main checkout or any of
-its worktrees). Matches the remote for <owner/repo>, fetches it, refuses to overwrite
-a behind or diverged local branch, creates or reuses fixed branch issue-<N> and worktree
-~/worktrees/<repo>/issue-<N> (or --dir), prints resolved metadata (repo, remote, base,
-merge_base, branch, worktree), and never modifies the GitHub issue body. Safe to rerun.
+its worktrees). Verifies the issue is OPEN, non-[RFC], and latest status [CONFIRMED]
+before fetching or mutating git state. Matches the remote for <owner/repo>, fetches it,
+refuses to overwrite a behind or diverged local branch, creates or reuses fixed branch
+issue-<N> and worktree ~/worktrees/<repo>/issue-<N> (or --dir), prints resolved metadata
+(repo, remote, base, merge_base, branch, worktree, issue_title) and the issue body, and
+never modifies the GitHub issue body. Safe to rerun.
 
 Options:
   --repo <owner/name>  Repository of the issue and code (default: resolved by gh here)
@@ -84,6 +86,8 @@ fi
 }
 
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
+command -v gh >/dev/null 2>&1 || die "gh CLI is required"
+command -v jq >/dev/null 2>&1 || die "jq is required"
 
 if [[ -z "$repo" ]]; then
   repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)" ||
@@ -91,11 +95,38 @@ if [[ -z "$repo" ]]; then
 fi
 repo_name="${repo##*/}"
 
-issue_title="$(gh issue view "$issue" -R "$repo" --json title --jq .title)" ||
+issue_json="$(gh issue view "$issue" -R "$repo" --json number,title,state,body,comments)" ||
   die "cannot read issue #$issue in $repo"
-if [[ "$issue_title" =~ ^[[:space:]]*\[[Rr][Ff][Cc]([[:space:]]*/[^]]+)?\]([[:space:]]|$) ]]; then
-  die "issue #$issue in $repo has an [RFC] title ('$issue_title'); split it into a single-owner implementation issue via /plan-issue before starting a task"
-fi
+
+issue_payload="$(jq -er --arg issue "$issue" --arg repo "$repo" '
+  (.title // "" | gsub("[\r\n]+"; " ")) as $title
+  | (.state // "") as $state
+  | if ($title | gsub("^\\s+"; "") | test("^\\[RFC(?:\\s*/\\s*[^\\]]+)?\\](?:\\s|$)"; "i")) then
+      error("issue #\($issue) in \($repo) has an [RFC] title (\($title)); split it into a single-owner implementation issue via /plan-issue before starting a task")
+    elif $state != "OPEN" then
+      error("issue #\($issue) in \($repo) has state \(if $state == "" then "missing" else $state end); only OPEN issues can be started")
+    else
+      ((.comments // [])
+        | map(select((.isMinimized // false) | not))
+        | sort_by(.createdAt // "")
+        | map((.body // "") | gsub("\r"; "") | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)) | (.[0] // "")
+              | capture("^\\[(?<m>CONFIRMED|STOP-THE-LINE|READY-FOR-CONFIRM)\\](?:\\s|$)")?.m // empty)
+        | (.[-1] // "")) as $m
+      | if $m == "STOP-THE-LINE" then
+          error("issue #\($issue) in \($repo) has an open [STOP-THE-LINE]; resolve it via /plan-issue before starting a task")
+        elif $m == "READY-FOR-CONFIRM" then
+          error("issue #\($issue) in \($repo) is awaiting confirmation ([READY-FOR-CONFIRM]); wait for [CONFIRMED] before starting a task")
+        elif $m != "CONFIRMED" then
+          error("issue #\($issue) in \($repo) is not [CONFIRMED]; confirm the issue contract before starting a task")
+        else
+          "issue_title=\($title)" +
+          ((.body // "" | gsub("\r"; "")) as $b |
+            if $b == "" then ""
+            else "\nissue_body:\n" + ($b | split("\n") | map("  " + .) | join("\n"))
+            end)
+        end
+    end
+' <<<"$issue_json")" || exit 1
 
 repo_of_url() {
   local url="${1%/}"
@@ -219,5 +250,5 @@ fi
 merge_base="$(git -C "$worktree" merge-base "$tracking/$base" HEAD)" ||
   die "branch '$branch' shares no common ancestor with $remote/$base"
 
-printf 'repo=%s\nremote=%s\nbase=%s\nmerge_base=%s\nbranch=%s\nworktree=%s\n' \
-  "$repo" "$remote" "$base" "$merge_base" "$branch" "$worktree"
+printf 'repo=%s\nremote=%s\nbase=%s\nmerge_base=%s\nbranch=%s\nworktree=%s\n%s\n' \
+  "$repo" "$remote" "$base" "$merge_base" "$branch" "$worktree" "$issue_payload"

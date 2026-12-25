@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Coordinate
 
-The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use `python3 scripts/handoff.py dispatch --help` once for syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
+The Coordinator alone communicates with the human and publishes externally. Read only the selected playbook and current handoff for routine dispatch. Use `python3 scripts/handoff.py dispatch --help` for missing syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
 
 ## 1. Pick a playbook
 
@@ -30,9 +30,9 @@ For multi-owner or multi-round work, keep one compact private handoff per delive
 
 On takeover read the handoff and latest delta. Refresh mutable state, reconcile pending jobs and recover only missing facts. Match returns to the assignment and tested version. Keep unresolved failures; never let stale results replace current ones.
 
-- **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
+- **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. For offline or subagent continuations, render with `dispatch --resume`. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
 - **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
-- **Checkpoint** new assignments and results before sending. Send once per recipient and record the returned ID and status. On timeout, reconcile delivery before retrying; follow `/orchestration` recovery.
+- **Checkpoint** new assignments and results before sending. Send once per recipient with `--json` before `--`. Record returned IDs and advance the Route on continuation. `accepted` confirms transport only. Reconcile `unknown` against Orca before retrying.
 - **Share facts** via `--evidence`: on continuation send only changes since that recipient’s last delivery and the next action. Cite raw artifacts by reference. Announce contract updates; brief new roles. Never forward the handoff, its path, peer opinions or verdicts.
 - **Assign each gap once** before parallel dispatch. Before probing or delegating, credit matching results and follow pending jobs; keep explicit independent reproductions separate. Split mixed models by perspective under one Lead unless the playbook or human requires separate verdicts. Even then share checks, not judgments.
 - Escalate via `stop-the-line ... --send`. Release kept-open workers via `orca orchestration worker-release --dispatch <id>` when their role is finished.

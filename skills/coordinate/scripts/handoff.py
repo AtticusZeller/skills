@@ -125,7 +125,9 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
-    continuing = args.send and args.to and args.to.startswith("dispatch:")
+    if args.resume and (args.start or args.send):
+        die("--resume is for rendering only; --send --to dispatch:<id> already resumes")
+    continuing = args.resume or (args.send and args.to and args.to.startswith("dispatch:"))
 
     if playbook == "issue-delivery" and role == "plan-issue":
         default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
@@ -143,11 +145,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     kickoff = f"Read {WORKER_CONTRACT} before anything else."
     if continuing:
-        kickoff = (
-            "Continue under the existing scope and worker contract. "
-            f"Read {WORKER_CONTRACT} only if absent from context or an update is announced. "
-            "Recover missing context before acting."
-        )
+        kickoff = f"Continue within scope. Recover gaps first. Read {WORKER_CONTRACT} if missing or updated."
     lines = [
         kickoff,
         format_field("Playbook", playbook),
@@ -203,10 +201,13 @@ def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | 
     options = read_value(args.options, "options")
     decisions = read_value(args.decisions, "decisions")
     need_issue_fields = recommendation == "OPEN-ISSUE"
-    acceptance = read_value(
-        args.acceptance, "acceptance", required=need_issue_fields, default="N/A"
-    )
     draft = read_value(args.draft, "draft", required=need_issue_fields, default="N/A")
+    if need_issue_fields and args.acceptance is None and re.search(
+        r"(?m)^## Verification[ \t]*\r?\n(?:[ \t]*\r?\n)*[ \t]*[^\s#]", draft
+    ):
+        acceptance = "See Issue Draft § Verification"
+    else:
+        acceptance = read_value(args.acceptance, "acceptance", required=need_issue_fields, default="N/A")
 
     lines = [
         format_field("Recommendation", recommendation),
@@ -219,6 +220,15 @@ def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | 
     ]
     subject = args.subject or f"[plan:{recommendation}]"
     return "\n".join(lines) + "\n", subject, "worker_done", "succeeded"
+
+
+def receipt_fields(args: argparse.Namespace, lines: list[str], fields: dict[str, str]) -> None:
+    if args.since is not None:
+        lines.append(format_field("Changes since", require_sha40(args.since, "since")))
+    for option, label in fields.items():
+        value = getattr(args, option)
+        if value is not None or not args.since:
+            lines.append(format_field(label, read_value(value, option.replace("_", "-"))))
 
 
 def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
@@ -236,21 +246,15 @@ def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, st
     if playbook == "issue-delivery":
         lines.append(format_field("Summary of Changes", read_value(args.summary, "summary")))
         lines.append(format_field("Checks Run", checks))
-        lines.append(
-            format_field("Runtime Evidence", read_value(args.runtime_evidence, "runtime-evidence"))
-        )
-        lines.append(format_field("Risks / Not Proven", risks))
+        receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
     else:
         lines.append(format_field("Structure Changed", read_value(args.structure, "structure")))
-        lines.append(format_field("Behavior Pin", read_value(args.pin, "pin")))
-        lines.append(
-            format_field("Legacy APIs Deleted", read_value(args.legacy_deleted, "legacy-deleted"))
-        )
+        receipt_fields(args, lines, {"pin": "Behavior Pin", "legacy_deleted": "Legacy APIs Deleted"})
         lines.append(format_field("Equivalence Proof", read_value(args.equivalence, "equivalence")))
         lines.append(format_field("Reader-Load Delta", read_value(args.reader_load, "reader-load")))
         lines.append(format_field("Checks Run", checks))
         lines.append(format_field("Reverted / Split Out", read_value(args.reverted, "reverted")))
-        lines.append(format_field("Risks / Not Proven", risks))
+    lines.append(format_field("Risks / Not Proven", risks))
 
     subject = args.subject or f"[delivery] {branch} {status}"
     outcome = "failed" if status == "BLOCKED" else "succeeded"
@@ -265,7 +269,6 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     gates = read_value(args.gates, "gates")
     execution_raw = read_value(args.execution, "execution")
     execution, rebase_of = validate_execution(execution_raw, verdict, args.rebase_of)
-    visuals = read_value(args.visuals, "visuals")
     gaps = read_value(args.gaps, "gaps")
     findings = read_value(args.findings, "findings")
     decision = read_value(args.decision, "decision")
@@ -295,36 +298,19 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     ]
     if playbook == "issue-delivery":
         lines.append(format_field("Acceptance Criteria", criteria_status))
-        lines.append(
-            format_field(
-                "Layered Audit (Arch / Tests / Rules / Summary)",
-                read_value(args.layered_audit, "layered-audit"),
-            )
-        )
+        receipt_fields(args, lines, {
+            "layered_audit": "Layered Audit (Arch / Tests / Rules / Summary)",
+            "owner_artifacts": "Audited Owner artifacts",
+            "visuals": "Visuals",
+        })
         lines.append(format_field("Independent runs", read_value(args.runs, "runs")))
-        lines.append(
-            format_field(
-                "Audited Owner artifacts", read_value(args.owner_artifacts, "owner-artifacts")
-            )
-        )
     else:
-        lines.append(
-            format_field("Pin & Equivalence Audit", read_value(args.pin_audit, "pin-audit"))
-        )
-        lines.append(
-            format_field(
-                "Legacy Cleanup & Scope Audit", read_value(args.legacy_audit, "legacy-audit")
-            )
-        )
-        lines.append(
-            format_field(
-                "Reader-Load Verdict", read_value(args.reader_load_verdict, "reader-load-verdict")
-            )
-        )
+        lines.append(format_field("Pin & Equivalence Audit", read_value(args.pin_audit, "pin-audit")))
+        receipt_fields(args, lines, {"legacy_audit": "Legacy Cleanup & Scope Audit", "visuals": "Visuals"})
+        lines.append(format_field("Reader-Load Verdict", read_value(args.reader_load_verdict, "reader-load-verdict")))
 
     lines.extend(
         [
-            format_field("Visuals", visuals),
             format_field("Not Covered (Gaps)", gaps),
             format_field("Findings", findings),
             format_field("Human Decision", decision),
@@ -368,7 +354,7 @@ def resolve_orca_cli() -> str:
 def add_common_output_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--subject", help="Override canonical Orca --subject")
     parser.add_argument("--out", help="Write rendered Markdown body to this file")
-    parser.add_argument("--json", action="store_true", help="Emit JSON metadata and body to stdout")
+    parser.add_argument("--json", action="store_true", help="Render JSON with body, or return a compact transport receipt on --send/--start")
     parser.add_argument("--send", action="store_true", help="Send via Orca orchestration send")
     parser.add_argument("--dry-run", action="store_true", help="With --start or --send, print command only")
     parser.add_argument("--to", help="With --send, Orca recipient (e.g. dispatch:<id>)")
@@ -422,6 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
+    p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
@@ -431,7 +418,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--unknowns", required=True)
     p_plan.add_argument("--options", required=True)
     p_plan.add_argument("--decisions", required=True)
-    p_plan.add_argument("--acceptance", help="Required when --recommendation is OPEN-ISSUE")
+    p_plan.add_argument("--acceptance", help="For OPEN-ISSUE, defaults to the draft’s populated ## Verification section")
     p_plan.add_argument("--draft", help="Required when --recommendation is OPEN-ISSUE")
     add_common_output_args(p_plan)
 
@@ -445,13 +432,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_deliv.add_argument("--checks", required=True)
     p_deliv.add_argument("--risks", required=True)
     p_deliv.add_argument("--summary", help="Required for issue-delivery")
-    p_deliv.add_argument("--runtime-evidence", help="Required for issue-delivery")
+    p_deliv.add_argument("--runtime-evidence", help="Required on full receipts for issue-delivery")
     p_deliv.add_argument("--structure", help="Required for refactoring")
-    p_deliv.add_argument("--pin", help="Required for refactoring")
-    p_deliv.add_argument("--legacy-deleted", help="Required for refactoring")
+    p_deliv.add_argument("--pin", help="Required on full receipts for refactoring")
+    p_deliv.add_argument("--legacy-deleted", help="Required on full receipts for refactoring")
     p_deliv.add_argument("--equivalence", help="Required for refactoring")
     p_deliv.add_argument("--reader-load", help="Required for refactoring")
     p_deliv.add_argument("--reverted", help="Required for refactoring")
+    p_deliv.add_argument("--since", metavar="SHA", help="Prior receipt head. Omit unchanged runtime evidence or refactoring pin and cleanup")
     add_common_output_args(p_deliv)
 
     p_ver = sub.add_parser(
@@ -469,16 +457,17 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(CRITERIA_STATUS_CHOICES),
         help="Required for issue-delivery; blocks PASS/PASS+NOTES when unmet",
     )
-    p_ver.add_argument("--visuals", required=True)
+    p_ver.add_argument("--visuals", help="Required on full receipts")
     p_ver.add_argument("--gaps", required=True)
     p_ver.add_argument("--findings", required=True)
     p_ver.add_argument("--decision", required=True)
-    p_ver.add_argument("--layered-audit", help="Required for issue-delivery")
+    p_ver.add_argument("--layered-audit", help="Required on full receipts for issue-delivery")
     p_ver.add_argument("--runs", help="Required for issue-delivery")
-    p_ver.add_argument("--owner-artifacts", help="Required for issue-delivery")
+    p_ver.add_argument("--owner-artifacts", help="Required on full receipts for issue-delivery")
     p_ver.add_argument("--pin-audit", help="Required for refactoring")
-    p_ver.add_argument("--legacy-audit", help="Required for refactoring")
+    p_ver.add_argument("--legacy-audit", help="Required on full receipts for refactoring")
     p_ver.add_argument("--reader-load-verdict", help="Required for refactoring")
+    p_ver.add_argument("--since", metavar="SHA", help="Prior receipt head. Omit unchanged visuals, layered audit, Owner artifacts or legacy audit")
     add_common_output_args(p_ver)
 
     p_stop = sub.add_parser("stop-the-line", help="Render Worker -> Coordinator [STOP-THE-LINE]")
@@ -489,6 +478,47 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_output_args(p_stop)
 
     return parser
+
+
+def delivery_status(proc: subprocess.CompletedProcess, args: argparse.Namespace) -> dict:
+    unknown = {"delivery": "unknown"}
+    try:
+        response = json.loads(proc.stdout)
+    except (ValueError, RecursionError):
+        return unknown
+    if not isinstance(response, dict):
+        return unknown
+    if proc.returncode:
+        error = response.get("error")
+        if response.get("ok") is not False or not isinstance(error, dict):
+            return unknown
+        code = error.get("code")
+        if error.get("message"):
+            print(error["message"], file=sys.stderr)
+        data = error.get("data")
+        rejected = code in ("dispatch_inactive", "consumer_fenced", "no_active_sender_terminal", "runtime_access_denied")
+        return {
+            "delivery": "failed" if rejected else "unknown", "error": code,
+            "request_id": data.get("orchestrationRequestId") if isinstance(data, dict) else None,
+        }
+    result = response.get("result")
+    if response.get("ok") is not True or not isinstance(result, dict):
+        return unknown
+    keys = {"messageId": "message_id", "dispatchId": "dispatch_id", "taskId": "task_id",
+            "runId": "run_id", "delivery": "continuation", "followUpOf": "follow_up_of"}
+    ids = {label: result[k] for k, label in keys.items()
+           if isinstance(result.get(k), str) and result[k].strip()}
+    if "dispatch_id" in ids and args.send:
+        if (ids.get("continuation") not in ("follow_up", "reopened", "started_fresh")
+                or not ids.get("run_id") or (args.run_id and ids["run_id"] != args.run_id)
+                or args.to != "dispatch:" + ids.get("follow_up_of", "")):
+            return unknown
+    elif ("message_id" if args.send else "dispatch_id") not in ids:
+        return unknown
+    warnings = response.get("warnings") or result.get("warnings")
+    if warnings:
+        ids["warnings"] = warnings
+    return {"delivery": "accepted", **ids}
 
 
 def main(argv: list[str]) -> int:
@@ -574,11 +604,22 @@ def main(argv: list[str]) -> int:
                 cmd.append("--interrupt")
             cmd.extend(extra_orca)
 
+        if args.json and "--json" not in extra_orca:
+            cmd.append("--json")
         if args.dry_run:
             print(" ".join(shlex.quote(part) for part in cmd))
             return 0
 
-        proc = subprocess.run(cmd, check=False)
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE if args.json else None, check=False)
+        except OSError as exc:
+            if args.json:
+                print(json.dumps({"delivery": "failed", "exit_code": 127, "body_file": file_arg, "error": str(exc)}))
+            die(f"{exc}; file preserved at {file_arg}", 127)
+        if args.json:
+            status = delivery_status(proc, args)
+            print(json.dumps(dict(status, exit_code=proc.returncode, body_file=file_arg), ensure_ascii=False))
+            return proc.returncode or int(status["delivery"] != "accepted")
         if proc.returncode != 0:
             action = "worker-start" if start_worker else "send"
             print(

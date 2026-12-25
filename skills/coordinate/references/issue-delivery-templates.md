@@ -2,7 +2,7 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
-The examples show initial briefs. On continuation, omitted fields retain their prior values.
+Examples show full messages. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
@@ -25,7 +25,7 @@ The examples show initial briefs. On continuation, omitted fields retain their p
 - Verified Facts: <confirmed root cause, repro evidence, or disproved assumptions>
 - Unknowns / Gaps: <unverified items, or None.>
 - Options & Trade-offs: <candidate approaches including simpler alternatives and why one is recommended>
-- Acceptance Criteria: <falsifiable verification criteria, or N/A>
+- Acceptance Criteria: <criteria, reference to the draft’s Verification section, or N/A>
 - Open Decisions: <choices requiring Coordinator/human alignment, or None.>
 - Issue Draft: <template-ready draft body, or N/A>
 ```
