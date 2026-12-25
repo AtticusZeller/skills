@@ -2,7 +2,7 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md).
 
-Examples show full messages. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+The script adds a local `Reply` command for receipt roles on kickoff or `--reply`. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
@@ -50,7 +50,7 @@ Examples show full messages. `dispatch --resume` renders the same delta as sendi
 - Branch / Head SHA: issue-<N> (`<40-char-head-sha>`)
 - Summary of Changes: <modules/interfaces changed and capability or fix>
 - Checks Run: <new and audited checks with evidence pointers; note any deferred gates>
-- Runtime Evidence: <None, or `head_sha` | scenarios | local raw artifact paths>
+- Runtime Evidence: <None, See Checks Run (`--runtime-in-checks`), or `head_sha` | scenarios | local raw artifact paths>
 - Risks / Not Proven: <anomalies, uncovered paths, or None.>
 ```
 

@@ -18,6 +18,9 @@ EXECUTION_RE = re.compile(
 )
 CRITERIA_STATUS_CHOICES = ("all-met", "unmet-fix", "unmet-needs-human")
 RECOMMENDATION_CHOICES = ("OPEN-ISSUE", "NO-ISSUE", "NEED-DECISION")
+DELIVERY_STATUS_CHOICES = ("READY-FOR-PR", "READY-FOR-REVERIFY", "BLOCKED")
+VERDICT_CHOICES = ("PASS", "PASS+NOTES", "FAIL")
+EXECUTION_CHOICES = ("independent", "rebase-carry-forward", "not-applicable (<reason>)", "blocked (<reason>)")
 DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
@@ -38,7 +41,8 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
-COORDINATE_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = Path(__file__).resolve()
+COORDINATE_ROOT = SCRIPT_PATH.parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 
 
@@ -101,6 +105,35 @@ def format_field(label: str, value: str) -> str:
         return f"- {label}: {value}"
     indented = "\n".join(f"  {line}" if line else "" for line in value.splitlines())
     return f"- {label}:\n{indented}"
+
+
+def reply_template(playbook: str, role: str) -> str | None:
+    base = f"python3 {shlex.quote(str(SCRIPT_PATH))}"
+    if role == "plan-issue":
+        return (
+            f"{base} plan-receipt --recommendation '{'|'.join(RECOMMENDATION_CHOICES)}' "
+            "--facts '…' --unknowns '…' --options '…' --decisions '…'"
+        )
+    if role in ("ship-issue", "owner"):
+        details = (
+            "--summary 'change only' --runtime-evidence 'separate artifacts or none'"
+            if role == "ship-issue" else "--structure '…' --pin '…' --legacy-deleted '…' --equivalence '…' --reader-load '…' --reverted '…'"
+        )
+        return (
+            f"{base} delivery-receipt --playbook {playbook} --status '{'|'.join(DELIVERY_STATUS_CHOICES)}' "
+            f"--branch '…' --head-sha '40-hex' --checks 'job, result, artifact' {details} --risks 'gaps only'"
+        )
+    if role in ("verify-pr", "verifier"):
+        audit = (
+            f"--criteria-status '{'|'.join(CRITERIA_STATUS_CHOICES)}' --layered-audit '…' --runs '…' --owner-artifacts '…'"
+            if role == "verify-pr" else "--pin-audit '…' --legacy-audit '…' --reader-load-verdict '…'"
+        )
+        return (
+            f"{base} verification-receipt --playbook {playbook} --verdict '{'|'.join(VERDICT_CHOICES)}' "
+            f"--head-sha '40-hex' --patch-id '40-hex' --gates '…' --execution '{'|'.join(EXECUTION_CHOICES)}' "
+            f"{audit} --visuals '…' --gaps '…' --findings '…' --decision '…'"
+        )
+    return None
 
 
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
@@ -190,6 +223,11 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("deltas", "Confirmed Deltas")
         field("overrides", "Overrides")
 
+    if not continuing or args.reply:
+        reply = reply_template(playbook, role)
+        if reply:
+            lines.append(format_field("Reply", reply))
+
     subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
     return "\n".join(lines) + "\n", subject, "dispatch", None
 
@@ -243,10 +281,15 @@ def render_delivery_receipt(args: argparse.Namespace) -> tuple[str, str, str, st
         format_field("Status", status),
         format_field("Branch / Head SHA", f"{branch} (`{head_sha}`)"),
     ]
+    if args.runtime_in_checks and playbook != "issue-delivery":
+        die("--runtime-in-checks requires issue-delivery")
     if playbook == "issue-delivery":
         lines.append(format_field("Summary of Changes", read_value(args.summary, "summary")))
         lines.append(format_field("Checks Run", checks))
-        receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
+        if args.runtime_in_checks:
+            lines.append(format_field("Runtime Evidence", "See Checks Run"))
+        else:
+            receipt_fields(args, lines, {"runtime_evidence": "Runtime Evidence"})
     else:
         lines.append(format_field("Structure Changed", read_value(args.structure, "structure")))
         receipt_fields(args, lines, {"pin": "Behavior Pin", "legacy_deleted": "Legacy APIs Deleted"})
@@ -409,6 +452,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
+    p_disp.add_argument("--reply", action="store_true", help="Include role reply template on continuation")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
@@ -424,15 +468,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_deliv = sub.add_parser("delivery-receipt", help="Render Owner -> Coordinator Receipt")
     p_deliv.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
-    p_deliv.add_argument(
-        "--status", required=True, choices=["READY-FOR-PR", "READY-FOR-REVERIFY", "BLOCKED"]
-    )
+    p_deliv.add_argument("--status", required=True, choices=DELIVERY_STATUS_CHOICES)
     p_deliv.add_argument("--branch", required=True)
     p_deliv.add_argument("--head-sha", required=True)
     p_deliv.add_argument("--checks", required=True)
     p_deliv.add_argument("--risks", required=True)
     p_deliv.add_argument("--summary", help="Required for issue-delivery")
-    p_deliv.add_argument("--runtime-evidence", help="Required on full receipts for issue-delivery")
+    runtime = p_deliv.add_mutually_exclusive_group()
+    runtime.add_argument("--runtime-evidence", help="Runtime artifacts or explicit absence for issue-delivery")
+    runtime.add_argument("--runtime-in-checks", action="store_true", help="Cite this receipt's Checks Run as runtime evidence")
     p_deliv.add_argument("--structure", help="Required for refactoring")
     p_deliv.add_argument("--pin", help="Required on full receipts for refactoring")
     p_deliv.add_argument("--legacy-deleted", help="Required on full receipts for refactoring")
@@ -446,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
         "verification-receipt", help="Render Verifier -> Coordinator Verification Receipt"
     )
     p_ver.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
-    p_ver.add_argument("--verdict", required=True, choices=["PASS", "PASS+NOTES", "FAIL"])
+    p_ver.add_argument("--verdict", required=True, choices=VERDICT_CHOICES)
     p_ver.add_argument("--head-sha", required=True)
     p_ver.add_argument("--patch-id", required=True)
     p_ver.add_argument("--rebase-of", help="Required when --execution is rebase-carry-forward")

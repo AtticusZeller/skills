@@ -350,9 +350,11 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
     grep -qxF "  bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" "$tmp/mail" || fail "$pair $route lost check identity"
     grep -qxF '  cli: pending' "$tmp/mail" || fail "$pair $route lost remaining work"
     if [[ $route == start ]]; then
+      reply="$(sed -n 's/^- Reply: //p' "$tmp/mail")"
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
       grep -qxF "Read ${worker_md} before anything else." "$tmp/mail" || fail "$pair missing kickoff"
     else
+      if grep -q '^- Reply:' "$tmp/mail"; then fail "$pair repeated reply on continuation"; fi
       grep -qxF send "$tmp/routes" && grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
       grep -qF 'Continue' "$tmp/mail" && grep -qF "$worker_md" "$tmp/mail" || fail "$pair missing continuation or recovery instructions"
       if grep -Eq 'before anything else|None\.|^- (Goal|Constraints|Pinned Contract & Target Shape|Out of Scope / Overrides|Overrides|Confirmed Deltas):|^  - (Run Clues|Audit):' "$tmp/mail"; then
@@ -360,6 +362,24 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
       fi
     fi
   done
+  python3 "$handoff" "${args[@]}" --send --to dispatch:d42 --reply
+  [[ "$(sed -n 's/^- Reply: //p' "$tmp/mail")" == "$reply" ]] || fail "$pair changed reply on role transition"
+  case "$pair" in
+    refactoring/scout|design-first/rfc-reviewer) [[ -z $reply ]] || fail "$pair unexpected receipt"; continue ;;
+  esac
+  python3 - "$reply" "$sha1" "$sha2" <<'PY'
+import shlex, subprocess, sys
+cmd = shlex.split(sys.argv[1])
+assert cmd and "--send" not in cmd
+for i in range(2, len(cmd)):
+    if cmd[i] == "40-hex":
+        cmd[i] = sys.argv[2 if cmd[i-1] == "--head-sha" else 3]
+    elif "|" in cmd[i]:
+        cmd[i] = "NO-ISSUE" if cmd[i-1] == "--recommendation" else cmd[i].split("|")[0]
+    elif cmd[i] == "…":
+        cmd[i] = "test input"
+subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+PY
 done
 if python3 "$handoff" dispatch --playbook refactoring --role owner "${rfc_args[@]}" --start --dry-run 2>/dev/null; then
   fail 'new refactoring worker requires a pinned contract'
@@ -504,5 +524,18 @@ ref_review=(verification-receipt --playbook refactoring --since "$sha2" --verdic
 if python3 "$handoff" "${ref_review[@]}" 2>/dev/null; then fail 'delta dropped mandatory independent check'; fi
 python3 "$handoff" "${ref_review[@]}" --pin-audit 'diff /old /new exit 0' >"$tmp/ref-delta"
 grep -qF 'diff /old /new exit 0' "$tmp/ref-delta" || fail 'lost independent audit'
+
+linked=(delivery-receipt --playbook issue-delivery --branch release --head-sha "$sha1" --status BLOCKED
+  --summary 'J42 blocked' --checks 'J42 fail exit=1 out/J42.log' --runtime-in-checks --risks 'do not release')
+for prior in '' "$sha2"; do
+  reply="$(python3 "$handoff" "${linked[@]}" ${prior:+--since "$prior"} --json)"
+  jq -e '.outcome == "failed" and (.body | contains("Runtime Evidence: See Checks Run") and
+    contains("J42 fail exit=1 out/J42.log") and (split("out/J42.log") | length == 2))' <<<"$reply" >/dev/null || fail 'lost linked failure'
+done
+if python3 "$handoff" "${linked[@]}" --runtime-evidence none --out "$tmp/conflict" 2>/dev/null; then fail 'two evidence sources'; fi
+if python3 "$handoff" delivery-receipt --playbook refactoring --branch release --status BLOCKED --head-sha "$sha1" \
+    --structure changed --pin snapshot --legacy-deleted none --equivalence failed --reader-load lower --reverted none \
+    --checks J42 --risks blocked --runtime-in-checks --out "$tmp/conflict" 2>/dev/null; then fail 'issue-only link on refactor'; fi
+[[ ! -e $tmp/conflict ]] || fail 'invalid link wrote output'
 
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
