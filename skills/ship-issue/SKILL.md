@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Ship Issue
 
-**1 issue = 1 owner = 1 pull request.** Implement a confirmed issue in a dedicated worktree, pass repo gates, and deliver one ready PR (under `/coordinate`, return a Delivery Receipt instead of writing to GitHub). Leave merging, issue edits, and closing to the human.
+Each confirmed issue has one Owner. Work in its dedicated checkout and pass the assigned gates. In solo mode, deliver one ready PR per issue. Under `/coordinate`, return a Delivery Receipt for integration. Leave merging, issue edits and closing to the human.
 
 ## 1. Check entry gate and create worktree
 

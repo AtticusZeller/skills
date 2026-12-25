@@ -13,7 +13,7 @@ The Coordinator alone communicates with the human and publishes externally when 
 | Workflow | When to use | Playbook |
 |---|---|---|
 | Design-first | The human wants a separately reviewed RFC PR before deciding whether to implement | [playbooks/design-first.md](playbooks/design-first.md) |
-| Issue delivery | Investigate, plan, implement, and verify a repo issue or related parallel batch | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
+| Issue delivery | Plan or deliver issues, including related batches and [explicitly untracked changes](playbooks/local.md) | [playbooks/issue-delivery.md](playbooks/issue-delivery.md) |
 | Refactoring | Behavior-preserving structural change with pinned contract, equivalence proof, and reader-load check | [playbooks/refactoring.md](playbooks/refactoring.md) |
 
 ## 2. Worker lifecycle via `handoff.py`
@@ -36,16 +36,16 @@ On takeover read the handoff and latest delta. Refresh Git state and reconcile p
 - **Resume** the matching Route via `--send --to dispatch:<id>` or steer/resume the same subagent, even after closure. For offline or subagent continuations, render with `dispatch --resume`. Recover missing IDs via `worker-list` (scope to the owning `--run` when known). Respect Run ownership; route through the original coordinator when required. If `started_fresh`, restore missing context there.
 - **Start** via `--start` for first assignments, required isolation, explicit fresh starts or confirmed unrecoverable threads. State why.
 - **Before sending**, save any facts the next Coordinator cannot recover (unsaved local results, human decisions) and any subagent assignments. For parallel sends, first mark every intended recipient pending confirmation in one private handoff update, even if their roles are already listed.
-- **Send once** per recipient (`--json` before `--`), concurrently for independent work. For routine recoverable Orca sends, update the handoff only once, after sending. Record assignments, receipts, outcomes and returned IDs per recipient. Advance only confirmed Routes. `accepted` confirms transport only. Reconcile interrupted or `unknown` sends against the original Run before retrying. Update immediately on non-dispatch turns.
+- **Send once** per recipient (`--json` before `--`), concurrently for independent work. For a single recoverable Orca send, write only after dispatch. Record assignments, receipts, outcomes and IDs together once per send or batch. Advance only confirmed Routes. `accepted` confirms transport only. Reconcile interrupted or `unknown` sends against the original Run before retrying. Update immediately on non-dispatch turns.
 - **Share facts** via `--evidence`: on continuation send only changes since that recipient’s last delivery and the next action. Cite raw artifacts by reference. Put each tested revision, result and path here once. Refer to the job in the action. Use `--reply` to attach the current rules on role change, updates or context loss. Never forward the handoff, its path, peer opinions or verdicts.
 - **Assign each gap once** before parallel dispatch. Before probing or delegating, credit matching results and follow pending jobs; keep explicit independent reproductions separate. Split mixed models by perspective under one Lead unless the playbook or human requires separate verdicts. Even then share checks, not judgments.
-- Escalate via `stop-the-line ... --send`. Leave teardown to `/orchestration`.
+- Escalate blockers via `stop-the-line` on the active channel. Leave Orca teardown to `/orchestration`.
 
 ## 3. Batch related parallel work & guard merges
 
 - **Triage Verifier findings before dispatch**: all Verifier receipts return to the Coordinator first (never forward raw receipts). Send accepted defects to the original Owner with cited evidence: contract and location for static findings, failing case and raw artifact for runtime failures. Return only the fix delta and fresh evidence or counterevidence to the original Verifier; never override an independent `FAIL` to `PASS`. Escalate unresolved contract decisions to the human; keep intermediate rounds off the PR timeline.
 - **Batch related parallel work**: group related parallel issues or slices into one batch, integrate the Owners' branches into one combined PR (linking all included issues), and cover combined gates and cross-branch seams in one independent batch review.
-- **Guard parallel merges**: when parallel branches target a moving base without CI (or before allocating scarce GPU/hardware runtime), test `git merge-tree --write-tree origin/<base> <head>` with offline gates first; resolve semantic conflicts via `git merge origin/<base>` and normal push (under squash-merge) instead of force-pushing.
+- **Guard parallel merges**: for a moving base without CI or before allocating scarce hardware, use the matched repository remote from `start-task.sh`. Check `git merge-tree --write-tree <remote>/<base> <head>` and run offline gates on the integrated tree. Resolve conflicts with `git merge <remote>/<base>` and push normally.
 - **Retarget stacked PRs before merge**: when a child PR targets a parent PR branch, retarget the child PR to the default base (or merge the parent without `--delete-branch` until retargeted) before deleting the parent branch.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

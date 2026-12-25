@@ -12,8 +12,9 @@ The [skill manifest](manifests/skills.json) lists each skill and its scope.
 | `skillset` | `.agents/skills` and `.claude/skills` under `~/skillsets/<group>`. Set `SKILLSETS_DIR` to change the root. | Start your agent in the group directory for work outside a code repository. |
 | `bundle` | `.agents/skills` and `.claude/skills` in a target repository | Install a set of skills for a specific project. |
 
-Orca and Context7 manage their own skills. The installer and `doctor.sh` skip them.
-Call manual skills with `/name` or `$name`. For Pi to load project skills, trust the directory or start Pi there with `pi -a`.
+Orca 和 Context7 自行管理各自的技能。全量安装会调用 [Context7 设置脚本](scripts/setup-context7.sh)，清理重复规则并为已安装的 `find-docs` 建立 Antigravity 链接。可用 `--skip-context7-setup` 跳过。
+
+在 Pi 中用 `/skill:coordinate` 显式调用技能。项目技能需要信任当前目录，`pi -a` 只对本次运行生效。Claude Code 使用 `/coordinate`，Codex 使用 `$coordinate`。
 
 ## Install and update
 
@@ -56,9 +57,9 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | Route multi-agent workflows through playbooks and worker handoff contracts. |
+| [coordinate](skills/coordinate/SKILL.md) | 协调已确认的 Issue、续派和独立验收。明确授权且无需跟踪时可直接本地执行。见[交付流程](skills/coordinate/playbooks/issue-delivery.md)和[实验记录](docs/experiments.md)。 |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
-| [plan-issue](skills/plan-issue/SKILL.md) | Write an issue contract and get it confirmed. |
+| [plan-issue](skills/plan-issue/SKILL.md) | 只读调查并判断是否需要开 Issue。单独使用时由人确认范围，在协调流程中只返回规划回执。 |
 | [ship-issue](skills/ship-issue/SKILL.md) | Implement a confirmed issue in a dedicated worktree and prepare a pull request. |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
@@ -71,20 +72,17 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | [bootstrap-dev-machine](skills/bootstrap-dev-machine/SKILL.md) | Set up a Linux or macOS developer machine. |
 | [Third-party skills](manifests/skills.json) | Find sources and scopes for skills such as `technical-writing`, `unslop`, and `clean-comments`. The `ml` bundle includes `hf-cli` and `wandb-primary`. |
 
-For Context7, run [setup-context7.sh](scripts/setup-context7.sh) instead of `ctx7 setup`. The script removes rules that `find-docs` already covers and links `find-docs` for Antigravity. Sign in if Context7 asks you to.
-
 ## OfficeCLI
 
 Follow the [OfficeCLI installation guide](https://github.com/iOfficeAI/OfficeCLI). Run `officecli install` to register it with detected agents, or `officecli skills install` to install only the skill. You can read the [skill instructions](https://officecli.ai/SKILL.md) without the binary.
 
 ## Maintenance
 
-For small edits to existing skills, run scoped validation and sync only the changed skills (`bash scripts/validate-skills.sh --changed` and `bash scripts/install-skills.sh --changed`, or `--skill <name>`). For new/moved skills or `scripts/` / `manifests/` changes, run full validation before committing:
+小改动用 `bash scripts/validate-skills.sh --skill <name>` 定向验证。`--changed` 只选工作区改动，已提交的改动需要加 `--base <ref>`。新增或移动技能、修改 `scripts/` 或 `manifests/` 时运行完整检查。
 
 ```bash
+bash skills/repo-docs/scripts/check-docs.sh docs --readme --agents
 bash scripts/validate-skills.sh
-npx skills add . --list --full-depth
-bash scripts/install-skills.sh --dry-run
 ```
 
 After publishing, verify that `npx skills add AtticusZeller/skills --list --full-depth` lists the skills.
