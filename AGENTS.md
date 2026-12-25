@@ -26,7 +26,6 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 
 | Check | Command |
 |---|---|
-| Docs and allowlist | `bash skills/repo-docs/scripts/check-docs.sh docs --readme --agents` |
 | Scoped validation (skill-only edits) | `bash scripts/validate-skills.sh --changed` (or `--skill <name>`) |
 | Scoped local sync (skill-only edits) | `bash scripts/install-skills.sh --changed` (or `--skill <name>`) |
 | Full validation (`scripts/`, `manifests/`, new/moved skills) | `bash scripts/validate-skills.sh` |

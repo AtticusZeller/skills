@@ -12,9 +12,9 @@ The [skill manifest](manifests/skills.json) lists each skill and its scope.
 | `skillset` | `.agents/skills` and `.claude/skills` under `~/skillsets/<group>`. Set `SKILLSETS_DIR` to change the root. | Start your agent in the group directory for work outside a code repository. |
 | `bundle` | `.agents/skills` and `.claude/skills` in a target repository | Install a set of skills for a specific project. |
 
-Orca 和 Context7 自行管理各自的技能。全量安装会调用 [Context7 设置脚本](scripts/setup-context7.sh)，清理重复规则并为已安装的 `find-docs` 建立 Antigravity 链接。可用 `--skip-context7-setup` 跳过。
+Orca and Context7 manage their own skills; `doctor.sh` skips them. Full installation calls [setup-context7.sh](scripts/setup-context7.sh) to remove duplicate rules and link an installed `find-docs` for Antigravity (skip with `--skip-context7-setup`).
 
-在 Pi 中用 `/skill:coordinate` 显式调用技能。项目技能需要信任当前目录，`pi -a` 只对本次运行生效。Claude Code 使用 `/coordinate`，Codex 使用 `$coordinate`。
+Call manual skills with `/skill:<name>` in Pi, `/<name>` in Claude Code, and `$<name>` in Codex. Project skills in Pi require trusting the directory (`pi -a` applies only to that run).
 
 ## Install and update
 
@@ -57,10 +57,10 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | 按[交付流程](skills/coordinate/playbooks/issue-delivery.md)推进需要 Issue 的任务，或用 [issue-free](skills/coordinate/playbooks/issue-free.md) 直接实施和验收。无论是否建 Issue，合入 `main` 都要通过 PR。见[实验记录](docs/experiments.md)。 |
+| [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md) or [issue-free](skills/coordinate/playbooks/issue-free.md) work; all changes to `main` go through a PR. See [experiments](docs/experiments.md). |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
-| [plan-issue](skills/plan-issue/SKILL.md) | 调查需求，写清实施范围、任务和验收标准。 |
-| [ship-issue](skills/ship-issue/SKILL.md) | 在专用工作树中实施已授权的任务，验证后准备 PR。 |
+| [plan-issue](skills/plan-issue/SKILL.md) | Investigate a request and write scope, tasks, and acceptance criteria. |
+| [ship-issue](skills/ship-issue/SKILL.md) | Implement an authorized task in a dedicated worktree, verify it, and prepare a PR. |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
 | [show-me-your-work](skills/show-me-your-work/SKILL.md) | Record decisions and evidence for a handoff. |
@@ -78,10 +78,9 @@ Follow the [OfficeCLI installation guide](https://github.com/iOfficeAI/OfficeCLI
 
 ## Maintenance
 
-小改动用 `bash scripts/validate-skills.sh --skill <name>` 定向验证。`--changed` 只选工作区改动，已提交的改动需要加 `--base <ref>`。新增或移动技能、修改 `scripts/` 或 `manifests/` 时运行完整检查。
+For small edits to existing skills, run `bash scripts/validate-skills.sh --skill <name>` (or `--changed` for working-tree edits; add `--base <ref>` for committed changes). Run full validation for new or moved skills and changes under `scripts/` or `manifests/`:
 
 ```bash
-bash skills/repo-docs/scripts/check-docs.sh docs --readme --agents
 bash scripts/validate-skills.sh
 ```
 
