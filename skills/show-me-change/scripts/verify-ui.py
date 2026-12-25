@@ -262,6 +262,30 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     expect(desktop.locator("#compose")).not_to_be_visible()
     note = cli()[-1]
     assert note["quote"] and note["quote"] in "阅读使用说明和示例。" and note["commit"] == first
+    text.scroll_into_view_if_needed()
+    box = text.bounding_box()
+    desktop.mouse.move(box["x"] + 1, box["y"] + 12)
+    desktop.mouse.down()
+    desktop.mouse.move(box["x"] + 72, box["y"] + 12, steps=10)
+    desktop.mouse.up()
+    desktop.locator("#annotate").click()
+    desktop.locator("#compose textarea").fill("必须保留的草稿")
+    state = cli("status")
+    changed = dict(state["items"][0], text="补充目录入口。")
+    write(root / "edited.json", {"head": state["head"], "items": [changed]})
+    cli("update", "edited.json")
+    desktop.keyboard.press("Control+Enter")
+    expect(desktop.locator("#compose .save-error")).to_contain_text("保存失败")
+    desktop.reload()
+    card = desktop.locator(f"#c{first} .saved-quote")
+    expect(card).to_contain_text("必须保留的草稿")
+    expect(card.locator("blockquote")).to_contain_text("阅读")
+    card.locator("button").click()
+    desktop.locator("#recoverQuote").click()
+    desktop.keyboard.press("Control+Enter")
+    expect(desktop.locator("#compose")).to_be_hidden()
+    saved = [c for c in cli() if c["body"] == "必须保留的草稿"]
+    assert len(saved) == 1 and saved[0]["item_text"] == changed["text"] and not saved[0].get("quote")
     git("branch", "-f", "main", first)
     desktop.get_by_role("button", name="刷新", exact=True).click()
     expect(desktop.locator("#meta")).to_contain_text(first[:7])
@@ -319,12 +343,14 @@ def main():
                         if width == 390:
                             revisions(browser, page, url, comments, git, Path(tmp), folder, traffic)
                         write(folder / "metrics.json", metrics)
+                        expected = [503, 400] if width == 390 else [503]
                         assert [
                             (method, status) for method, _, status in traffic["http"] if status >= 400
-                        ] == [("POST", 503)]
-                        assert all(isinstance(e, str) and "503" in e for e in traffic["errors"]), traffic[
-                            "errors"
-                        ]
+                        ] == [("POST", status) for status in expected]
+                        assert all(
+                            isinstance(e, str) and any(str(status) in e for status in expected)
+                            for e in traffic["errors"]
+                        ), traffic["errors"]
                     except Exception:
                         page.screenshot(path=folder / "failure.png")
                         raise

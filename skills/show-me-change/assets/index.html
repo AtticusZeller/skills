@@ -663,6 +663,16 @@
         border-radius: 6px;
         margin: 6px 0;
       }
+      .saved-quote {
+        margin: 8px 0;
+        padding: 8px;
+        border-radius: 7px;
+        background: var(--bg);
+      }
+      .saved-quote p {
+        white-space: pre-wrap;
+        padding: 0 8px;
+      }
       .thread .reply {
         margin: 12px 0 0 12px;
         padding: 8px 0 0 12px;
@@ -1295,6 +1305,7 @@
         <textarea required maxlength="8000" aria-label="输入批注或回复" placeholder="写下反馈…"></textarea>
         <div class="save-error" role="alert"></div>
         <div class="row">
+          <button type="button" id="recoverQuote" hidden>将草稿关联到当前说明</button>
           <small>Ctrl / ⌘ + Enter 保存</small><button type="submit" class="solid push">保存批注</button>
         </div>
       </form>
@@ -1783,12 +1794,17 @@
         composer.hidden = true
         document.body.append(composer)
       }
-      function openEditor(context, target) {
+      function openEditor(context, target, restoredKey) {
         if (editor.disabled) return
         const { reply, commit, quote, file, line, item } = context
-        const key = JSON.stringify([reply, commit, item, file, line, quote])
-        if (item && !file) context.expected_item_version = data.versions.items[item]
+        const key = restoredKey ?? JSON.stringify([reply, commit, item, file, line, quote])
+        const previous = drafts.get(key)
+        if (item && !file)
+          context.expected_item_version = previous?.source?.expected_item_version ?? data.versions.items[item]
+        const stale = item && !file && context.expected_item_version !== data.versions.items[item]
         writing = { context, key }
+        $('#recoverQuote').hidden = !stale
+        $('#compose [type=submit]').hidden = !!stale
         $('#compose-title').textContent = reply ? '回复批注' : file ? '行批注' : '文字批注'
         const row = target?.querySelector('.line-no')
         const location = row
@@ -1798,14 +1814,16 @@
           ? `#${reply}`
           : `${short(commit)} · ${file ? file + ' · ' + location : '选中的说明'}`
         $('#compose blockquote').textContent = quote
-        $('#compose .save-error').textContent = ''
+        $('#compose .save-error').textContent = stale
+          ? '这是旧说明的草稿。核对上方的新内容后，可以作为整条说明的批注提交。'
+          : ''
         $('#compose [type=submit]').textContent = reply ? '发送回复' : '保存批注'
         editor.value = drafts.get(key)?.body || ''
         if (!target?.isConnected) return
         $('#annotate').hidden = true
         target.after(composer)
         composer.hidden = false
-        $('#compose blockquote').hidden = !!reply
+        $('#compose blockquote').hidden = !!reply || !quote
         editor.focus({ preventScroll: true })
         composer.scrollIntoView({ block: 'center' })
         const pre = composer.closest('pre')
@@ -1816,7 +1834,38 @@
         }
       }
       $('#closeComposer').onclick = closeEditor
-      editor.oninput = () => storeDraft(writing.key, { body: editor.value })
+      editor.oninput = () =>
+        storeDraft(writing.key, editor.value ? { body: editor.value, source: writing.context } : null)
+      $('#recoverQuote').onclick = () => {
+        const source = writing.context
+        source.expected_item_version = data.versions.items[source.item]
+        source.quote = ''
+        $('#compose blockquote').hidden = true
+        $('#anchor').textContent = short(source.commit) + ' · 当前整条说明'
+        $('#compose .save-error').textContent = ''
+        $('#recoverQuote').hidden = true
+        $('#compose [type=submit]').hidden = false
+        editor.oninput()
+        editor.focus()
+      }
+      function quoteDrafts(item, shas) {
+        let markup = ''
+        for (const [key, draft] of drafts) {
+          const source = draft.source
+          if (
+            !source ||
+            source.file ||
+            source.item !== item.id ||
+            !shas.includes(source.commit) ||
+            !draft.body.trim()
+          )
+            continue
+          const stale = source.expected_item_version !== data.versions.items[item.id]
+          markup += `<div class="saved-quote"><button class="quiet" data-action="restore-quote" data-draft="${esc(key)}">${stale ? '说明已更新 · 找回草稿' : '继续编辑草稿'} · ${short(source.commit)}</button>
+          ${stale ? `<blockquote>${esc(source.quote)}</blockquote><p>${esc(draft.body)}</p>` : ''}</div>`
+        }
+        return markup
+      }
       async function submitEditor() {
         const { context, key } = writing
         const button = $('#compose [type=submit]'),
@@ -1825,7 +1874,7 @@
           $('#compose .save-error').textContent = '请填写内容。'
           return
         }
-        if (button.disabled) return
+        if (button.disabled || button.hidden) return
         button.disabled = editor.disabled = $('#closeComposer').disabled = true
         try {
           const saved = context.reply
@@ -1954,7 +2003,7 @@
     <div class="bodyline"><span class="num">${String(n).padStart(2, '0')}</span><div class="text">${prose(item.text)}</div><label class="review-check" title="标记已读"><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></label></div>
     <div class="tools row"><small class="pill pending updated" hidden>有新改动</small>${refs ? `<button class="quiet" data-action="diff" ${pressed(patches.has(key) && patches.get(key) !== false)}>${bracket}源码 · ${refs}</button>` : ''}
     <button class="quiet" data-action="thread" ${pressed(threads.has(key) || notes.length > 0)}>${bubble}批注${notes.length ? ' · ' + notes.length : ''}</button><span class="push muted">${shas.length === 1 ? short(shas[0]) : shas.length + ' 次提交'}</span></div>
-    ${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
+    ${quoteDrafts(item, shas)}${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
       }
       function outline(items) {
         const groups = unique(items.map((i) => i.group))
@@ -2273,6 +2322,12 @@
             patches.set(key, JSON.parse(button.dataset.pair))
             filesOpen.delete(key)
             break
+          case 'restore-quote': {
+            const draft = drafts.get(button.dataset.draft)
+            const target = button.closest('.entry').querySelector('.bodyline')
+            openEditor({ ...draft.source }, target, button.dataset.draft)
+            return
+          }
           case 'rebind': {
             const draft = drafts.get(key)
             storeDraft(key, { ...draft, version: data.versions.items[button.form.dataset.item], error: '' })

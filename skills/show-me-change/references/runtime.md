@@ -8,7 +8,7 @@ uv run --no-project --with playwright==1.66.1 python scripts/verify-ui.py --doct
 uv run --no-project --with playwright==1.66.1 python scripts/verify-ui.py
 ```
 
-The runner creates a temporary Git repository for each width, starts the actual CLI on ephemeral loopback ports and keeps screenshots, HTTP traces, failures and asset hashes in the printed evidence directory. Open the images before accepting the result. Check server teardown, unexpected page or network errors and the one deliberate failed POST per viewport. Never seed test comments into a live review.
+The runner creates a temporary Git repository for each width, starts the actual CLI on ephemeral loopback ports and keeps screenshots, HTTP traces, failures and asset hashes in the printed evidence directory. Open the images before accepting the result. Check server teardown, unexpected page or network errors and the deliberate 503 per viewport. The paired desktop pass also expects a stale-quote 400, then recovers and explicitly rebinds the draft after reload. Never seed test comments into a live review.
 
 ## Desktop playbook
 

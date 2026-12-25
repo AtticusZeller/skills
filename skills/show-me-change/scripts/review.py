@@ -217,16 +217,29 @@ class Review:
         self.path = Path(common) / "show-me-change" / f"{slug}.sqlite3"
         self.repo = run(repo, "git", "rev-parse", "--show-toplevel").rstrip("\n")
 
-    def current_revisions(self, source, previous, refresh):
-        if not source["pr"]:
-            return revisions(source)
+    def sync_pr(self, db, refresh):
+        def read():
+            return json.loads(db.execute("SELECT data FROM review WHERE id=1").fetchone()[0])
+
         with self.pr_lock:
+            before = read()
+            source = before["source"]
+            if not source["pr"]:
+                return
+            previous = before.get("last_pr")
             if not refresh and previous and self.cached_source == source and monotonic() < self.expires:
-                return previous
-            tip = revisions(source)
+                return
+            tip = list(revisions(source))
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                current = read()
+                if current["source"] != source:
+                    return
+                if current.get("last_pr") == previous and tip != previous:
+                    current["last_pr"] = tip
+                    db.execute("UPDATE review SET data=? WHERE id=1", (json.dumps(current),))
             self.cached_source = source
             self.expires = monotonic() + 30
-            return tip
 
     @contextmanager
     def state(self, *, write=False, source=None, local=False, refresh=False):
@@ -236,7 +249,9 @@ class Review:
         elif not self.path.is_file() or not self.path.stat().st_size:
             raise ValueError("请先运行 init")
         with closing(sqlite3.connect(self.path, timeout=65)) as db, db:
-            if write or refresh:
+            if not source and not local:
+                self.sync_pr(db, refresh)
+            if write:
                 db.execute("BEGIN IMMEDIATE")
             if source:
                 db.execute("CREATE TABLE IF NOT EXISTS review (id INTEGER PRIMARY KEY, data TEXT)")
@@ -254,21 +269,17 @@ class Review:
             }
             if write:
                 state["next_id"] = record.get("next_id", max((c["id"] for c in comments), default=0) + 1)
-            previous = record.get("last_pr")
+            if initial and source["pr"]:
+                record["last_pr"] = initial
             migrated = False
             try:
-                if local and source["pr"]:
-                    tip = previous
-                else:
-                    tip = initial or self.current_revisions(source, previous, refresh)
+                tip = record.get("last_pr") if source["pr"] else initial or revisions(source)
                 if tip:
                     base, head, title = tip
                     commits = list(history(self.repo, base, head))
                     state.update(review=self.slug, title=title, base=base, head=head, commits=commits)
                     state["versions"] = versions(commits, state["items"])
                     migrated = refresh_threads(self.repo, state)
-                    if source["pr"]:
-                        record["last_pr"] = list(tip)
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 if not local:
                     raise
@@ -281,7 +292,7 @@ class Review:
                     reviewed=state["reviewed"],
                 )
                 db.execute("REPLACE INTO review VALUES (1, ?)", (json.dumps(record),))
-            elif migrated or record.get("last_pr") != previous:
+            elif migrated:
                 db.execute("UPDATE review SET data=? WHERE id=1 AND data=?", (json.dumps(record), row[0]))
 
 

@@ -97,7 +97,21 @@ with TemporaryDirectory() as tmp:
     assert not json.loads(run(*cli, 'status'))['items']
     update(item)
     gh = root / 'gh'
-    gh.write_text('#!/bin/sh\nset -eu\necho "$3" >> ../calls\ncat ../pr.json\n')
+    gh.write_text("""#!/usr/bin/env python3
+import json, subprocess, sys
+from pathlib import Path
+pr, hook = Path('../pr.json'), Path('../hook.json')
+with Path('../calls').open('a') as log:
+    print(sys.argv[3], file=log)
+result = pr.read_text()
+if hook.exists():
+    action = json.loads(hook.read_text())
+    hook.unlink()
+    if 'advance' in action:
+        pr.write_text(json.dumps(action['advance']))
+    subprocess.run(action['cli'], stdout=subprocess.DEVNULL, check=True, timeout=5)
+print(result)
+""")
     gh.chmod(0o755)
     os.environ['PATH'] = str(root) + os.pathsep + os.environ['PATH']
     with sp.Popen([*cli, 'serve', '--port', '0'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
@@ -212,15 +226,35 @@ with TemporaryDirectory() as tmp:
             assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 5
             assert api('/api/state')['head'] == second
             assert saved['id'] not in [c['id'] for c in json.loads(run(*cli, 'comments', '--outdated'))]
+            run(*cli, 'init', '--pr', '9')
+            pr.write_text(json.dumps(dict(metadata, headRefOid=newest)))
+            hook = root / 'hook.json'
+            command = [str(arg) for arg in cli]
+            hook.write_text(json.dumps({'cli': command + ['reply', str(saved['id']), '--body', '同步期间回复']}))
+            polled = api('/api/state')
+            assert polled['head'] == newest
+            assert polled['comments'][-1]['replies'][-1]['body'] == '同步期间回复'
+            assert '+new PR revision' in api(diff + urlencode(dict(commit=newest, file=file)))['diff']
+            assert json.loads(run(*cli, 'comments', '--outdated'))[-1] == polled['comments'][-1]
+            assert api('/api/state')['head'] == newest
+            pr.write_text(json.dumps(metadata))
+            run(*cli, 'init', '--pr', '8')
+            pr.write_text(json.dumps(dict(metadata, headRefOid=second)))
+            hook.write_text(json.dumps({'cli': command + ['status'], 'advance': dict(metadata, headRefOid=newest)}))
+            assert api('/api/state')['head'] == newest
+            assert not hook.exists()
+            assert json.loads(run(*cli, 'comments', '--outdated'))[-1] == polled['comments'][-1]
+            pr.write_text(json.dumps(dict(metadata, headRefOid=second)))
         finally:
             process.terminate()
+        assert process.stdout.read().splitlines() == [f'SHOW_ME_CHANGE_HEAD {sha}' for sha in (newest, second, newest)]
     update(item, head=second)
     (root / 'pr.json').unlink()
     assert not json.loads(run(*cli, 'comments', '--outdated'))
     offline = json.loads(run(*cli, 'reply', str(saved['id']), '--body', '离线回复'))
     assert offline['replies'][-1]['author'] == 'agent'
     assert json.loads(run(*cli, 'comments'))[-1] == offline
-    assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 6
+    assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 5 + ['9'] * 2 + ['8'] * 4
 
     git('switch', '-q', 'topic')
     cli[-1] = 'legacy'
