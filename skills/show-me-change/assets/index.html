@@ -733,6 +733,12 @@
         margin: 4px 0;
         max-height: 4em;
       }
+      #recoverCommit {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        margin-block: 6px;
+      }
       #compose:focus-within {
         border-color: var(--pine);
       }
@@ -1301,6 +1307,7 @@
           ><button class="quiet push" type="button" id="closeComposer" aria-label="关闭批注">✕</button>
         </div>
         <small id="anchor"></small>
+        <select id="recoverCommit" aria-label="重新关联的提交" hidden></select>
         <blockquote></blockquote>
         <textarea required maxlength="8000" aria-label="输入批注或回复" placeholder="写下反馈…"></textarea>
         <div class="save-error" role="alert"></div>
@@ -1790,12 +1797,23 @@
       const composer = $('#compose'),
         editor = $('#compose textarea')
       let writing, selectedText
+      function syncQuoteCards() {
+        for (const container of document.querySelectorAll('.entry .quote-drafts')) {
+          const entry = container.closest('.entry')
+          const item = data.items[Number(entry.querySelector('[data-read]').dataset.read) - 1]
+          container.innerHTML = quoteDrafts(
+            item,
+            entry.dataset.commit ? [entry.dataset.commit] : commitsOf(item),
+          )
+        }
+      }
       function closeEditor() {
         composer.hidden = true
         document.body.append(composer)
+        syncQuoteCards()
       }
       function openEditor(context, target, restoredKey) {
-        if (editor.disabled) return
+        if (editor.disabled || !target?.isConnected) return
         const { reply, commit, quote, file, line, item } = context
         const key = restoredKey ?? JSON.stringify([reply, commit, item, file, line, quote])
         const previous = drafts.get(key)
@@ -1803,6 +1821,17 @@
           context.expected_item_version = previous?.source?.expected_item_version ?? data.versions.items[item]
         const stale = item && !file && context.expected_item_version !== data.versions.items[item]
         writing = { context, key }
+        const choices = $('#recoverCommit')
+        choices.hidden = !stale
+        choices.replaceChildren()
+        if (stale) {
+          const card = target.closest('.entry').dataset.commit
+          const candidates = card ? [card] : commitsOf(data.items.find((i) => i.id === item))
+          for (const sha of [...candidates].reverse()) {
+            choices.add(new Option(`${short(sha)} · ${bySha.get(sha).subject}`, sha))
+          }
+          if (candidates.includes(commit)) choices.value = commit
+        }
         $('#recoverQuote').hidden = !stale
         $('#compose [type=submit]').hidden = !!stale
         $('#compose-title').textContent = reply ? '回复批注' : file ? '行批注' : '文字批注'
@@ -1819,7 +1848,6 @@
           : ''
         $('#compose [type=submit]').textContent = reply ? '发送回复' : '保存批注'
         editor.value = drafts.get(key)?.body || ''
-        if (!target?.isConnected) return
         $('#annotate').hidden = true
         target.after(composer)
         composer.hidden = false
@@ -1834,10 +1862,18 @@
         }
       }
       $('#closeComposer').onclick = closeEditor
-      editor.oninput = () =>
-        storeDraft(writing.key, editor.value ? { body: editor.value, source: writing.context } : null)
+      editor.oninput = () => {
+        storeDraft(writing.key, editor.value.trim() ? { body: editor.value, source: writing.context } : null)
+        if (writing.context.item && !writing.context.file) {
+          for (const card of document.querySelectorAll('.saved-quote')) {
+            if (card.querySelector('button').dataset.draft === writing.key) card.remove()
+          }
+        }
+      }
       $('#recoverQuote').onclick = () => {
         const source = writing.context
+        source.commit = $('#recoverCommit').value
+        $('#recoverCommit').hidden = true
         source.expected_item_version = data.versions.items[source.item]
         source.quote = ''
         $('#compose blockquote').hidden = true
@@ -1846,6 +1882,7 @@
         $('#recoverQuote').hidden = true
         $('#compose [type=submit]').hidden = false
         editor.oninput()
+        syncQuoteCards()
         editor.focus()
       }
       function quoteDrafts(item, shas) {
@@ -1856,7 +1893,8 @@
             !source ||
             source.file ||
             source.item !== item.id ||
-            !shas.includes(source.commit) ||
+            (item.commits.some((sha) => sha === source.commit && bySha.has(sha)) &&
+              !shas.includes(source.commit)) ||
             !draft.body.trim()
           )
             continue
@@ -2003,7 +2041,7 @@
     <div class="bodyline"><span class="num">${String(n).padStart(2, '0')}</span><div class="text">${prose(item.text)}</div><label class="review-check" title="标记已读"><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></label></div>
     <div class="tools row"><small class="pill pending updated" hidden>有新改动</small>${refs ? `<button class="quiet" data-action="diff" ${pressed(patches.has(key) && patches.get(key) !== false)}>${bracket}源码 · ${refs}</button>` : ''}
     <button class="quiet" data-action="thread" ${pressed(threads.has(key) || notes.length > 0)}>${bubble}批注${notes.length ? ' · ' + notes.length : ''}</button><span class="push muted">${shas.length === 1 ? short(shas[0]) : shas.length + ' 次提交'}</span></div>
-    ${quoteDrafts(item, shas)}${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
+    <div class="quote-drafts">${quoteDrafts(item, shas)}</div>${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
       }
       function outline(items) {
         const groups = unique(items.map((i) => i.group))
