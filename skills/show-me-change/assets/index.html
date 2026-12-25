@@ -1,0 +1,1333 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Show Me Change</title>
+    <style>
+      :root {
+        --paper: #fff;
+        --bg: #f5f6f7;
+        --ink: #1c282d;
+        --sub: #5c6973;
+        --hair: #dfe3e5;
+        --pine: #086958;
+        --tint: #e6f3ee;
+        --hot: #975009;
+        --warm: #fff0d9;
+        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font:
+          14px/1.6 system-ui,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      a,
+      summary,
+      input[type='checkbox'] {
+        cursor: pointer;
+      }
+      button,
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button,
+      select,
+      input[type='search'],
+      textarea {
+        background: var(--paper);
+        border: 1px solid var(--hair);
+        border-radius: 7px;
+        padding: 6px 11px;
+      }
+      button,
+      select {
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      button:hover,
+      a:hover,
+      summary:hover {
+        color: var(--pine);
+        background: var(--tint);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      :focus-visible {
+        outline: 2px solid var(--pine);
+        outline-offset: 2px;
+      }
+      input[type='checkbox'] {
+        accent-color: var(--pine);
+        width: 16px;
+        height: 16px;
+        flex: none;
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      small,
+      .muted,
+      time {
+        color: var(--sub);
+        font-size: 12px;
+      }
+      code,
+      .num,
+      kbd {
+        font: 12px/1.5 var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      code {
+        background: #edf1f3;
+        border-radius: 4px;
+        padding: 2px 4px;
+        font-size: 0.9em;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        vertical-align: -3px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      .push {
+        margin-left: auto;
+      }
+      .solid,
+      .solid:hover {
+        background: var(--pine);
+        color: white;
+        border-color: var(--pine);
+      }
+      .quiet {
+        background: none;
+        border-color: transparent;
+        padding: 4px 7px;
+        color: var(--sub);
+      }
+      .on,
+      button[aria-pressed='true'] {
+        color: var(--pine);
+        background: var(--tint);
+        border-color: transparent;
+      }
+      .pill {
+        border-radius: 6px;
+        padding: 3px 7px;
+        font-size: 12px;
+        background: var(--tint);
+        color: var(--pine);
+        white-space: nowrap;
+      }
+      .pending {
+        color: var(--hot);
+        background: var(--warm);
+      }
+      header {
+        background: var(--paper);
+        border-bottom: 1px solid var(--hair);
+      }
+      .wrap {
+        width: min(1440px, 94%);
+        margin: auto;
+      }
+      .brand {
+        height: 58px;
+        gap: 10px;
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--pine);
+        color: white;
+      }
+      .mark svg {
+        width: 21px;
+        height: 21px;
+      }
+      .brand b {
+        font-size: 16px;
+        letter-spacing: -0.5px;
+      }
+      .slash {
+        color: #b3babd;
+      }
+      .views {
+        background: var(--bg);
+        padding: 3px;
+        border-radius: 9px;
+        display: flex;
+        gap: 2px;
+      }
+      .views a {
+        padding: 5px 14px;
+        color: var(--sub);
+        border-radius: 6px;
+        font-size: 13px;
+      }
+      .views .active {
+        background: var(--paper);
+        box-shadow: 0 1px 3px #10212c24;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .hero {
+        padding: 26px 0 19px;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: clamp(20px, 2vw, 26px);
+        letter-spacing: -0.6px;
+        line-height: 1.4;
+        margin-bottom: 7px;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .progress {
+        min-width: 145px;
+      }
+      .track {
+        height: 5px;
+        background: #dce3e3;
+        border-radius: 6px;
+        margin-top: 8px;
+        overflow: hidden;
+      }
+      .track i {
+        display: block;
+        height: 100%;
+        background: var(--pine);
+      }
+      .live:before {
+        content: '';
+        display: inline-block;
+        background: currentColor;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: 2px;
+      }
+      #toolbar {
+        margin-bottom: 17px;
+        position: relative;
+      }
+      #q {
+        min-width: 165px;
+        width: 26%;
+        padding-left: 12px;
+        font-size: 13px;
+      }
+      .picker {
+        position: relative;
+      }
+      .picker summary {
+        list-style: none;
+        border: 1px solid var(--hair);
+        background: var(--paper);
+        border-radius: 7px;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+      .popover {
+        position: absolute;
+        top: 42px;
+        left: 0;
+        z-index: 6;
+        border: 1px solid var(--hair);
+        border-radius: 11px;
+        background: var(--paper);
+        box-shadow: 0 12px 40px #0a1d2a20;
+        width: min(490px, 84vw);
+        padding: 10px;
+        max-height: 65vh;
+        overflow: auto;
+      }
+      .choice {
+        display: flex;
+        align-items: start;
+        gap: 10px;
+        padding: 9px 6px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .choice:hover {
+        background: var(--bg);
+      }
+      .choice input {
+        margin-top: 3px;
+      }
+      .choice b {
+        font-weight: 500;
+        font-size: 13px;
+      }
+      .choice code {
+        color: var(--pine);
+      }
+      #notice:not(:empty) {
+        background: var(--warm);
+        color: var(--hot);
+        padding: 12px;
+        border-radius: 7px;
+        margin: 12px 0;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 236px minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+        padding-bottom: 90px;
+      }
+      aside {
+        position: sticky;
+        top: 16px;
+        max-height: calc(100vh - 32px);
+        overflow: auto;
+      }
+      aside h3,
+      .eyebrow {
+        color: var(--sub);
+        font-size: 12px;
+        font-weight: 600;
+        margin: 5px 8px 9px;
+      }
+      aside a {
+        display: flex;
+        align-items: baseline;
+        padding: 9px 8px;
+        gap: 8px;
+        border-radius: 7px;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      aside a span:nth-child(2) {
+        flex: 1;
+      }
+      aside a.current {
+        color: var(--pine);
+        font-weight: 600;
+        background: var(--tint);
+      }
+      aside .tiny {
+        border-top: 1px solid var(--hair);
+        padding-top: 14px;
+        margin: 18px 8px;
+      }
+      main,
+      .split > div,
+      .card,
+      .entry {
+        min-width: 0;
+      }
+      .card,
+      .empty {
+        background: var(--paper);
+        border: 1px solid var(--hair);
+        border-radius: 12px;
+        margin: 0 0 17px;
+        scroll-margin: 18px;
+      }
+      .empty {
+        padding: 34px 24px;
+        text-align: center;
+        color: var(--sub);
+      }
+      .topic {
+        padding: 17px 23px 14px;
+        border-bottom: 1px solid var(--hair);
+      }
+      .topic h2 {
+        font-size: 18px;
+        letter-spacing: -0.25px;
+        flex: 1;
+        min-width: 145px;
+      }
+      .topic .num {
+        color: var(--pine);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .topic + .files {
+        padding-top: 9px;
+        padding-bottom: 0;
+      }
+      .group-body {
+        padding-bottom: 9px;
+      }
+      .section {
+        margin: 0 23px;
+      }
+      .topic .fold {
+        font-size: 13px;
+      }
+      .note-context {
+        font-size: 13px;
+        color: var(--sub);
+        padding-left: 9px;
+        border-left: 2px solid var(--hair);
+        margin: 8px 0;
+      }
+      .path {
+        cursor: pointer;
+      }
+      .section h3 {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--pine);
+        padding: 17px 0 6px;
+      }
+      .entry {
+        border-bottom: 1px solid #edf0f2;
+        padding: 12px 0;
+        scroll-margin: 18px;
+      }
+      .entry:last-child {
+        border-bottom: none;
+      }
+      .bodyline {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .bodyline > .num {
+        padding: 3px 0;
+        color: var(--sub);
+        min-width: 21px;
+      }
+      .bodyline > input {
+        margin-top: 5px;
+      }
+      .text {
+        flex: 1;
+        line-height: 1.85;
+        font-size: 15px;
+      }
+      .done .text {
+        color: var(--sub);
+      }
+      .tools {
+        margin: 6px 0 0 25px;
+        gap: 5px;
+      }
+      .tools button {
+        font-size: 12px;
+      }
+      .tools button svg {
+        margin-right: 4px;
+      }
+      .files {
+        padding: 2px 23px 12px;
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .files summary {
+        padding: 8px 0;
+      }
+      .files .bucket {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 10px 0 3px;
+      }
+      .path {
+        text-align: left;
+        overflow-wrap: anywhere;
+        white-space: normal;
+        display: block;
+        max-width: 100%;
+        font: 12px/1.7 var(--mono);
+        background: transparent;
+        border: none;
+        padding: 3px 5px;
+        color: var(--sub);
+      }
+      .patch,
+      .thread {
+        margin: 10px 0 3px 25px;
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .patch select,
+      form select {
+        max-width: 100%;
+        min-width: 0;
+        flex: 1;
+        font: 12px var(--mono);
+        padding: 7px;
+      }
+      .patch .row,
+      form {
+        padding: 10px;
+        background: #f8fafb;
+      }
+      .patch pre {
+        max-height: 470px;
+        overflow: auto;
+        margin: 0;
+        padding: 8px 0 12px;
+        font: 12px/1.72 var(--mono);
+        tab-size: 4;
+      }
+      .patch pre span {
+        display: block;
+        min-width: 100%;
+        width: max-content;
+        padding: 0 11px;
+      }
+      .add {
+        color: #12563b;
+        background: #e4f7e9;
+      }
+      .del {
+        color: #932c29;
+        background: #fdebea;
+      }
+      .hunk {
+        color: #335a8b;
+        background: #edf4ff;
+      }
+      .thread > div {
+        padding: 12px;
+        border-bottom: 1px solid var(--hair);
+      }
+      .thread p {
+        white-space: pre-wrap;
+        margin-top: 5px;
+      }
+      textarea {
+        width: 100%;
+        resize: vertical;
+        display: block;
+        min-height: 80px;
+        margin-bottom: 8px;
+        font-size: 14px;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: minmax(280px, 40fr) minmax(0, 60fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .split > .card {
+        position: sticky;
+        top: 12px;
+        max-height: calc(100vh - 24px);
+        overflow: auto;
+      }
+      .split .tools,
+      .split .patch,
+      .split .thread,
+      .commit .patch,
+      .commit .thread {
+        margin-left: 0;
+      }
+      .split .entry {
+        padding: 15px 18px;
+      }
+      .split .patch pre {
+        max-height: 52vh;
+      }
+      .pick {
+        width: 100%;
+        text-align: left;
+        white-space: normal;
+        font-size: 14px;
+        padding: 11px;
+        border: 0;
+        border-radius: 0;
+        border-bottom: 1px solid var(--hair);
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .pick span {
+        flex: 1;
+      }
+      .commit {
+        padding: 18px 22px;
+      }
+      .commit h2 {
+        font-size: 17px;
+        margin: 8px 0;
+      }
+      .commit .entry {
+        margin-top: 5px;
+      }
+      .commit .files {
+        padding: 5px 0;
+      }
+      .timeline {
+        padding-left: 22px;
+        border-left: 2px solid #ceddd8;
+        margin-left: 6px;
+      }
+      .timeline .card {
+        position: relative;
+      }
+      .timeline .card:before {
+        content: '';
+        position: absolute;
+        background: var(--pine);
+        box-shadow: 0 0 0 4px var(--bg);
+        border-radius: 50%;
+        height: 10px;
+        width: 10px;
+        left: -29px;
+        top: 25px;
+      }
+      .history {
+        padding: 15px 20px;
+      }
+      .history .thread {
+        margin-left: 0;
+      }
+      #loading {
+        padding: 70px;
+        text-align: center;
+        color: var(--sub);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 1040px) {
+        .layout {
+          grid-template-columns: 190px minmax(0, 1fr);
+          gap: 14px;
+        }
+        .layout.wide {
+          grid-template-columns: 1fr;
+        }
+        .wide aside {
+          display: none;
+        }
+        .views a {
+          padding: 5px 9px;
+        }
+      }
+      @media (max-width: 780px) {
+        .hero {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .progress {
+          width: 100%;
+        }
+        .layout,
+        .split {
+          display: block;
+        }
+        .split > .card {
+          position: static;
+          max-height: unset;
+        }
+        .split > div:first-child {
+          max-height: 38vh;
+          overflow: auto;
+          margin-bottom: 10px;
+        }
+        aside {
+          display: none;
+        }
+        .brand {
+          height: auto;
+          padding: 10px 0;
+        }
+        .brand .views {
+          order: 5;
+          width: 100%;
+        }
+        .views a {
+          flex: 1;
+          text-align: center;
+        }
+        .brand .slash,
+        #reviewKey {
+          display: none;
+        }
+        .topic,
+        .commit {
+          padding: 14px;
+        }
+        .topic h2 {
+          font-size: 16px;
+        }
+        .section {
+          margin: 0 14px;
+        }
+        .files {
+          padding: 2px 14px 10px;
+        }
+        .tools,
+        .patch,
+        .thread {
+          margin-left: 0;
+        }
+        #q {
+          flex: 1;
+        }
+        #toolbar .push {
+          margin-left: 0;
+        }
+        .popover {
+          left: 0;
+        }
+        .bodyline {
+          gap: 8px;
+        }
+        .text {
+          font-size: 14px;
+        }
+        .views {
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row brand">
+        <span class="mark"
+          ><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h7M4 19h7m6-8v8m-4-4h8" /></svg
+        ></span>
+        <b>Show Me Change</b><span class="slash">/</span><small id="reviewKey"></small>
+        <nav class="push views">
+          <a href="?view=outline" data-view="outline">功能清单</a
+          ><a href="?view=split" data-view="split">源码对照</a
+          ><a href="?view=history" data-view="history">提交时间线</a>
+        </nav>
+        <button id="inbox" title="集中查看本地批注">批注</button>
+      </div>
+    </header>
+    <div class="wrap">
+      <div id="notice" role="status"></div>
+      <div id="loading">正在读取审阅记录…</div>
+      <div id="panel" hidden>
+        <div class="hero">
+          <div>
+            <h1></h1>
+            <div class="row meta" id="meta"></div>
+          </div>
+          <div class="progress">
+            <div class="row"><small>审阅进度</small><span class="push num" id="ratio"></span></div>
+            <div class="track"><i id="bar"></i></div>
+          </div>
+        </div>
+        <div id="toolbar" class="row">
+          <details class="picker">
+            <summary id="selection"></summary>
+            <div class="popover">
+              <div class="row">
+                <b>选择提交</b><button data-action="clear" class="quiet push">全部提交</button
+                ><button data-action="close" class="solid">完成</button>
+              </div>
+              <div id="choices"></div>
+            </div>
+          </details>
+          <input type="search" id="q" placeholder="搜索编号、说明、文件或批注" aria-label="搜索" />
+          <button id="unread">未读</button><button id="annotated">有批注</button
+          ><button id="reset" class="quiet">重置筛选</button
+          ><button class="quiet" id="foldAll">收起全部</button> <span class="push live muted" id="sync"></span
+          ><button id="refresh" class="quiet">刷新</button>
+        </div>
+        <div class="layout">
+          <aside></aside>
+          <main></main>
+        </div>
+      </div>
+    </div>
+    <script>
+      'use strict'
+      const $ = (selector) => document.querySelector(selector)
+      const esc = (text) =>
+        String(text ?? '').replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        )
+      const prose = (text) => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>')
+      const unique = (values) => [...new Set(values)]
+      const short = (sha) => sha.slice(0, 7)
+      const clock = (value) =>
+        new Date(value).toLocaleString('zh-CN', {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      const params = new URLSearchParams(location.search)
+      const selected = new Set(params.getAll('commit').filter((value) => /^[0-9a-f]{40,64}$/.test(value)))
+      const drafts = new Map(),
+        patches = new Map(),
+        threads = new Set(),
+        filesOpen = new Set(),
+        folded = new Set()
+      const modes = ['outline', 'split', 'history']
+      let view = modes.includes(params.get('view')) ? params.get('view') : 'outline'
+      let data,
+        bySha,
+        read,
+        focusId = '',
+        showNotes = false,
+        onlyOpen = true,
+        unread = false,
+        annotated = false,
+        busy = false,
+        epoch = 0
+      const icon = (path) => `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`
+      const bubble = icon('M5 4h14q2 0 2 2v10q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2Z')
+      const bracket = icon('m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16')
+      const active = (sha) => !selected.size || selected.has(sha)
+      const commitsOf = (item) => item.commits.filter((sha) => bySha.has(sha) && active(sha))
+      const commentsFor = (item, sha) =>
+        data.comments.filter((c) => c.item === item && (!sha || sha === c.commit) && active(c.commit))
+      const storageKey = () => `smc/${data.review}/${data.base}/read`
+      const fingerprint = (item) => JSON.stringify([item.id, item.text, item.commits, item.files])
+      const isRead = (item) => read.get(item.id) === fingerprint(item)
+      const check = (flag) => (flag ? 'checked' : '')
+      const pressed = (flag) => `aria-pressed="${flag}"`
+      const itemIndex = (item) => data.items.indexOf(item) + 1
+      function notify(message = '') {
+        $('#notice').textContent = message
+      }
+      async function request(path, body) {
+        const response = await fetch(
+          '/api/' + path,
+          body
+            ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+            : { cache: 'no-store' },
+        )
+        const result = await response.json()
+        if (!response.ok) throw Error(result.error || '读取失败')
+        return result
+      }
+      function rememberScope() {
+        const url = new URL(location.href)
+        url.searchParams.set('view', view)
+        url.searchParams.delete('commit')
+        selected.forEach((sha) => url.searchParams.append('commit', sha))
+        history.replaceState(null, '', url)
+      }
+      function chooseScope() {
+        const unknown = [...selected].filter((sha) => !bySha.has(sha))
+        $('#selection').textContent =
+          (selected.size ? `已选 ${selected.size} 次提交` : `全部提交 · ${data.commits.length}`) + '  ▾'
+        $('#choices').innerHTML =
+          [...data.commits]
+            .reverse()
+            .map(
+              (c) =>
+                `<label class="choice"><input type="checkbox" data-sha="${c.sha}" ${check(selected.has(c.sha))}><div><b>${esc(c.subject)}</b><br><code>${short(c.sha)}</code> <small>${esc(c.author)} · ${clock(c.date)} · ${c.files.length} 个文件</small></div></label>`,
+            )
+            .join('') + (unknown.length ? '<small>部分已选提交已移出当前分支，可切回全部提交。</small>' : '')
+      }
+      function controls() {
+        const count = data.items.filter(isRead).length
+        $('#ratio').textContent = `${count} / ${data.items.length}`
+        $('#bar').style.width = `${(count / Math.max(data.items.length, 1)) * 100}%`
+        $('#unread').setAttribute('aria-pressed', unread)
+        $('#annotated').setAttribute('aria-pressed', annotated)
+        $('#foldAll').hidden = view !== 'outline' || showNotes
+        $('#foldAll').textContent = folded.size ? '展开全部' : '收起全部'
+        $('#annotated').hidden = $('#unread').hidden = showNotes
+        $('#inbox').setAttribute('aria-pressed', showNotes)
+        $('#inbox').innerHTML = bubble + ` 批注 · ${data.comments.filter((c) => !c.resolved).length}`
+        document
+          .querySelectorAll('[data-view]')
+          .forEach((a) => a.classList.toggle('active', !showNotes && view === a.dataset.view))
+      }
+      function fields(item) {
+        return [
+          item.group,
+          item.section,
+          item.text,
+          ...item.files,
+          ...commitsOf(item).flatMap((sha) => [sha, bySha.get(sha).subject]),
+          ...commentsFor(item.id).map((c) => c.body),
+        ]
+      }
+      const matches = (q, fields) => !q || fields.some((s) => s.toLowerCase().includes(q))
+      function filePairs(shas, files) {
+        return shas.flatMap((sha) =>
+          bySha
+            .get(sha)
+            .files.filter((f) => files.includes(f))
+            .map((f) => [sha, f]),
+        )
+      }
+      function diffBox(key, pairs) {
+        if (!pairs.length || !patches.has(key) || patches.get(key) === false) return ''
+        const index = Math.max(
+          0,
+          pairs.findIndex(([sha, f]) => sha === patches.get(key)?.[0] && f === patches.get(key)?.[1]),
+        )
+        const [sha, path] = pairs[index]
+        const options = pairs
+          .map(
+            ([s, f], i) =>
+              `<option value="${i}" ${i === index ? 'selected' : ''}>${short(s)} · ${esc(f)}</option>`,
+          )
+          .join('')
+        return `<div class="patch" data-commit="${sha}" data-path="${esc(path)}"><div class="row"><select aria-label="选择提交与文件" data-pairs="${esc(JSON.stringify(pairs))}">${options}</select><button class="quiet" data-action="hide">收起</button></div><pre>正在载入…</pre></div>`
+      }
+      async function fillDiff(box) {
+        const pre = box.querySelector('pre')
+        try {
+          const { diff } = await request(
+            'diff?' + new URLSearchParams({ commit: box.dataset.commit, file: box.dataset.path }),
+          )
+          pre.innerHTML =
+            diff
+              .split('\n')
+              .map((line) => {
+                const style = line.startsWith('@@')
+                  ? 'hunk'
+                  : line.startsWith('+')
+                    ? 'add'
+                    : line.startsWith('-')
+                      ? 'del'
+                      : ''
+                return `<span class="${style}">${esc(line) || ' '}</span>`
+              })
+              .join('') || '无可显示的文本差异'
+        } catch (e) {
+          pre.textContent = e.message
+        }
+      }
+      function fileList(key, pairs) {
+        const names = unique(pairs.map(([, file]) => file))
+        if (!names.length) return ''
+        const type = (f) =>
+          /\.(md|rst|txt)$/i.test(f)
+            ? '文档与规则'
+            : /\.(toml|yaml|yml|json)$/i.test(f)
+              ? '配置'
+              : '代码、测试与资源'
+        const grouped = unique(names.map(type))
+          .map(
+            (t) =>
+              `<div class="bucket">${t}</div>` +
+              names
+                .filter((f) => type(f) === t)
+                .map(
+                  (f) =>
+                    `<button class="path" data-action="file" data-pair="${esc(JSON.stringify(pairs.find(([, name]) => name === f)))}">${esc(f)}</button>`,
+                )
+                .join(''),
+          )
+          .join('')
+        return `<div class="files" data-key="${key}"><details data-files ${filesOpen.has(key) ? 'open' : ''}><summary>涉及 ${names.length} 个文件</summary>${grouped}</details>${diffBox(key, pairs)}</div>`
+      }
+      function note(c) {
+        const changed = c.item_text && c.item_text !== data.items.find((i) => i.id === c.item)?.text
+        return `<div><div class="row"><span class="pill ${c.resolved ? '' : 'pending'}">${c.resolved ? '已解决' : '待处理'}</span><code>${short(c.commit)}</code><time>${clock(c.created)}</time><button class="quiet push" data-action="resolve" data-cid="${esc(c.id)}" data-next="${!c.resolved}">${c.resolved ? '重新打开' : '标记解决'}</button></div>${changed ? `<div class="note-context">批注时的说明 · ${prose(c.item_text)}</div>` : ''}<p>${esc(c.body)}</p></div>`
+      }
+      function thread(key, item, shas, notes) {
+        if (!threads.has(key)) return ''
+        const draft = drafts.get(key)
+        const previous = draft?.sha && !shas.includes(draft.sha)
+        const options = [...shas]
+          .reverse()
+          .map(
+            (sha) =>
+              `<option value="${sha}" ${draft?.sha === sha ? 'selected' : ''}>${short(sha)} · ${esc(bySha.get(sha).subject)}</option>`,
+          )
+          .join('')
+        return `<div class="thread">${notes.map(note).join('')}<form data-item="${esc(item)}"><textarea required maxlength="8000" aria-label="批注内容" placeholder="写下问题或修改建议，批注只保存在本机…">${esc(draft?.body)}</textarea><div class="row"><select required aria-label="批注关联的提交">${previous ? '<option value="">请重新选择提交</option>' : ''}${options}</select><button type="button" class="quiet" data-action="thread">收起</button><button class="solid" type="submit">保存批注</button></div></form></div>`
+      }
+      function entry(item, sha = '') {
+        const shas = sha ? [sha] : commitsOf(item),
+          n = itemIndex(item),
+          key = `i${n}-${sha}`
+        const pairs = filePairs(shas, item.files),
+          notes = commentsFor(item.id, sha)
+        const expanded = view === 'split' && !showNotes
+        if (expanded && !patches.has(key) && pairs.length) patches.set(key, pairs[0])
+        const refs = unique(pairs.map((p) => p[1])).length
+        return `<div class="entry ${isRead(item) ? 'done' : ''}" data-key="${key}">
+    <div class="bodyline"><span class="num">${String(n).padStart(2, '0')}</span><div class="text">${prose(item.text)}</div><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></div>
+    <div class="tools row">${refs ? `<button class="quiet" data-action="diff" ${pressed(patches.has(key) && patches.get(key) !== false)}>${bracket}源码 · ${refs}</button>` : ''}
+    <button class="quiet" data-action="thread" ${pressed(threads.has(key) || notes.length > 0)}>${bubble}批注${notes.length ? ' · ' + notes.length : ''}</button><span class="push muted">${shas.length === 1 ? short(shas[0]) : shas.length + ' 次提交'}</span></div>
+    ${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
+      }
+      function outline(items) {
+        const groups = unique(items.map((i) => i.group))
+        let rail = '<h3>功能目录</h3>',
+          html = ''
+        groups.forEach((title, k) => {
+          const rows = items.filter((i) => i.group === title),
+            groupIndex = unique(data.items.map((i) => i.group)).indexOf(title),
+            num = String(groupIndex + 1).padStart(2, '0')
+          const pairs = rows.flatMap((i) => filePairs(commitsOf(i), i.files))
+          const lists = unique(rows.map((i) => i.section))
+            .map(
+              (section) =>
+                `<div class="section"><h3>${esc(section)}</h3>${rows
+                  .filter((i) => i.section === section)
+                  .map((i) => entry(i))
+                  .join('')}</div>`,
+            )
+            .join('')
+          rail += `<a href="#group-${k}"><span class="num">${num}</span><span>${esc(title)}</span><small>${rows.length}</small></a>`
+          const collapsed = folded.has(groupIndex)
+          const distinct = [...new Map(pairs.map((pair) => [JSON.stringify(pair), pair])).values()]
+          html += `<article id="group-${k}" class="card" data-key="topic-${groupIndex}"><div class="topic row"><span class="num">${num}</span><h2>${esc(title)}</h2><small>${rows.length} 条</small><button class="quiet fold" data-action="fold" data-index="${groupIndex}" aria-expanded="${!collapsed}">${collapsed ? '展开' : '收起'}</button></div>${collapsed ? '' : fileList('g' + groupIndex, distinct) + `<div class="group-body">${lists}</div>`}</article>`
+        })
+        return { rail, html }
+      }
+      function split(items) {
+        if (!items.length) return { rail: '', html: '' }
+        const item = items.find((i) => i.id === focusId) || items[0]
+        focusId = item.id
+        const rows = items
+          .map(
+            (i) =>
+              `<button class="pick" data-action="pick" data-n="${itemIndex(i)}" ${pressed(i === item)}><small class="num">${itemIndex(i)}</small><span>${prose(i.text)}</span>${isRead(i) ? '✓' : ''}</button>`,
+          )
+          .join('')
+        return {
+          rail: '',
+          html: `<div class="split"><div><div class="card">${rows}</div></div><article class="card"><div class="topic"><h2>${esc(item.group)}</h2><small>${esc(item.section)}</small></div>${entry(item)}</article></div>`,
+        }
+      }
+      function commitCard(c, linked, pending) {
+        const key = `c${c.sha}`,
+          notes = commentsFor('', c.sha)
+        return `<article class="card commit" id="${key}" data-key="${key}"><div class="row"><code>${short(c.sha)}</code><small>${esc(c.author)} · ${clock(c.date)}</small>${pending ? '<span class="pill pending">待补中文说明</span>' : ''}
+  <button class="quiet push" data-action="thread">${bubble} 提交批注${notes.length ? ' · ' + notes.length : ''}</button></div><h2>${esc(c.subject)}</h2>
+  ${thread(key, '', [c.sha], notes)}${fileList('f' + key, filePairs([c.sha], c.files))}${linked.map((i) => entry(i, c.sha)).join('')}</article>`
+      }
+      function inbox(q) {
+        const comments = data.comments
+          .filter((c) => active(c.commit) && (!onlyOpen || !c.resolved))
+          .filter((c) => matches(q, [c.body, c.commit, data.items.find((i) => i.id === c.item)?.text || '']))
+        const cards = [...comments].reverse().map((c) => {
+          const item = data.items.find((i) => i.id === c.item)
+          return `<article class="card history"><small>${bySha.has(c.commit) ? '关联提交' : '历史提交'} · ${short(c.commit)}</small><h3>${item ? itemIndex(item) + '. ' + prose(item.text) : esc(bySha.get(c.commit)?.subject || '提交批注')}</h3><div class="thread">${note(c)}</div></article>`
+        })
+        return (
+          `<div class="row" style="margin-bottom:14px"><h2>本地批注 · ${comments.length}</h2><button class="push" data-action="allNotes" ${pressed(!onlyOpen)}>含已解决</button></div>` +
+          (cards.join('') || '<div class="empty">没有符合条件的批注</div>')
+        )
+      }
+      function draw() {
+        if (!data) return
+        const q = $('#q').value.trim().toLowerCase()
+        const items = data.items.filter(
+          (item) =>
+            commitsOf(item).length &&
+            (!unread || !isRead(item)) &&
+            (!annotated || commentsFor(item.id).length) &&
+            (/^\d+$/.test(q) ? itemIndex(item) === Number(q) : matches(q, fields(item))),
+        )
+        const commits = data.commits.filter((c) => active(c.sha))
+        const covered = new Set(data.items.flatMap((i) => i.commits))
+        const pending = commits.filter((c) => !covered.has(c.sha))
+        const files = unique(commits.flatMap((c) => c.files))
+        $('#meta').innerHTML =
+          `<code>${short(data.base)} … ${short(data.head)}</code> ${commits.length} 次提交 · ${files.length} 个文件 · ${items.length} 条改动 ${pending.length ? `<span class="pill pending">${pending.length} 次提交待补说明</span>` : ''}`
+        let rail = '',
+          html = ''
+        if (showNotes) {
+          html = inbox(q)
+          rail =
+            '<h3>批注收件箱</h3><p class="tiny muted">批注保存在这个仓库的本地审阅记录中。可按提交筛选，供 Agent 读取。</p>'
+        } else {
+          if (view === 'outline') ({ rail, html } = outline(items))
+          if (view === 'split') ({ rail, html } = split(items))
+          const timeline = view === 'history'
+          let cards = '',
+            anchors = ''
+          for (const c of [...(timeline ? commits : pending)].reverse()) {
+            const linked = items.filter(
+              (i) => i.commits.includes(c.sha) && (!annotated || commentsFor(i.id, c.sha).length),
+            )
+            if (
+              !linked.length &&
+              ((annotated && !commentsFor('', c.sha).length) ||
+                !matches(q, [c.subject, c.sha, ...c.files, ...commentsFor('', c.sha).map((x) => x.body)]) ||
+                (unread && covered.has(c.sha)))
+            )
+              continue
+            cards += commitCard(c, linked, !covered.has(c.sha))
+            anchors += `<a href="#c${c.sha}"><span class="num">${short(c.sha)}</span><span>${esc(c.subject)}</span></a>`
+          }
+          if (cards) {
+            rail = (timeline ? '<h3>提交记录</h3>' : '<h3>待补说明</h3>') + anchors + rail
+            html = `<div class="timeline">${cards}</div>` + html
+          }
+        }
+        $('.layout').classList.toggle('wide', !rail)
+        $('aside').hidden = !rail
+        $('.layout').style.gridTemplateColumns = rail ? '' : 'minmax(0,1fr)'
+        $('aside').innerHTML = rail
+        $('main').className = view
+        $('main').innerHTML = html || '<div class="empty">当前范围没有匹配的改动。</div>'
+        controls()
+        document.querySelectorAll('.patch').forEach(fillDiff)
+        highlight()
+      }
+      function highlight() {
+        let current
+        for (const a of document.querySelectorAll('aside a')) {
+          a.classList.remove('current')
+          if (!current || $(a.hash).getBoundingClientRect().top < 110) current = a
+        }
+        current?.classList.add('current')
+      }
+      function redrawAt(node) {
+        const target = node.closest('[data-key]'),
+          key = target?.dataset.key,
+          top = target?.getBoundingClientRect().top
+        draw()
+        const updated = key && $(`[data-key="${key}"]`)
+        if (updated) window.scrollBy(0, updated.getBoundingClientRect().top - top)
+      }
+      function toggle(set, key) {
+        set.has(key) ? set.delete(key) : set.add(key)
+      }
+      function refreshFilter() {
+        chooseScope()
+        rememberScope()
+        draw()
+      }
+      function handleAction(button) {
+        const key = button.closest('[data-key]')?.dataset.key
+        switch (button.dataset.action) {
+          case 'fold':
+            toggle(folded, Number(button.dataset.index))
+            break
+          case 'clear':
+            selected.clear()
+            refreshFilter()
+            return
+          case 'close':
+            $('.picker').open = false
+            return
+          case 'pick':
+            focusId = data.items[Number(button.dataset.n) - 1].id
+            break
+          case 'diff':
+          case 'hide':
+            const visible = patches.has(key) && patches.get(key) !== false
+            if (visible) patches.set(key, false)
+            else patches.set(key, null)
+            break
+          case 'file':
+            patches.set(key, JSON.parse(button.dataset.pair))
+            filesOpen.delete(key)
+            break
+          case 'thread':
+            toggle(threads, key)
+            break
+          case 'allNotes':
+            onlyOpen = !onlyOpen
+            break
+          case 'resolve':
+            save(button, `comments/${button.dataset.cid}`, { resolved: button.dataset.next === 'true' })
+            return
+          default:
+            return
+        }
+        const position = $('.split>div')?.scrollTop
+        redrawAt(button)
+        if (position && $('.split>div')) $('.split>div').scrollTop = position
+        if (button.dataset.action === 'thread' && threads.has(key)) $(`[data-key="${key}"] textarea`)?.focus()
+      }
+      document.addEventListener('click', (event) => {
+        if (!event.target.closest('.picker')) $('.picker').open = false
+        const a = event.target.closest('[data-view]')
+        if (a && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault()
+          view = a.dataset.view
+          showNotes = false
+          refreshFilter()
+          return
+        }
+        const button = event.target.closest('[data-action]')
+        if (button) handleAction(button)
+      })
+      document.addEventListener(
+        'toggle',
+        (event) => {
+          if (event.target.isConnected && event.target.hasAttribute('data-files')) {
+            filesOpen[event.target.open ? 'add' : 'delete'](event.target.closest('[data-key]').dataset.key)
+          }
+        },
+        true,
+      )
+      document.addEventListener('input', (event) => {
+        const form = event.target.form
+        if (form)
+          drafts.set(form.closest('[data-key]').dataset.key, {
+            body: form.querySelector('textarea').value,
+            sha: form.querySelector('select').value,
+          })
+      })
+      document.addEventListener('change', (event) => {
+        const t = event.target
+        if (t.dataset.sha) {
+          toggle(selected, t.dataset.sha)
+          refreshFilter()
+        }
+        if (t.dataset.read) {
+          const item = data.items[Number(t.dataset.read) - 1]
+          if (t.checked) read.set(item.id, fingerprint(item))
+          else read.delete(item.id)
+          try {
+            localStorage.setItem(storageKey(), JSON.stringify([...read]))
+          } catch {
+            notify('浏览器无法保存已读记录。本地批注仍可保存。')
+          }
+          redrawAt(t)
+        }
+        if (t.dataset.pairs) {
+          patches.set(t.closest('[data-key]').dataset.key, JSON.parse(t.dataset.pairs)[Number(t.value)])
+          redrawAt(t)
+        }
+      })
+      async function save(button, path, body) {
+        button.disabled = true
+        try {
+          const saved = await request(path, body)
+          epoch++
+          const index = data.comments.findIndex((c) => c.id === saved.id)
+          if (index >= 0) data.comments[index] = saved
+          else data.comments.push(saved)
+          if (path === 'comments') drafts.delete(button.closest('[data-key]').dataset.key)
+          notify()
+          redrawAt(button)
+        } catch (e) {
+          notify('保存失败，草稿已保留。' + e.message)
+          button.disabled = false
+        }
+      }
+      document.addEventListener('submit', (event) => {
+        event.preventDefault()
+        const form = event.target,
+          body = form.querySelector('textarea').value.trim()
+        if (body)
+          save(form.querySelector('button[type=submit]'), 'comments', {
+            item: form.dataset.item,
+            commit: form.querySelector('select').value,
+            body,
+          })
+      })
+      $('#inbox').onclick = () => {
+        showNotes = !showNotes
+        draw()
+      }
+      $('#unread').onclick = () => {
+        showNotes = false
+        unread = !unread
+        draw()
+      }
+      $('#annotated').onclick = () => {
+        showNotes = false
+        annotated = !annotated
+        draw()
+      }
+      $('#reset').onclick = () => {
+        unread = annotated = false
+        selected.clear()
+        $('#q').value = ''
+        folded.clear()
+        refreshFilter()
+      }
+      $('#foldAll').onclick = () => {
+        if (folded.size) folded.clear()
+        else unique(data.items.map((i) => i.group)).forEach((g, i) => folded.add(i))
+        draw()
+      }
+      $('#q').oninput = () => {
+        folded.clear()
+        draw()
+      }
+      $('#refresh').onclick = () => load(true)
+      window.addEventListener('scroll', highlight, { passive: true })
+      async function load(manual = false) {
+        if (busy || (!manual && document.hidden)) return
+        busy = true
+        const version = epoch
+        try {
+          const result = await request('state')
+          if (version !== epoch) return
+          if (JSON.stringify(result) !== JSON.stringify(data)) {
+            if (!manual && document.activeElement?.form) {
+              $('#sync').textContent = '有更新，编辑后同步'
+              return
+            }
+            data = result
+            bySha = new Map(data.commits.map((c) => [c.sha, c]))
+            try {
+              read = new Map(JSON.parse(localStorage.getItem(storageKey()) || '[]'))
+            } catch {
+              read = new Map()
+            }
+            $('h1').textContent = document.title = data.title
+            $('#reviewKey').textContent = data.review
+            $('#loading').hidden = true
+            $('#panel').hidden = false
+            chooseScope()
+            draw()
+          }
+          if ($('#sync').textContent === '暂停同步') notify()
+          $('#sync').textContent = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+          if (manual) notify()
+        } catch (e) {
+          $('#sync').textContent = '暂停同步'
+          notify('无法更新面板。' + e.message)
+        } finally {
+          busy = false
+        }
+      }
+      load(true)
+      setInterval(() => load(), 10000)
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) load()
+      })
+    </script>
+  </body>
+</html>
