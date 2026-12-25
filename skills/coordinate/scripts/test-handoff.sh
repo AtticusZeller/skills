@@ -346,11 +346,14 @@ grep -qxF -- '- Base / Worktree: main | /tmp/review-42' "$tmp/mail" || fail 'ign
 evidence="$tmp/checks.txt"
 printf '%s\n' "bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" 'cli: pending' >"$evidence"
 dispatch_help="$(python3 "$handoff" dispatch --help)"
-for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
+for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-pr refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
   grep -qwF "${pair#*/}" <<<"$(grep -F "${pair%/*}: " <<<"$dispatch_help")" || fail "dispatch help missing $pair"
   args=(dispatch --playbook "${pair%/*}" --role "${pair#*/}" "${rfc_args[@]}" --evidence "@$evidence" --out "$tmp/brief")
   initial=(--start --overrides 'Remain offline')
   case "$pair" in
+    issue-free/verify-pr)
+      args=(dispatch --playbook issue-free --role verify-pr --target 'demo/app (PR #43)' --base main --worktree current --evidence "@$evidence" --out "$tmp/brief")
+      initial+=(--goal 'Check quoting against the agreed CLI behavior') ;;
     issue-delivery/plan-issue) initial+=(--goal 'Check quoting' --constraints 'Read only') ;;
     refactoring/*) initial+=(--contract 'Preserve quoted flags') ;;
   esac
@@ -363,6 +366,11 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} refactoring/{scout,
     grep -qxF '  cli: pending' "$tmp/mail" || fail "$pair $route lost remaining work"
     if [[ $route == start ]]; then
       reply="$(sed -n 's/^- Reply: //p' "$tmp/mail")"
+      if [[ $pair == issue-free/verify-pr ]]; then
+        grep -qF -- 'verify-pr/SKILL.md' "$tmp/mail" || fail 'missing PR verification skill'
+        grep -qF -- 'Check quoting against the agreed CLI behavior' "$tmp/mail" || fail 'missing issue-free criteria'
+        [[ $reply == *'verification-receipt --playbook issue-free '* ]] || fail 'missing issue-free PR receipt'
+      fi
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
       grep -qxF "### Source: ${worker_md}" "$tmp/mail" || fail "$pair missing kickoff"
     else
@@ -615,6 +623,14 @@ reject_start --start --target 'demo/app#0'
 reject_start --start --target 'demo/app#42'
 reject_start --start --target 'https://github.com/demo/app/issues/42'
 reject_start --start --target 'https://github.com/demo/app/pull/42'
+pr_only=(dispatch --playbook issue-free --role verify-pr --base main --worktree current --goal 'Preserve CLI output')
+python3 "$handoff" "${pr_only[@]}" --target https://github.com/demo/app/pull/43 >"$tmp/pr-brief"
+for target in 'demo/app' 'demo/app#42' 'demo/app#42 (PR #43)' 'demo/app (PR #0)' 'https://github.com/demo/app/pull/0'; do
+  if python3 "$handoff" "${pr_only[@]}" --target "$target" --start --out "$tmp/invalid-start" 2>/dev/null; then fail "invalid issue-free PR: $target"; fi
+done
+pr_receipt=(verification-receipt --playbook issue-free --verdict PASS --head-sha "$sha1" --patch-id "$sha2" --gates green --execution independent --layered-audit clean --runs smoke --owner-artifacts none --visuals none --gaps none --findings none --decision merge)
+if python3 "$handoff" "${pr_receipt[@]}" 2>/dev/null; then fail 'missing acceptance criteria status'; fi
+if python3 "$handoff" "${pr_receipt[@]}" --criteria-status unmet-fix 2>/dev/null; then fail 'issue-free PASS with unmet criteria'; fi
 issue_review=(dispatch --playbook issue-delivery --role verify-pr --base main --worktree current)
 python3 "$handoff" "${issue_review[@]}" --target 'https://github.com/demo/app/issues/42 (PR #43)' >"$tmp/url-brief"
 for repo in team/merge-pr team/pr team/infra.pr; do

@@ -1,9 +1,9 @@
 ## Git Preferences
 
 - **Worktrees**: By default, create worktrees at `~/worktrees/<repo>/<branch-name>`.
-- **Linear history**: Land each PR or branch on `main` as a single linear commit—use squash-merge for GitHub PRs (`gh pr merge --squash`), or locally run `git rebase main` (resolve conflicts and verify on the branch), then `git merge --squash --ff-only <branch>` and `git commit` on `main`.
+- **Main branch**: Every change to `main` goes through a pull request, with or without a GitHub Issue. Commit on a topic branch. With merge authorization, squash the reviewed PR (`gh pr merge --squash`) and fast-forward local `main`.
 - **Parallel agents**: Partition work by non-overlapping scope before starting. Integrate branches sequentially—land conflict-free branches first, and for each remaining branch rebase onto the updated `main`, re-verify, and land via the same squash-merge workflow.
-- **Base branch protection**: Only commit to or push the base branch when the user explicitly asks you to.
+- **Base branch protection**: Never commit or push directly to `main`. Other base branches require explicit authorization for direct commits or pushes.
 
 ## Python
 

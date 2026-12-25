@@ -36,7 +36,7 @@ Public personal agent-skill repository (`AtticusZeller/skills`, default branch `
 
 - **Existing skills**: use scoped checks and sync. `--changed` selects working-tree edits. Add `--base <ref>` for committed changes or use `--skill <name>` to exclude unrelated edits.
 - **Adding or moving a skill**: create `skills/<name>/{SKILL.md,agents/openai.yaml}`, add its scope to `manifests/skills.json` (manual-only unless it should trigger implicitly), run `/eval`, run full validation (`bash scripts/validate-skills.sh`), and install locally with `bash scripts/install-skills.sh`.
-- **Publishing**: review the intended diff before pushing the topic branch. After an authorized squash merge, verify the published skills on `main` with post-push discovery.
+- **Publishing**: all changes to `main` require a PR, including issue-free work. Review the diff before pushing the topic branch. After an authorized squash merge, run post-push discovery.
 
 ## Enforcement
 

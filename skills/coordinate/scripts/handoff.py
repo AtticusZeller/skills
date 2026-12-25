@@ -14,6 +14,10 @@ from pathlib import Path
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
 PR_REF_RE = re.compile(r"/pull/[0-9]+\b|(?<![\w./-])PR\s*#[0-9]+\b", re.IGNORECASE)
+ISSUE_FREE_PR_RE = re.compile(
+    r"[\w.-]+/[\w.-]+ \(PR #[1-9][0-9]*\)|https://github\.com/[\w.-]+/[\w.-]+/pull/[1-9][0-9]*/?",
+    re.IGNORECASE,
+)
 EXECUTION_RE = re.compile(
     r"^(independent|rebase-carry-forward|not-applicable|blocked)(?:\s*\((.+)\))?$"
 )
@@ -32,7 +36,7 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "ship-issue": ("deltas",),
         "verify-pr": ("run", "audit"),
     },
-    "issue-free": {"owner": ("goal", "constraints"), "verifier": ("goal", "constraints")},
+    "issue-free": {role: ("goal", "constraints") for role in ("owner", "verifier", "verify-pr")},
     "refactoring": {
         "scout": ("contract",),
         "owner": ("contract",),
@@ -110,6 +114,8 @@ def format_field(label: str, value: str) -> str:
 
 
 def reply_template(playbook: str, role: str) -> str | None:
+    if playbook == "issue-free" and role != "verify-pr":
+        return None
     base = f"python3 {shlex.quote(str(SCRIPT_PATH))}"
     if role == "plan-issue":
         return (
@@ -171,9 +177,13 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         worktree = read_value(args.worktree, "worktree")
 
     if playbook in ("issue-delivery", "issue-free") and re.search(r"(?:#|/issues/)0[0-9]*\b", target):
-        die("invalid Issue number. For work without a GitHub Issue use --playbook issue-free --role owner or verifier")
-    if playbook == "issue-free" and (ISSUE_REF_RE.search(target) or PR_REF_RE.search(target)):
-        die("issue-free dispatch takes a repository or revision without an Issue or PR number")
+        die("invalid reference number. Use --playbook issue-free for work without a GitHub Issue")
+    if playbook == "issue-free":
+        if role == "verify-pr":
+            if not ISSUE_FREE_PR_RE.fullmatch(target):
+                die("issue-free/verify-pr requires 'org/repo (PR #14)' or a GitHub PR URL")
+        elif ISSUE_REF_RE.search(target) or PR_REF_RE.search(target):
+            die("issue-free owner/verifier takes a repository or revision. Use verify-pr for PR review")
     if playbook == "issue-delivery" and role in ("ship-issue", "verify-pr"):
         primary_target = PR_REF_RE.sub("", target.split("(", 1)[0])
         if not ISSUE_REF_RE.search(primary_target):
@@ -185,9 +195,10 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     files = [WORKER_CONTRACT]
     if playbook != "issue-delivery":
         files.append(COORDINATE_ROOT / "playbooks" / f"{playbook}.md")
-    if playbook == "issue-delivery" or (playbook, role) == ("refactoring", "verifier"):
-        skill = role if playbook == "issue-delivery" else "verify-pr"
-        files.append(COORDINATE_ROOT.parent / skill / "SKILL.md")
+    if playbook == "issue-delivery":
+        files.append(COORDINATE_ROOT.parent / role / "SKILL.md")
+    elif role == "verify-pr" or (playbook, role) == ("refactoring", "verifier"):
+        files.append(COORDINATE_ROOT.parent / "verify-pr" / "SKILL.md")
     attach = not continuing or args.reply
     if not attach:
         kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
@@ -250,7 +261,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             if not content.strip():
                 die(f"empty required instructions: {source}")
             lines.append(f"\n### Source: {source}\n{content}")
-        reply = None if playbook == "issue-free" else reply_template(playbook, role)
+        reply = reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
 
@@ -342,10 +353,9 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
     decision = read_value(args.decision, "decision")
 
     criteria_status = args.criteria_status
-    if playbook == "issue-delivery":
-        if criteria_status is None:
-            die("missing required option: --criteria-status (required for issue-delivery)")
-    elif criteria_status is None:
+    if criteria_status is None:
+        if playbook != "refactoring":
+            die(f"missing required option: --criteria-status (required for {playbook})")
         criteria_status = "all-met"
 
     if criteria_status != "all-met" and verdict in ("PASS", "PASS+NOTES"):
@@ -364,7 +374,7 @@ def render_verification_receipt(args: argparse.Namespace) -> tuple[str, str, str
         format_field("Gates", gates),
         format_field("Execution", execution),
     ]
-    if playbook == "issue-delivery":
+    if playbook != "refactoring":
         lines.append(format_field("Acceptance Criteria", criteria_status))
         receipt_fields(args, lines, {
             "layered_audit": "Layered Audit (Arch / Tests / Rules / Summary)",
@@ -468,7 +478,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--model", action="append", help="Model ID for --start (default: chosen agent's default)")
     p_disp.add_argument("--effort", action="append", help="Reasoning level for --start (default: high where supported)")
     p_disp.add_argument(
-        "--target", required=True, help="For verify-pr: 'org/repo#12, #13 (PR #14)' (issues first)"
+        "--target", required=True, help="For verify-pr: 'org/repo#12, #13 (PR #14)' or issue-free 'org/repo (PR #14)'"
     )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
@@ -520,7 +530,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver = sub.add_parser(
         "verification-receipt", help="Render Verifier -> Coordinator Verification Receipt"
     )
-    p_ver.add_argument("--playbook", required=True, choices=["issue-delivery", "refactoring"])
+    p_ver.add_argument("--playbook", required=True, choices=["issue-delivery", "issue-free", "refactoring"])
     p_ver.add_argument("--verdict", required=True, choices=VERDICT_CHOICES)
     p_ver.add_argument("--head-sha", required=True)
     p_ver.add_argument("--patch-id", required=True)
@@ -530,15 +540,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument(
         "--criteria-status",
         choices=list(CRITERIA_STATUS_CHOICES),
-        help="Required for issue-delivery; blocks PASS/PASS+NOTES when unmet",
+        help="Required for issue-delivery and issue-free PRs; blocks PASS/PASS+NOTES when unmet",
     )
     p_ver.add_argument("--visuals", help="Required on full receipts")
     p_ver.add_argument("--gaps", required=True)
     p_ver.add_argument("--findings", required=True)
     p_ver.add_argument("--decision", required=True)
-    p_ver.add_argument("--layered-audit", help="Required on full receipts for issue-delivery")
-    p_ver.add_argument("--runs", help="Required for issue-delivery")
-    p_ver.add_argument("--owner-artifacts", help="Required on full receipts for issue-delivery")
+    p_ver.add_argument("--layered-audit", help="Required on full receipts for issue-delivery and issue-free PRs")
+    p_ver.add_argument("--runs", help="Required for issue-delivery and issue-free PRs")
+    p_ver.add_argument("--owner-artifacts", help="Required on full receipts for issue-delivery and issue-free PRs")
     p_ver.add_argument("--pin-audit", help="Required for refactoring")
     p_ver.add_argument("--legacy-audit", help="Required on full receipts for refactoring")
     p_ver.add_argument("--reader-load-verdict", help="Required for refactoring")

@@ -57,7 +57,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | 按[交付流程](skills/coordinate/playbooks/issue-delivery.md)推进已确认的 Issue。无需 GitHub Issue 时，用 [issue-free](skills/coordinate/playbooks/issue-free.md) 实施或验收，仍可按授权创建 Git 提交。见[实验记录](docs/experiments.md)。 |
+| [coordinate](skills/coordinate/SKILL.md) | 按[交付流程](skills/coordinate/playbooks/issue-delivery.md)推进已确认的 Issue，或用 [issue-free](skills/coordinate/playbooks/issue-free.md) 直接实施和验收。无论是否建 Issue，合入 `main` 都要通过 PR。见[实验记录](docs/experiments.md)。 |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
 | [plan-issue](skills/plan-issue/SKILL.md) | 只读调查并判断是否需要开 Issue。单独使用时由人确认范围，在协调流程中只返回规划回执。 |
 | [ship-issue](skills/ship-issue/SKILL.md) | Implement a confirmed issue in a dedicated worktree and prepare a pull request. |
