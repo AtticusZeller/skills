@@ -497,7 +497,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("--patch-id", required=True)
     p_ver.add_argument("--rebase-of", help="Required when --execution is rebase-carry-forward")
     p_ver.add_argument("--gates", required=True)
-    p_ver.add_argument("--execution", required=True)
+    p_ver.add_argument("--execution", required=True, help=" | ".join(EXECUTION_CHOICES))
     p_ver.add_argument(
         "--criteria-status",
         choices=list(CRITERIA_STATUS_CHOICES),

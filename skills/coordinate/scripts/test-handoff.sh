@@ -555,4 +555,9 @@ ORCA_REPLY="$raw" python3 "$handoff" "${followup[@]}" -- --json --full >"$tmp/ra
 grep -qxF -- '--json' "$tmp/routes" && grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
 printf '%s' "$raw" | cmp - "$tmp/raw-full.out" || fail 'changed raw Orca output'
 
+ver_help="$(python3 "$handoff" verification-receipt --help | tr '\n' ' ' | tr -s ' ')"
+for mode in independent rebase-carry-forward 'not-applicable (<reason>)' 'blocked (<reason>)'; do
+  grep -qF -- "$mode" <<<"$ver_help" || fail "verification-receipt --help missing execution mode: $mode"
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
