@@ -1357,6 +1357,7 @@
       const bubble = icon('M5 4h14q2 0 2 2v10q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2Z')
       const bracket = icon('m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16')
       const active = (sha) => !selected.size || selected.has(sha)
+      const inReview = (item) => item.commits.some((sha) => bySha.has(sha))
       const commitsOf = (item) => item.commits.filter((sha) => bySha.has(sha) && active(sha))
       const commentsFor = (item, sha) =>
         data.comments.filter((c) => c.item === item && (!sha || sha === c.commit) && active(c.commit))
@@ -1516,9 +1517,10 @@
             .join('') + (unknown.length ? '<small>部分已选提交已移出当前分支，可切回全部提交。</small>' : '')
       }
       function progress() {
-        const count = data.items.filter(isRead).length
-        $('#ratio').textContent = `${count} / ${data.items.length}`
-        $('#bar').style.width = `${(count / Math.max(data.items.length, 1)) * 100}%`
+        const scope = data.items.filter(inReview)
+        const count = scope.filter(isRead).length
+        $('#ratio').textContent = `${count} / ${scope.length}`
+        $('#bar').style.width = `${(count / Math.max(scope.length, 1)) * 100}%`
       }
       function controls() {
         updateProgress()
@@ -1713,7 +1715,7 @@
             'diff?' + new URLSearchParams({ commit: box.dataset.commit, file: box.dataset.path }),
           )
           if (!box.isConnected) return
-          pre.innerHTML = renderDiff(diff)
+          pre.innerHTML = renderDiff(diff.replaceAll('\r\n', '\n'))
           checkoutNotes(box)
           const position = positions.get(diffKey(box))
           if (position) pre.scrollTo(...position)
@@ -1785,6 +1787,7 @@
         if (editor.disabled) return
         const { reply, commit, quote, file, line, item } = context
         const key = JSON.stringify([reply, commit, item, file, line, quote])
+        if (item && !file) context.expected_item_version = data.versions.items[item]
         writing = { context, key }
         $('#compose-title').textContent = reply ? '回复批注' : file ? '行批注' : '文字批注'
         const row = target?.querySelector('.line-no')
@@ -1859,12 +1862,14 @@
         const element = range.startContainer.parentElement
         const text = element?.closest('.entry .text, .patch pre > span > b')
         if (!text) return
-        const key = text.closest('[data-key]').dataset.key
         const entry = text.closest('.entry')
         const item = entry ? data.items[Number(entry.querySelector('[data-read]').dataset.read) - 1] : null
         const box = text.closest('.patch')
         const commit =
-          box?.dataset.commit || entry.querySelector('.patch')?.dataset.commit || commitsOf(item).at(-1)
+          box?.dataset.commit ||
+          entry.dataset.commit ||
+          entry.querySelector('.patch')?.dataset.commit ||
+          commitsOf(item).at(-1)
         const quote = sel.toString().trim()
         selectedText = { context: { item: item?.id || '', commit, quote }, target: text.closest('.bodyline') }
         if (box) {
@@ -1920,6 +1925,7 @@
         const selectedSha =
           draft?.sha ?? (shas.includes(patches.get(key)?.[0]) ? patches.get(key)[0] : shas.at(-1))
         const previous = !shas.includes(selectedSha)
+        const stale = draft?.version && draft.version !== data.versions.items[item]
         const options = [...shas]
           .reverse()
           .map(
@@ -1927,9 +1933,10 @@
               `<option value="${sha}" ${selectedSha === sha ? 'selected' : ''}>${short(sha)} · ${esc(bySha.get(sha).subject)}</option>`,
           )
           .join('')
-        return `<div class="thread">${notes.map(note).join('')}<form data-item="${esc(item)}">
+        return `<div class="thread">${notes.map(note).join('')}<form data-item="${esc(item)}" data-version="${esc(draft?.version ?? data.versions.items[item])}">
           <textarea required maxlength="8000" aria-label="批注内容" placeholder="写下问题或修改建议，批注只保存在本机…">${esc(draft?.body)}</textarea>
-          <div role="alert" class="save-error">${esc(draft?.error)}</div>
+          <div role="alert" class="save-error">${stale ? '说明已更新，请核对上方内容。' : esc(draft?.error)}</div>
+          ${stale ? '<button type="button" data-action="rebind">将草稿关联到当前说明</button>' : ''}
           <div class="row"><select required aria-label="批注关联的提交">${previous ? '<option value="">请重新选择提交</option>' : ''}${options}</select>
           <button type="button" class="quiet" data-action="thread">收起</button>
           <button class="solid" type="submit" ${saving.has(key) ? 'disabled' : ''}>${saving.has(key) ? '正在保存…' : '保存批注'}</button></div></form></div>`
@@ -1943,7 +1950,7 @@
         const expanded = view === 'split' && !showNotes
         if (expanded && !patches.has(key) && pairs.length) patches.set(key, lastFile.get(key) || pairs[0])
         const refs = unique(pairs.map((p) => p[1])).length
-        return `<div class="entry ${isRead(item) ? 'done' : ''}" data-key="${key}">
+        return `<div class="entry ${isRead(item) ? 'done' : ''}" data-key="${key}" data-commit="${sha}">
     <div class="bodyline"><span class="num">${String(n).padStart(2, '0')}</span><div class="text">${prose(item.text)}</div><label class="review-check" title="标记已读"><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></label></div>
     <div class="tools row"><small class="pill pending updated" hidden>有新改动</small>${refs ? `<button class="quiet" data-action="diff" ${pressed(patches.has(key) && patches.get(key) !== false)}>${bracket}源码 · ${refs}</button>` : ''}
     <button class="quiet" data-action="thread" ${pressed(threads.has(key) || notes.length > 0)}>${bubble}批注${notes.length ? ' · ' + notes.length : ''}</button><span class="push muted">${shas.length === 1 ? short(shas[0]) : shas.length + ' 次提交'}</span></div>
@@ -2215,12 +2222,13 @@
               .flatMap((item) => filePairs(commitsOf(item), item.files))
               .filter(([sha, path]) => data.versions.files[path] === sha)
               .map(([, path]) => path)
-            const sections = data.items.map((item) => ({ diffs: item.files.map((file) => ({ file })) }))
-            const reviewed = data.items.map((item) => rows.includes(item) || isRead(item))
+            const scope = data.items.filter(inReview)
+            const sections = scope.map((item) => ({ diffs: item.files.map((file) => ({ file })) }))
+            const reviewed = scope.map((item) => rows.includes(item) || isRead(item))
             const available = new Set(paths)
             const complete = tick
               ? rows.flatMap((item) => {
-                  const index = data.items.indexOf(item)
+                  const index = scope.indexOf(item)
                   const before = reviewed.slice()
                   before[index] = false
                   return filesViewedByTickingSection(sections, before, index, available)
@@ -2265,6 +2273,11 @@
             patches.set(key, JSON.parse(button.dataset.pair))
             filesOpen.delete(key)
             break
+          case 'rebind': {
+            const draft = drafts.get(key)
+            storeDraft(key, { ...draft, version: data.versions.items[button.form.dataset.item], error: '' })
+            break
+          }
           case 'thread':
             toggle(threads, key)
             break
@@ -2382,6 +2395,7 @@
           storeDraft(form.closest('[data-key]').dataset.key, {
             body: form.querySelector('textarea').value,
             sha: form.querySelector('select').value,
+            version: form.dataset.version,
           })
       })
       document.addEventListener('change', (event) => {
@@ -2460,6 +2474,7 @@
         }
         save(form.querySelector('button[type=submit]'), 'comments', {
           item: form.dataset.item,
+          ...(form.dataset.item ? { expected_item_version: form.dataset.version } : {}),
           commit: form.querySelector('select').value,
           body,
         })
@@ -2503,7 +2518,7 @@
         busy = true
         const version = epoch
         try {
-          const result = await request('state')
+          const result = await request(manual && data ? 'state?refresh=1' : 'state')
           if (version !== epoch) return
           if (data && JSON.stringify({ ...data, reviewed: result.reviewed }) === JSON.stringify(result)) {
             if (JSON.stringify(data.reviewed) !== JSON.stringify(result.reviewed)) {

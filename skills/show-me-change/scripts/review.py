@@ -159,10 +159,15 @@ def mark_reviewed(state, changes):
             else:
                 reviewed[key] = token
     versions = state["versions"]
+    in_scope = {commit["sha"] for commit in state["commits"]}
     for path, token in candidates.items():
         if not token or versions["files"].get(path) != token:
             raise ValueError("文件版本已变化，请刷新")
-        refs = [item for item in state["items"] if path in item["files"]]
+        refs = [
+            item
+            for item in state["items"]
+            if path in item["files"] and not in_scope.isdisjoint(item["commits"])
+        ]
         if not any(token in item["commits"] and changes.get("items", {}).get(item["id"]) for item in refs):
             raise ValueError("文件不属于本次审阅的版本")
         if all(state["reviewed"]["items"].get(item["id"]) == versions["items"][item["id"]] for item in refs):
@@ -212,25 +217,26 @@ class Review:
         self.path = Path(common) / "show-me-change" / f"{slug}.sqlite3"
         self.repo = run(repo, "git", "rev-parse", "--show-toplevel").rstrip("\n")
 
-    def current_revisions(self, source):
+    def current_revisions(self, source, previous, refresh):
         if not source["pr"]:
             return revisions(source)
         with self.pr_lock:
-            if self.cached_source != source or monotonic() >= self.expires:
-                self.cached_revisions = revisions(source)
-                self.cached_source = source
-                self.expires = monotonic() + 30
-            return self.cached_revisions
+            if not refresh and previous and self.cached_source == source and monotonic() < self.expires:
+                return previous
+            tip = revisions(source)
+            self.cached_source = source
+            self.expires = monotonic() + 30
+            return tip
 
     @contextmanager
-    def state(self, *, write=False, source=None, local=False):
+    def state(self, *, write=False, source=None, local=False, refresh=False):
         initial = revisions(source) if source else None
         if source:
             self.path.parent.mkdir(mode=0o700, exist_ok=True)
         elif not self.path.is_file() or not self.path.stat().st_size:
             raise ValueError("请先运行 init")
         with closing(sqlite3.connect(self.path, timeout=65)) as db, db:
-            if write:
+            if write or refresh:
                 db.execute("BEGIN IMMEDIATE")
             if source:
                 db.execute("CREATE TABLE IF NOT EXISTS review (id INTEGER PRIMARY KEY, data TEXT)")
@@ -254,7 +260,7 @@ class Review:
                 if local and source["pr"]:
                     tip = previous
                 else:
-                    tip = initial or self.current_revisions(source)
+                    tip = initial or self.current_revisions(source, previous, refresh)
                 if tip:
                     base, head, title = tip
                     commits = list(history(self.repo, base, head))
@@ -319,10 +325,19 @@ def source_range(patch, data):
 
 def add_comment(repo, state, data):
     required = {"item", "commit", "body"}
-    optional = {"file", "line", "end_line", "quote"}
+    optional = {"file", "line", "end_line", "quote", "expected_item_version"}
     if not required <= data.keys() <= required | optional or not text(data["body"]):
         raise ValueError("需要 item、commit 和非空 body")
     sha, key = data["commit"], data["item"]
+    if "expected_item_version" in data:
+        expected = data.pop("expected_item_version")
+        if (
+            not text(key)
+            or "file" in data
+            or not text(expected)
+            or state["versions"]["items"].get(key) != expected
+        ):
+            raise ValueError("说明已变更或关联已失效，请刷新并重新核对最新说明后再保存批注。")
     if not any(c["sha"] == sha for c in state["commits"]):
         raise ValueError("提交不在评审范围内")
     if (
@@ -443,7 +458,8 @@ class Handler(BaseHTTPRequestHandler):
                     (ASSETS / "review-tools.js").read_bytes(), content_type="text/javascript; charset=utf-8"
                 )
             if path == "/api/state":
-                with self.server.head_lock, review.state() as state:
+                refresh = parse_qs(query).get("refresh") == ["1"]
+                with self.server.head_lock, review.state(refresh=refresh) as state:
                     if state["head"] != self.server.last_head:
                         self.server.last_head = state["head"]
                         print("SHOW_ME_CHANGE_HEAD", self.server.last_head, flush=True)
@@ -568,7 +584,7 @@ def main():
         with review.state(write=True, local=True) as state:
             return edit_comment(state, args.id, change, "agent")
     if args.command == "status":
-        with review.state() as state:
+        with review.state(refresh=True) as state:
             return state
     serve(review, args.host, args.port)
 

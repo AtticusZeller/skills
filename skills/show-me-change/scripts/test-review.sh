@@ -187,6 +187,31 @@ with TemporaryDirectory() as tmp:
             saved = api(comments, remote, Host=host, Origin=f'http://{host}')
             assert json.loads(run(*cli, 'comments'))[-1] == saved
             assert api(diff + urlencode(dict(commit=second, file='unknown')), code=400, Host=host)['error']
+            anchor = dict(remote, commit=first, file=file, line=patch.split('\n').index('+first') + 1, quote='first')
+            saved = api(comments, anchor, Host=host, Origin=f'http://{host}')
+            git('switch', '-q', '--detach', second)
+            (repo / file).write_text('new PR revision\n')
+            git('add', '.')
+            git('commit', '-qm', 'touch annotated file')
+            newest = git('rev-parse', 'HEAD')
+            pr.write_text(json.dumps(dict(metadata, headRefOid=newest)))
+            assert json.loads(run(*cli, 'status'))['head'] == newest
+            expired = json.loads(run(*cli, 'comments', '--outdated'))
+            assert saved['id'] in [c['id'] for c in expired]
+            with ThreadPoolExecutor(4) as pool:
+                desktop = pool.submit(api, '/api/state')
+                mobile = pool.submit(api, '/api/state', Host=host)
+                patch_read = pool.submit(api, diff + urlencode(dict(commit=first, file=file)))
+                marks = pool.submit(api, '/api/reviewed', {'files': {'other': first}})
+                assert desktop.result()['head'] == mobile.result()['head'] == newest
+                assert '+first' in patch_read.result()['diff'] and marks.result()['files']['other'] == first
+            assert json.loads(run(*cli, 'comments', '--outdated')) == expired
+            assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 4
+            pr.write_text(json.dumps(dict(metadata, headRefOid=second)))
+            assert api('/api/state?refresh=1', Host=host)['head'] == second
+            assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 5
+            assert api('/api/state')['head'] == second
+            assert saved['id'] not in [c['id'] for c in json.loads(run(*cli, 'comments', '--outdated'))]
         finally:
             process.terminate()
     update(item, head=second)
@@ -195,7 +220,7 @@ with TemporaryDirectory() as tmp:
     offline = json.loads(run(*cli, 'reply', str(saved['id']), '--body', '离线回复'))
     assert offline['replies'][-1]['author'] == 'agent'
     assert json.loads(run(*cli, 'comments'))[-1] == offline
-    assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 4
+    assert (root / 'calls').read_text().splitlines() == ['7'] * 4 + ['8'] * 6
 
     git('switch', '-q', 'topic')
     cli[-1] = 'legacy'
@@ -243,7 +268,12 @@ with TemporaryDirectory() as tmp:
             code = api(comments, anchor)
             assert code['id'] == 10 and code['line'] == line and not code['outdated']
             commit_note = api(comments, dict(note, item=''))
-            summary = api(comments, dict(note, quote='C'))
+            checked = dict(note, quote='C', expected_item_version=v['items']['a'])
+            for invalid in [dict(checked, item=''), dict(checked, item='missing'), dict(checked, commit=second),
+                            dict(checked, expected_item_version=None)]:
+                api(comments, invalid, 400)
+            summary = api(comments, checked)
+            assert summary['item_version'] == v['items']['a'] and 'expected_item_version' not in summary
             git('commit', '--allow-empty', '-qm', 'unrelated')
             assert api('/api/state')['versions'] == v
             (repo / file).write_text('edited\n')
@@ -270,6 +300,10 @@ with TemporaryDirectory() as tmp:
             update(changed_b, head=current)
             revised = api('/api/state')['versions']
             assert revised['items']['b'] != now['items']['b']
+            stale = dict(note, item='b', quote='C', expected_item_version=now['items']['b'])
+            prior = json.loads(run(*cli, 'comments'))
+            assert '重新核对' in api(comments, stale, 400)['error']
+            assert json.loads(run(*cli, 'comments')) == prior
             update(dict(changed_b, commits=[first, second]), head=current)
             assert api('/api/state')['versions']['items']['b'] != revised['items']['b']
             thread = f"{comments}/{code['id']}"
@@ -337,9 +371,27 @@ with TemporaryDirectory() as tmp:
             assert json.loads(run(*cli, 'comments', '--commit', head))[-2] == anchored
             git('switch', '-q', '--detach', second)
             assert json.loads(run(*cli, 'comments', '--commit', head))[-2] == dict(anchored, outdated=True)
+            assert json.loads(run(*cli, 'status'))['reviewed'] == now
+
+            (repo / file).write_text('third\n')
+            git('add', '.')
+            git('commit', '-qm', 'third')
+            third = git('rev-parse', 'HEAD')
+            update(dict(item, id='mixed', commits=[first, second]),
+                   dict(item, id='current', commits=[third]), head=third)
+            run(*cli, 'init', '--base', first, '--head', 'HEAD', '--title', 'advanced base')
+            narrowed = api('/api/state')
+            tokens = narrowed['versions']['items']
+            assert [c['sha'] for c in narrowed['commits']] == [second, third]
+            assert item in narrowed['items'] and narrowed['comments'][0]['id'] == 9
+            assert narrowed['comments'][0]['outdated']
+            action = {'items': {'current': tokens['current']}, 'coverage': {file: third}}
+            assert api(progress, action)['files'].get(file) != third
+            api(progress, {'items': {'mixed': tokens['mixed']}})
+            assert api(progress, action)['files'][file] == third
+            assert api('/api/state')['comments'] == narrowed['comments']
         finally:
             process.terminate()
-    assert json.loads(run(*cli, 'status'))['reviewed'] == now
     assert not git('status', '--porcelain')
     print('show-me-change: CLI + HTTP OK')
 PY

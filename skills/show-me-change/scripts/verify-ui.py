@@ -31,6 +31,7 @@ def fixture(root):
         return run("git", *args)
 
     git("init", "-q", "-b", "main")
+    git("config", "core.autocrlf", "false")
     git("config", "user.name", "Reader")
     git("config", "user.email", "reader@example.invalid")
     git("commit", "--allow-empty", "-qm", "base")
@@ -41,7 +42,7 @@ def fixture(root):
     git("add", ".")
     git("commit", "-qm", "补充使用说明")
     first = git("rev-parse", "HEAD")
-    (root / "example.txt").write_text("示例内容\n")
+    (root / "example.txt").write_bytes("示例内容\r\n第二行\r\n".encode())
     git("add", ".")
     git("commit", "-qm", "添加示例")
     last = git("rev-parse", "HEAD")
@@ -177,6 +178,7 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     composer.get_by_role("button", name="保存批注").tap()
     expect(composer).not_to_be_visible()
     thread = cli()[-1]
+    first = thread["commit"]
     assert thread["file"] == "docs/使用说明.md" and thread["quote"].endswith("第 0 行的说明")
     assert not thread["outdated"]
     cli("reply", str(thread["id"]), "--body", "是的，从零开始。")
@@ -239,7 +241,15 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     desktop.get_by_role("button", name="收起源码").click()
     desktop.get_by_role("button", name="源码 · 2").click()
     expect(desktop.get_by_label("源码差异")).to_contain_text("示例内容")
-    text = desktop.locator(".entry .text")
+    desktop.get_by_role("button", name="批注新文件第 2 行", exact=True).click()
+    desktop.locator("#compose textarea").fill("核对 Windows 换行。")
+    desktop.keyboard.press("Control+Enter")
+    expect(desktop.locator("#compose")).to_be_hidden()
+    assert cli()[-1]["source_line"] == 2 and cli()[-1]["quote"] == "+第二行"
+    desktop.get_by_role("button", name="重置筛选").click()
+    desktop.get_by_role("link", name="提交时间线").click()
+    text = desktop.locator(f"#c{first} .entry .text").first
+    text.scroll_into_view_if_needed()
     box = text.bounding_box()
     desktop.mouse.move(box["x"] + 1, box["y"] + 10)
     desktop.mouse.down()
@@ -250,7 +260,11 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     desktop.locator("#compose textarea").fill("这段请补充。")
     desktop.keyboard.press("Control+Enter")
     expect(desktop.locator("#compose")).not_to_be_visible()
-    assert cli()[-1]["quote"] in "阅读使用说明和示例。"
+    note = cli()[-1]
+    assert note["quote"] and note["quote"] in "阅读使用说明和示例。" and note["commit"] == first
+    git("branch", "-f", "main", first)
+    desktop.get_by_role("button", name="刷新", exact=True).click()
+    expect(desktop.locator("#meta")).to_contain_text(first[:7])
     desktop.close()
 
 
