@@ -22,8 +22,8 @@
 
 - Use one script for related operations, not separate tool calls. Run independent steps concurrently within it.
 - Use named variables for long or repeated values in commands.
-- Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for all text/code exploration and editing.
-- Reserve file-read tools (`read` / `read_file`) strictly for multimodal files (images, PDFs, audio, video).
+- Use the shell tool (`bash` / `run_command`, e.g., `rg`, shell/scripts) for search, exploration, and editing.
+- Use file-read tools (`read` / `read_file`) in parallel to read full and multimodal files.
 - Run simple commands inline and multiline one-offs via heredoc. If only the result is requested, keep reusable helpers in a temp directory by default. Save deliverables in their intended locations.
 
 ## Library Docs
