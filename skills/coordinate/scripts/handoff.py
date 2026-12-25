@@ -22,11 +22,22 @@ DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
-DISPATCH_ROLES = {
-    "issue-delivery": {"plan-issue", "ship-issue", "verify-pr"},
-    "refactoring": {"scout", "owner", "verifier"},
-    "design-first": {"rfc-reviewer"},
+DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
+    "issue-delivery": {
+        "plan-issue": ("goal", "constraints"),
+        "ship-issue": ("deltas",),
+        "verify-pr": ("run", "audit"),
+    },
+    "refactoring": {
+        "scout": ("contract",),
+        "owner": ("contract",),
+        "verifier": ("contract",),
+    },
+    "design-first": {
+        "rfc-reviewer": (),
+    },
 }
+DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
 COORDINATE_ROOT = Path(__file__).resolve().parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 
@@ -98,6 +109,19 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     valid_roles = DISPATCH_ROLES[playbook]
     if role not in valid_roles:
         die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
+
+    allowed = valid_roles[role]
+    invalid = [
+        f"--{opt}"
+        for opt in DISPATCH_EXCLUSIVE_OPTIONS
+        if getattr(args, opt) is not None and opt not in allowed
+    ]
+    if invalid:
+        usable = "/".join([*(f"--{opt}" for opt in allowed), "--overrides"])
+        die(
+            f"{', '.join(invalid)} not allowed for {playbook}/{role}; "
+            f"use {usable} (and shared --evidence)"
+        )
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
@@ -395,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_disp.add_argument("--deltas", help="Confirmed changes from plan receipt for ship-issue resume")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
-    p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths")
+    p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")

@@ -374,4 +374,67 @@ else
   grep -qxF "  - Audit: $sha1 -> /tmp/run.log" "$tmp/mail" || fail 'lost updated audit scope'
 fi
 
+
+valid_count=0
+invalid_count=0
+for pair in issue-delivery/{plan-issue,ship-issue,verify-pr} refactoring/{scout,owner,verifier} design-first/rfc-reviewer; do
+  pb="${pair%/*}"
+  rl="${pair#*/}"
+  base_cmd=(python3 "$handoff" dispatch --playbook "$pb" --role "$rl" --target "example/repo#42" --base main --worktree current)
+  for opt in goal constraints deltas run audit contract; do
+    marker="marker-${rl}-${opt}"
+    expected_ok=0
+    case "$pair:$opt" in
+      issue-delivery/plan-issue:goal|issue-delivery/plan-issue:constraints|issue-delivery/ship-issue:deltas|issue-delivery/verify-pr:run|issue-delivery/verify-pr:audit|refactoring/*:contract)
+        expected_ok=1 ;;
+    esac
+    extra=()
+    if [[ "$pair" == "issue-delivery/plan-issue" && "$opt" != "goal" ]]; then
+      extra+=(--goal "base-goal")
+    elif [[ "$pb" == "refactoring" && "$opt" != "contract" ]]; then
+      extra+=(--contract "base-contract")
+    fi
+    if [[ $expected_ok -eq 1 ]]; then
+      out="$("${base_cmd[@]}" "${extra[@]}" "--${opt}" "$marker")" || fail "$pair --${opt} must succeed"
+      grep -qF "$marker" <<<"$out" || fail "$pair --${opt} dropped value"
+      valid_count=$((valid_count + 1))
+    else
+      rc=0
+      "${base_cmd[@]}" "${extra[@]}" "--${opt}" "$marker" >"$tmp/mat.out" 2>"$tmp/mat.err" || rc=$?
+      [[ $rc -eq 2 ]] || fail "$pair --${opt} must exit 2, got $rc"
+      grep -qF -- "--${opt}" "$tmp/mat.err" || fail "$pair --${opt} stderr missing flag name"
+      grep -qF -- "--overrides" "$tmp/mat.err" || fail "$pair --${opt} stderr missing --overrides"
+      if [[ "$pair" == "issue-delivery/ship-issue" ]]; then
+        grep -qF -- "--deltas" "$tmp/mat.err" || fail "$pair --${opt} stderr missing --deltas"
+      fi
+      invalid_count=$((invalid_count + 1))
+    fi
+  done
+done
+[[ $valid_count -eq 8 && $invalid_count -eq 34 ]] || fail "matrix counts mismatch: valid=$valid_count invalid=$invalid_count"
+
+bad_ship=(python3 "$handoff" dispatch --playbook issue-delivery --role ship-issue --target "example/tools#12" --base main --worktree current)
+rc=0
+"${bad_ship[@]}" --goal "" --constraints "" 2>"$tmp/empty.err" || rc=$?
+[[ $rc -eq 2 ]] || fail "empty incompatible flags must exit 2, got $rc"
+for token in --goal --constraints --deltas --overrides; do
+  grep -qF -- "$token" "$tmp/empty.err" || fail "empty incompatible stderr missing $token"
+done
+
+printf 'keep-me\n' >"$tmp/existing.md"
+for mode in render existing start send; do
+  case "$mode" in
+    render) extra=(--out "$tmp/no-write.md") ;;
+    existing) extra=(--out "$tmp/existing.md") ;;
+    start) extra=(--start --out "$tmp/no-start.md") ;;
+    send) extra=(--send --to dispatch:d42 --out "$tmp/no-send.md") ;;
+  esac
+  rc=0
+  ORCA_ARGS_LOG="$tmp/bad-routes" ORCA_BODY_COPY="$tmp/bad-mail" "${bad_ship[@]}" --goal demo "${extra[@]}" 2>/dev/null || rc=$?
+  [[ $rc -eq 2 ]] || fail "incompatible $mode must exit 2, got $rc"
+done
+[[ ! -e "$tmp/no-write.md" && ! -e "$tmp/no-start.md" && ! -e "$tmp/no-send.md" ]] || fail "incompatible dispatch created --out"
+[[ "$(cat "$tmp/existing.md")" == "keep-me" ]] || fail "incompatible dispatch overwrote existing --out"
+[[ ! -e "$tmp/bad-routes" && ! -e "$tmp/bad-routes.calls" && ! -e "$tmp/bad-mail" ]] || fail "incompatible dispatch invoked Orca stub"
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
