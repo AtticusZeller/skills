@@ -84,6 +84,72 @@ def fixture(root):
         assert sock.connect_ex(("127.0.0.1", urlsplit(url).port)) != 0
 
 
+def scoped_progress(page, url, cli, git, root, folder):
+    path = "orders.py"
+    lines = ["amount = 10", *[""] * 24, "tax = 1"]
+
+    def commit(message):
+        (root / path).write_text("\n".join(lines) + "\n")
+        git("add", path)
+        git("commit", "-qm", message)
+        return git("rev-parse", "HEAD")
+
+    commit("初始金额")
+    lines[0] = "amount = 20"
+    a = commit("A 调整价格")
+    git("commit", "--allow-empty", "-qm", "B 无关提交")
+    lines[-1] = "tax = 3"
+    c = commit("C 调整税费")
+    item = {
+        "id": "orders",
+        "group": "订单金额和税费都增加了。",
+        "section": "结算",
+        "text": "价格调到 20 元，税费调到 3 元。",
+        "commits": [a, c],
+        "files": [path],
+    }
+    write(root / "scoped.json", {"head": c, "items": [item]})
+    cli("update", "scoped.json")
+    page.goto(url)
+    topic = page.locator(".intent").filter(has_text=item["group"])
+    mark = topic.locator(".batch")
+
+    def select(sha):
+        page.locator("#selection").click()
+        page.locator(f'[data-sha="{sha}"]').check()
+        page.get_by_role("button", name="完成", exact=True).click()
+
+    for first, other in [(c, a), (a, c)]:
+        select(first)
+        with page.expect_response("**/api/reviewed") as response:
+            mark.click()
+        assert response.value.ok
+        expect(mark).to_have_attribute("aria-pressed", "true")
+        page.locator("#reset").click()
+        page.locator("#unread").click()
+        expect(topic).to_be_visible()
+        expect(mark).to_have_attribute("aria-pressed", "mixed")
+        page.screenshot(path=folder / f"unread-{first[:7]}.png")
+        reviewed = cli("status")["reviewed"]
+        assert item["id"] not in reviewed["items"] and path not in reviewed["files"]
+        page.locator("#unread").click()
+        select(first)
+        page.reload()
+        expect(mark).to_have_attribute("aria-pressed", "true")
+        with page.expect_response("**/api/reviewed") as response:
+            mark.click()
+        assert response.value.ok
+        page.locator("#reset").click()
+        select(other)
+        expect(mark).to_have_attribute("aria-pressed", "false")
+        page.locator("#reset").click()
+    with page.expect_response("**/api/reviewed") as response:
+        mark.click()
+    assert response.value.ok
+    expect(mark).to_have_attribute("aria-pressed", "true")
+    assert cli("status")["reviewed"]["files"][path] == c
+
+
 def review_by_file(page, url, cli, folder):
     page.goto(url)
     topic = page.locator(".intent .batch")
@@ -493,6 +559,7 @@ def main():
                                 folder,
                                 traffic,
                             )
+                        scoped_progress(page, url, comments, git, Path(tmp), folder)
                         write(folder / "metrics.json", metrics)
                         expected = [503, 400] if width == 390 else [503]
                         assert [

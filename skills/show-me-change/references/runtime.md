@@ -12,7 +12,7 @@ The runner creates a temporary Git repository for each width, starts the actual 
 
 ## Desktop playbook
 
-1. Start on the overview. Check a topic while its details are closed, expand it, undo one detail and verify the partial count. Search by number and make sure a filtered action leaves hidden details alone.
+1. Start on the overview. Check a topic while its details are closed, expand it, undo one detail and verify the partial count. Search by number and make sure a filtered action leaves hidden details alone. For an item spanning A and C in the same file, review only C, clear the filter and check that A and the file remain unread. Repeat with A first.
 2. Read a file in `按文件`, compare the text with the selected Git blob and the numbers with `git diff --no-renames --numstat`. The unfiltered totals are net changes. An explicit selection sums individual first-parent diffs. Check one file, then the last file needed for a shared detail, reload and undo. Only automatic marks should be withdrawn.
 3. Use 1366 × 844 and 1440 × 900. Scroll inside a long file, mark it read and undo with Space. Confirm no loading frame, duplicate diff request, focus loss or scroll reset. Try wrapping, switching files, collapsing and returning from another view.
 4. Open the file tree, expand and collapse directories, select a historical revision and compare the path, line numbers and highlighted tokens with Git. Filter two nonadjacent commits, then search by filename. Only matching versions should be marked by a topic action. Repeat with two browser profiles sharing one review.

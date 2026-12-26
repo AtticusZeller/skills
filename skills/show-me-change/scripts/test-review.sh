@@ -9,6 +9,7 @@ import sqlite3
 import subprocess as sp
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -330,7 +331,8 @@ print(result)
             assert now['items']['both'] != v['items']['both']
             api(progress, {'files': {'other': None, file: first}}, 400)
             assert api('/api/state')['reviewed'] == v
-            assert api(progress, {'items': {'a': None}, 'files': {file: None}}) == {
+            assert api(progress, {'items': {'a': None}, 'files': {file: None},
+                      'expected': {'items': {'a': now['items']['a']}, 'files': {file: now['files'][file]}}}) == {
                 'items': {key: v['items'][key] for key in ('b', 'both')}, 'files': {'other': first}}
             assert api(progress, now) == now
             outdated = json.loads(run(*cli, 'comments', '--outdated', '--open', '--commit', first))
@@ -647,11 +649,11 @@ print(result)
                 'i_two': v['items']['i_two'],
             }
 
-            r = api('/api/reviewed', {'files': {'net.txt': None}})
+            r = api('/api/reviewed', {'files': {'net.txt': None}, 'expected': {'files': {'net.txt': v['files']['net.txt']}}})
             assert r['items'] == {'i_exp': v['items']['i_exp'], 'i_one': v['items']['i_one']}
 
             api('/api/reviewed', {'items': {'i_one': v['items']['i_one']}})
-            r = api('/api/reviewed', {'files': {tab_path: None}})
+            r = api('/api/reviewed', {'files': {tab_path: None}, 'expected': {'files': {tab_path: v['files'][tab_path]}}})
             assert r['items'] == {'i_exp': v['items']['i_exp'], 'i_one': v['items']['i_one']}
 
             with ThreadPoolExecutor(2) as pool:
@@ -664,7 +666,7 @@ print(result)
             assert cur_rev['files']['net.txt'] == v['files']['net.txt']
             assert cur_rev['items']['i_two'] == v['items']['i_two']
 
-            r = api('/api/reviewed', {'items': {'i_two': None}})
+            r = api('/api/reviewed', {'items': {'i_two': None}, 'expected': {'items': {'i_two': v['items']['i_two']}}})
             assert 'i_two' not in r['items']
             assert 'i_two' not in api('/api/state')['reviewed']['items']
             r = api('/api/reviewed', {'files': {'side.txt': v['files']['side.txt']}})
@@ -677,11 +679,11 @@ print(result)
             live = api('/api/state')
             assert live['reviewed']['items']['late'] != live['versions']['items']['late']
             assert 'i_two' not in live['reviewed']['items']
-            api('/api/reviewed', {'files': {'side.txt': None}})
+            api('/api/reviewed', {'files': {'side.txt': None}, 'expected': {'files': {'side.txt': v['files']['side.txt']}}})
             assert 'late' not in api('/api/state')['reviewed']['items']
             r = api('/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
             assert 'i_two' not in r['items']
-            api('/api/reviewed', {'files': {'net.txt': None}})
+            api('/api/reviewed', {'files': {'net.txt': None}, 'expected': {'files': {'net.txt': v['files']['net.txt']}}})
             r = api('/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
             assert r['items']['i_two'] == v['items']['i_two']
 
@@ -704,7 +706,7 @@ print(result)
             assert st5['stats']['net.txt'] == {'additions': 4, 'deletions': 0, 'binary': False}
             v5 = st5['versions']
             assert st5['reviewed']['items']['i_two'] != v5['items']['i_two']
-            r = api('/api/reviewed', {'files': {tab_path: None}})
+            r = api('/api/reviewed', {'files': {tab_path: None}, 'expected': {'files': {tab_path: v5['files'][tab_path]}}})
             assert 'i_two' not in r['items'] and 'i_exp' in r['items']
             r = api('/api/reviewed', {'files': {tab_path: v5['files'][tab_path]}})
             assert 'i_two' not in r['items']
@@ -715,11 +717,224 @@ print(result)
             st_nar = api('/api/state')
             assert [c['sha'] for c in st_nar['commits']] == [sc5]
             assert st_nar['stats'] == {'net.txt': {'additions': 1, 'deletions': 0, 'binary': False}}
-            api('/api/reviewed', {'items': {'i_two': None}, 'files': {'net.txt': None}})
+            api('/api/reviewed', {'items': {'i_two': None}, 'files': {'net.txt': None},
+                      'expected': {'items': {'i_two': st_nar['versions']['items']['i_two']}, 'files': {'net.txt': sc5}}})
             r = api('/api/reviewed', {'files': {'net.txt': sc5}})
             assert 'i_two' not in r['items']
         finally:
             process.terminate()
+
+    git('switch', '-qc', 'fixes-base', base)
+    (repo / 'orders.py').write_text('order = 0\n')
+    (repo / 'tax.py').write_text('tax = 0\n')
+    (repo / 'price.py').write_text('discount = 0\n')
+    (repo / 'doc.md').write_text('doc0\n')
+    (repo / 'rules').write_text('flat rate\n')
+    git('add', '.')
+    git('commit', '-qm', 'fixes base')
+    fbase = git('rev-parse', 'HEAD')
+
+    git('switch', '-qc', 'fixes-topic', fbase)
+    (repo / 'orders.py').write_text('order = 1\n')
+    (repo / 'tax.py').write_text('tax = 1\n')
+    (repo / 'price.py').write_text('discount = 1\n')
+    (repo / 'doc.md').write_text('doc1\n')
+    (repo / 'rules').unlink()
+    (repo / 'rules').mkdir()
+    (repo / 'rules/default.py').write_text('RATE = 3\n')
+    git('add', '-A')
+    git('commit', '-qm', 'commit A')
+    ca = git('rev-parse', 'HEAD')
+
+    (repo / 'doc.md').write_text('doc2\n')
+    (repo / 'tax.py').write_text('tax = 2\n')
+    (repo / 'rules/default.py').unlink()
+    (repo / 'rules').rmdir()
+    (repo / 'rules').write_text('restored\n')
+    git('add', '-A')
+    git('commit', '-qm', 'commit B')
+    cb = git('rev-parse', 'HEAD')
+
+    (repo / 'orders.py').write_text('order = 3\n')
+    git('add', '.')
+    git('commit', '-qm', 'commit C')
+    cc = git('rev-parse', 'HEAD')
+
+    cli[-1] = 'fixes-test'
+    run(*cli, 'init', '--base', fbase, '--head', 'HEAD', '--title', 'Fixes')
+    item_ac = dict(id='ac', group='订单逻辑', section='主流程', text='合并两次订单修改', commits=[ca, cc], files=['orders.py'])
+    item_abc = dict(id='abc', group='订单逻辑', section='主流程', text='跨三提交修改', commits=[ca, cb, cc], files=['orders.py'])
+    item_b = dict(id='b_only', group='辅助文档', section='说明', text='辅助文档单独更新', commits=[cb], files=['doc.md'])
+    item_a = dict(id='a_only', group='仅A', section='旧提交', text='仅A变更', commits=[ca], files=['price.py'])
+    item_terms = dict(id='terms', group='每笔订单结算时减一元。', section='优惠', text='结算优惠', commits=[ca], files=['price.py'])
+    item_tax = dict(id='tax', group='税率', section='计算', text='更新税率', commits=[ca, cb], files=['tax.py'])
+    update(item_ac, item_abc, item_b, item_a, item_terms, item_tax, head=cc)
+
+    with sp.Popen([*cli, 'serve', '--port', '0'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
+        try:
+            server = urlsplit(process.stdout.readline().strip())
+
+            p_rules_del = api('/api/diff?' + urlencode(dict(commit=ca, file='rules')))['diff']
+            assert '-flat rate' in p_rules_del and 'rules/default.py' not in p_rules_del and 'RATE = 3' not in p_rules_del
+            p_child_add = api('/api/diff?' + urlencode(dict(commit=ca, file='rules/default.py')))['diff']
+            assert '+RATE = 3' in p_child_add and '-flat rate' not in p_child_add
+            api('/api/comments', dict(item='', commit=ca, file='rules', line=14, end_line=14, quote='+RATE = 3', body='false'), 400)
+            api('/api/comments', dict(item='', commit=ca, file='rules', quote='+RATE = 3', body='false'), 400)
+            del_line = p_rules_del.split('\n').index('-flat rate') + 1
+            good_del = api('/api/comments', dict(item='', commit=ca, file='rules', line=del_line, quote='-flat rate', body='ok'))
+            assert (good_del['side'], good_del['source_line'], good_del['source_end']) == ('old', 1, 1)
+            assert api('/api/file?' + urlencode(dict(commit=ca, file='rules'))) == {'content': None, 'binary': False, 'deleted': True}
+            assert api('/api/file?' + urlencode(dict(commit=ca, file='rules/default.py'))) == {'content': 'RATE = 3\n', 'binary': False, 'deleted': False}
+
+            p_rules_add = api('/api/diff?' + urlencode(dict(commit=cb, file='rules')))['diff']
+            assert '+restored' in p_rules_add and 'rules/default.py' not in p_rules_add and 'RATE = 3' not in p_rules_add
+            p_child_del = api('/api/diff?' + urlencode(dict(commit=cb, file='rules/default.py')))['diff']
+            assert '-RATE = 3' in p_child_del and '+restored' not in p_child_del
+            api('/api/comments', dict(item='', commit=cb, file='rules', quote='-RATE = 3', body='false rev'), 400)
+            assert api('/api/file?' + urlencode(dict(commit=cb, file='rules'))) == {'content': 'restored\n', 'binary': False, 'deleted': False}
+            assert api('/api/file?' + urlencode(dict(commit=cb, file='rules/default.py'))) == {'content': None, 'binary': False, 'deleted': True}
+
+            st = api('/api/state')
+            vf = st['versions']
+            assert 'partial' not in st['reviewed']
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': []}, 400)
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': ['deadbeef']}, 400)
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [fbase]}, 400)
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [cb]}, 400)
+            api('/api/reviewed', {'items': {'ac': 'stale'}, 'scope': [cc]}, 400)
+            r = api('/api/reviewed', {
+                'items': {'ac': vf['items']['ac']}, 'files': {}, 'scope': [cc], 'coverage': {'orders.py': cc},
+            })
+            assert 'ac' not in r['items'] and 'orders.py' not in r['files']
+            assert r['partial'] == {'ac': {'version': vf['items']['ac'], 'commits': [cc]}}
+            assert api('/api/state')['reviewed'] == r
+            assert json.loads(run(*cli, 'status'))['reviewed'] == r
+            api('/api/reviewed', {'items': {'abc': vf['items']['abc']}})
+            r = api('/api/reviewed', {
+                'items': {'ac': vf['items']['ac']}, 'files': {}, 'scope': [ca], 'coverage': {'orders.py': cc},
+            })
+            assert r['items']['ac'] == vf['items']['ac']
+            assert r['files']['orders.py'] == cc
+            assert 'partial' not in r and 'partial' not in api('/api/state')['reviewed']
+            api('/api/reviewed', {'items': {'ac': None}, 'scope': [cc]}, 400)
+            api('/api/reviewed', {'items': {'ac': None}, 'scope': [cc], 'expected': {'items': {'ac': 'stale'}}}, 400)
+            r = api('/api/reviewed', {
+                'items': {'ac': None}, 'scope': [cc], 'expected': {'items': {'ac': vf['items']['ac']}},
+            })
+            assert 'ac' not in r['items']
+            assert r['partial'] == {'ac': {'version': vf['items']['ac'], 'commits': [ca]}}
+            r = api('/api/reviewed', {
+                'items': {'ac': None}, 'scope': [ca], 'expected': {'items': {'ac': vf['items']['ac']}},
+            })
+            assert 'ac' not in r['items'] and 'partial' not in r
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [cc]})
+            r = api('/api/reviewed', {'items': {'ac': vf['items']['ac']}})
+            assert r['items']['ac'] == vf['items']['ac'] and 'partial' not in r
+            api('/api/reviewed', {'items': {'ac': None}, 'scope': [cc], 'expected': {'items': {'ac': vf['items']['ac']}}})
+            r = api('/api/reviewed', {'items': {'ac': None}, 'expected': {'items': {'ac': vf['items']['ac']}}})
+            assert 'ac' not in r['items'] and 'partial' not in r
+            api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [cc]})
+            r = api('/api/reviewed', {'files': {'orders.py': cc}})
+            assert r['items']['ac'] == vf['items']['ac'] and 'partial' not in r
+            r = api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
+            assert 'ac' not in r['items'] and 'partial' not in r
+
+            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [ca]})
+            update(dict(item_ac, text='合并两次订单修改（改版）'), head=cc)
+            vf2 = api('/api/state')['versions']
+            assert vf2['items']['ac'] != vf['items']['ac']
+            r = api('/api/reviewed', {'items': {'ac': vf2['items']['ac']}, 'scope': [cc]})
+            assert 'ac' not in r['items']
+            assert r['partial']['ac'] == {'version': vf2['items']['ac'], 'commits': [cc]}
+
+            api('/api/reviewed', {'items': {'terms': vf2['items']['terms']}})
+            assert api('/api/state')['reviewed']['items']['terms'] == vf2['items']['terms']
+            update(dict(item_terms, group='每笔订单结算时减三元。'), head=cc)
+            vf3 = api('/api/state')['versions']
+            assert vf3['items']['terms'] != vf2['items']['terms']
+            assert api('/api/state')['reviewed']['items']['terms'] != vf3['items']['terms']
+            api('/api/reviewed', {'items': {'terms': vf3['items']['terms']}})
+            update(dict(item_terms, group='每笔订单结算时减三元。', section='满减'), head=cc)
+            vf4 = api('/api/state')['versions']
+            assert vf4['items']['terms'] != vf3['items']['terms']
+            assert api('/api/state')['reviewed']['items']['terms'] != vf4['items']['terms']
+
+            api('/api/reviewed', {'files': {'tax.py': cb}})
+            assert api('/api/state')['reviewed']['items']['tax'] == vf4['items']['tax']
+            api('/api/reviewed', {'files': {'tax.py': None}}, 400)
+            api('/api/reviewed', {'files': {'tax.py': None}, 'expected': {'files': {'tax.py': ca}}}, 400)
+            api('/api/reviewed', {'items': {'tax': None}, 'expected': {'items': {'tax': 'old-token'}}}, 400)
+            kept = api('/api/state')['reviewed']
+            assert kept['files']['tax.py'] == cb and kept['items']['tax'] == vf4['items']['tax']
+            undone = api('/api/reviewed', {'files': {'tax.py': None}, 'expected': {'files': {'tax.py': cb}}})
+            assert 'tax.py' not in undone['files'] and 'tax' not in undone['items']
+
+            api('/api/reviewed', {'items': {'abc': None}, 'expected': {'items': {'abc': vf4['items']['abc']}}})
+            api('/api/reviewed', {'items': {'abc': vf4['items']['abc']}, 'scope': [ca]})
+            run(*cli, 'init', '--base', ca, '--head', 'HEAD', '--title', 'Fixes narrowed')
+            vn = api('/api/state')['versions']
+            api('/api/reviewed', {'items': {'abc': vn['items']['abc']}, 'scope': [ca]}, 400)
+            api('/api/reviewed', {'items': {'a_only': vn['items']['a_only']}, 'scope': [cb]}, 400)
+            r = api('/api/reviewed', {'items': {'abc': vn['items']['abc']}, 'scope': [cb]})
+            assert 'abc' not in r['items']
+            assert r['partial']['abc'] == {'version': vn['items']['abc'], 'commits': [cb]}
+            r = api('/api/reviewed', {'items': {'abc': vn['items']['abc']}, 'scope': [cc]})
+            assert r['items']['abc'] == vn['items']['abc'] and 'abc' not in r.get('partial', {})
+        finally:
+            process.terminate()
+
+    def legacy_hash(it, fvers):
+        return sha256(json.dumps([it['text'], it['commits'], [(p, fvers.get(p)) for p in it['files']]]).encode()).hexdigest()
+
+    cli[-1] = 'legacy-v2'
+    it_same = dict(id='same', group='每笔订单结算时减一元。', section='优惠', text='保留', commits=[ca], files=['price.py'])
+    it_auto = dict(id='auto', group='自动', section='区', text='自动项', commits=[cb], files=['doc.md'])
+    it_stale = dict(id='stale', group='过期', section='区', text='过期项', commits=[ca], files=['doc.md'])
+    fvers_cur = {'price.py': ca, 'doc.md': cb, 'orders.py': cc, 'tax.py': cb}
+    fvers_old = {'price.py': ca, 'doc.md': ca}
+    h_same = legacy_hash(it_same, fvers_cur)
+    h_auto = legacy_hash(it_auto, fvers_cur)
+    h_stale = legacy_hash(it_stale, fvers_old)
+    mig_rec = dict(
+        source=dict(repo=str(repo), base=fbase, head='HEAD', title='Mig', pr=None),
+        items=[it_same, it_auto, it_stale],
+        reviewed=dict(items={'same': h_same, 'auto': h_auto, 'stale': h_stale}, files={'doc.md': cb}),
+        auto_reviewed={'auto': h_auto},
+        comments=[
+            dict(id=1, item='same', commit=ca, body='unchanged', item_text='保留', item_version=h_same, resolved=False, created='2025-01-01T00:00:00Z'),
+            dict(id=2, item='stale', commit=ca, body='stale', item_text='过期项', item_version=h_stale, resolved=False, created='2025-01-01T00:00:00Z'),
+        ],
+    )
+    mig_db = repo / '.git/show-me-change/legacy-v2.sqlite3'
+    db = sqlite3.connect(mig_db)
+    with db:
+        db.execute('CREATE TABLE review (id INTEGER PRIMARY KEY, data TEXT)')
+        db.execute('INSERT INTO review VALUES (1, ?)', (json.dumps(mig_rec),))
+    db.close()
+    mig_st = json.loads(run(*cli, 'status'))
+    assert mig_st['reviewed']['items']['same'] == mig_st['versions']['items']['same']
+    assert mig_st['reviewed']['items']['auto'] == mig_st['versions']['items']['auto']
+    assert mig_st['reviewed']['items']['stale'] == h_stale != mig_st['versions']['items']['stale']
+    assert mig_st['comments'][0]['item_version'] == mig_st['versions']['items']['same'] and not mig_st['comments'][0]['outdated']
+    assert mig_st['comments'][1]['item_version'] == h_stale and mig_st['comments'][1]['outdated']
+    with sp.Popen([*cli, 'serve', '--port', '0'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
+        try:
+            server = urlsplit(process.stdout.readline().strip())
+            r = api('/api/reviewed', {'files': {'doc.md': None}, 'expected': {'files': {'doc.md': cb}}})
+            assert 'auto' not in r['items'] and r['items']['same'] == mig_st['versions']['items']['same']
+        finally:
+            process.terminate()
+    cli[-1] = 'legacy-direct-update'
+    db = sqlite3.connect(repo / '.git/show-me-change/legacy-direct-update.sqlite3')
+    with db:
+        db.execute('CREATE TABLE review (id INTEGER PRIMARY KEY, data TEXT)')
+        db.execute('INSERT INTO review VALUES (1, ?)', (json.dumps(mig_rec),))
+    db.close()
+    update(dict(it_same, group='每笔订单结算时减三元。'), head=cc)
+    dir_st = json.loads(run(*cli, 'status'))
+    assert dir_st['reviewed']['items']['same'] != dir_st['versions']['items']['same']
+    assert dir_st['comments'][0]['outdated']
 
     git('switch', '-q', 'topic')
     assert not git('status', '--porcelain')

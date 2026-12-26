@@ -165,39 +165,101 @@ def update(state, payload):
     return {"head": state["head"], "updated": len(payload["items"])}
 
 
+def item_version(item, files, *, legacy=False):
+    paths = [(path, files.get(path)) for path in item["files"]]
+    fields = (
+        [item["text"], item["commits"], paths]
+        if legacy
+        else [item["group"], item["section"], item["text"], item["commits"], paths]
+    )
+    return sha256(json.dumps(fields).encode()).hexdigest()
+
+
 def versions(commits, items):
     files = {path: c["sha"] for c in commits for path in c["files"]}
-    tokens = {}
-    for item in items:
-        paths = [(path, files.get(path)) for path in item["files"]]
-        content = json.dumps([item["text"], item["commits"], paths]).encode()
-        tokens[item["id"]] = sha256(content).hexdigest()
-    return {"files": files, "items": tokens}
+    return {"files": files, "items": {item["id"]: item_version(item, files) for item in items}}
+
+
+def migrate_versions(record, state):
+    if record.get("versioned_topics"):
+        return False
+    versions = state["versions"]
+    notes = {}
+    for note in state["comments"]:
+        if note.get("item") and "file" not in note:
+            notes.setdefault(note["item"], []).append(note)
+    for item in state["items"]:
+        key = item["id"]
+        old = item_version(item, versions["files"], legacy=True)
+        new = versions["items"][key]
+        for marks in (state["reviewed"]["items"], record.get("auto_reviewed", {})):
+            if marks.get(key) == old:
+                marks[key] = new
+        for note in notes.get(key, ()):
+            if note.get("item_version") == old:
+                note["item_version"] = new
+    record["versioned_topics"] = True
+    return True
+
+
+def set_partial(reviewed, partial):
+    if partial:
+        reviewed["partial"] = partial
+    else:
+        reviewed.pop("partial", None)
 
 
 def mark_reviewed(state, changes):
     candidates = changes.pop("coverage", {})
+    scope = changes.pop("scope", None)
+    expected = changes.pop("expected", {})
     if not changes or changes.keys() - {"items", "files"} or not isinstance(candidates, dict):
         raise ValueError("请提供 items 或 files")
+    versions = state["versions"]
+    in_scope = {c["sha"] for c in state["commits"]}
+    if scope is not None and (not isinstance(scope, list) or not scope or not set(scope) <= in_scope):
+        raise ValueError("请选择当前范围内的提交")
+    if not isinstance(expected, dict) or any(not isinstance(v, dict) for v in expected.values()):
+        raise ValueError("请提供要撤销的版本")
+    items = {i["id"]: i for i in state["items"]}
+    partial = state["reviewed"].get("partial", {})
     changed_files = set()
     for kind, entries in changes.items():
         if not isinstance(entries, dict):
             raise TypeError("审阅记录需要键值对")
-        current = state["versions"][kind]
-        reviewed = state["reviewed"][kind]
+        marks = state["reviewed"][kind]
         for key, token in entries.items():
-            if key not in current or (token is not None and token != current[key]):
+            version = versions[kind].get(key)
+            supplied = token if token is not None else expected.get(kind, {}).get(key)
+            if not version or supplied != version:
                 raise ValueError("条目或文件不存在，或版本已变化，请刷新")
-            if kind == "files" and reviewed.get(key) != token:
-                changed_files.add(key)
-            if token is None:
-                reviewed.pop(key, None)
+            if kind == "files":
+                if marks.get(key) != token:
+                    changed_files.add(key)
             else:
-                reviewed[key] = token
-            if kind == "items":
                 state["auto_reviewed"].pop(key, None)
-    versions = state["versions"]
-    in_scope = {c["sha"] for c in state["commits"]}
+                prior = partial.pop(key, {})
+                if scope is not None:
+                    active = in_scope.intersection(items[key]["commits"])
+                    target = active.intersection(scope)
+                    if not target:
+                        raise ValueError("条目不在当前筛选范围内")
+                    covered = active if marks.get(key) == version else set()
+                    if prior.get("version") == version:
+                        covered = active.intersection(prior["commits"])
+                    covered = covered | target if token else covered - target
+                    if covered != active:
+                        token = None
+                        if covered:
+                            partial[key] = {
+                                "version": version,
+                                "commits": [c["sha"] for c in state["commits"] if c["sha"] in covered],
+                            }
+            if token is None:
+                marks.pop(key, None)
+            else:
+                marks[key] = token
+    set_partial(state["reviewed"], partial)
     for path, token in candidates.items():
         if not token or versions["files"].get(path) != token:
             raise ValueError("文件版本已变化，请刷新")
@@ -225,6 +287,7 @@ def mark_reviewed(state, changes):
 def sync_file_reviews(state, items):
     auto = state["auto_reviewed"]
     reviewed = state["reviewed"]["items"]
+    partial = dict(state["reviewed"].get("partial", {}))
     current = state["versions"]["files"]
     seen = state["reviewed"]["files"]
     files = {c["sha"]: c["files"] for c in state["commits"]}
@@ -239,8 +302,10 @@ def sync_file_reviews(state, items):
         ):
             if reviewed.get(key) != token:
                 reviewed[key] = auto[key] = token
+            partial.pop(key, None)
         elif key in auto and reviewed.get(key) == auto.pop(key):
             reviewed.pop(key, None)
+    set_partial(state["reviewed"], partial)
 
 
 def refresh_threads(repo, state):
@@ -342,10 +407,13 @@ class Review:
             for note in comments:
                 note.setdefault("replies", [])
                 note.setdefault("outdated", False)
+            reviewed = record.get("reviewed", {"items": {}, "files": {}})
+            if isinstance(reviewed.get("partial"), dict) and not reviewed["partial"]:
+                reviewed.pop("partial", None)
             state = {
                 "items": record["items"],
                 "comments": comments,
-                "reviewed": record.get("reviewed", {"items": {}, "files": {}}),
+                "reviewed": reviewed,
             }
             if write:
                 state["next_id"] = record.get("next_id", max((c["id"] for c in comments), default=0) + 1)
@@ -362,7 +430,9 @@ class Review:
                     if include_stats:
                         state["stats"] = stats
                     state["versions"] = versions(commits, state["items"])
-                    migrated = refresh_threads(self.repo, state)
+                    migrated = migrate_versions(record, state)
+                    if refresh_threads(self.repo, state):
+                        migrated = True
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
                 if not local:
                     raise
@@ -387,7 +457,18 @@ def validate_commit_file(state, sha, path):
 
 def file_diff(repo, state, sha, path):
     validate_commit_file(state, sha, path)
-    return run(repo, "git", "--literal-pathspecs", "show", "--format=", *COMMIT_DIFF_OPTIONS, sha, "--", path)
+    return run(
+        repo,
+        "git",
+        "--no-literal-pathspecs",
+        "show",
+        "--format=",
+        *COMMIT_DIFF_OPTIONS,
+        sha,
+        "--",
+        f":(literal){path}",
+        f":(literal,exclude){path}/",
+    )
 
 
 def file_blob(repo, state, sha, path):

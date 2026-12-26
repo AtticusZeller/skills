@@ -689,6 +689,11 @@
         place-items: center;
         background: white;
       }
+      .review-check input:indeterminate:after {
+        content: '';
+        width: 8px;
+        border-top: 2px solid var(--accent);
+      }
       .review-check input:checked {
         background: var(--accent);
         border-color: var(--accent);
@@ -1922,7 +1927,17 @@
       const marked = (kind, id) =>
         !!data.versions[kind][id] && data.reviewed[kind][id] === data.versions[kind][id]
       const changedSinceReview = (kind, id) => !marked(kind, id) && Object.hasOwn(data.reviewed[kind], id)
-      const isRead = (item) => marked('items', item.id)
+      const complete = (item) => marked('items', item.id)
+      function reviewedCommits(item) {
+        if (complete(item)) return item.commits.filter((sha) => bySha.has(sha))
+        const part = data.reviewed.partial?.[item.id]
+        return part?.version === data.versions.items[item.id] ? part.commits : []
+      }
+      function readIn(item, commits) {
+        const seen = reviewedCommits(item)
+        return commits.length > 0 && commits.every((sha) => seen.includes(sha))
+      }
+      const isRead = (item) => readIn(item, commitsOf(item))
       const fileStatus = (path) =>
         marked('files', path) ? '✓ 已阅' : changedSinceReview('files', path) ? '有新改动' : '标为已阅'
       function fileButton(path, sha) {
@@ -1931,13 +1946,22 @@
           return changedSinceReview('files', path)
             ? '<small class="pill pending">有新改动</small>'
             : '<small class="historical">历史版本</small>'
+        if (
+          selected.size &&
+          data.commits.some((c) => !active(c.sha) && c.files.includes(path)) &&
+          !marked('files', path)
+        )
+          return '<small class="historical" title="切回全部提交，核对完整文件后再标为已阅">仅部分提交</small>'
         return `<button class="file-state" data-action="reviewFile" data-file="${esc(path)}" ${pressed(marked('files', path))}>${fileStatus(path)}</button>`
       }
       function updateProgress() {
         progress()
         document.querySelectorAll('[data-read]').forEach((input) => {
           const item = data.items[Number(input.dataset.read) - 1]
-          input.checked = isRead(item)
+          const sha = input.closest('.entry').dataset.commit
+          const visible = sha ? [sha] : commitsOf(item)
+          input.checked = readIn(item, visible)
+          input.indeterminate = !input.checked && visible.some((s) => reviewedCommits(item).includes(s))
           input.closest('.entry').classList.toggle('done', input.checked)
           input.closest('.entry').querySelector('.updated').hidden = !changedSinceReview('items', item.id)
         })
@@ -1965,30 +1989,56 @@
         document.querySelectorAll('.batch').forEach((btn) => {
           const rows = JSON.parse(btn.dataset.rows).map((n) => data.items[n - 1])
           const count = rows.filter(isRead).length
+          const mixed =
+            count < rows.length &&
+            (count > 0 || rows.some((i) => commitsOf(i).some((sha) => reviewedCommits(i).includes(sha))))
           btn.innerHTML =
             `<span>${count} / ${rows.length}</span>` +
-            icon(count === rows.length ? 'M5 12l4 4L19 6' : count ? 'M6 12h12' : '')
+            icon(count === rows.length ? 'M5 12l4 4L19 6' : mixed ? 'M6 12h12' : '')
           btn.setAttribute(
             'aria-label',
             `${count === rows.length ? '取消已阅' : '整组标为已阅'} · ${rows[0].group} · 已读 ${count} / ${rows.length}`,
           )
           btn.title =
             count === rows.length ? '取消当前筛选下本组的已阅标记' : '标记当前筛选下本组全部条目为已阅'
-          btn.setAttribute('aria-pressed', count && count < rows.length ? 'mixed' : count === rows.length)
+          btn.setAttribute('aria-pressed', mixed ? 'mixed' : count === rows.length)
         })
       }
-      function markReview(items, files, value, coverage) {
+      function markReview(
+        items,
+        files,
+        value,
+        coverage,
+        scope = [...selected].filter((sha) => bySha.has(sha)),
+      ) {
         const edits = { items: {}, files: {} }
+        if (items.length && scope.length) edits.scope = scope
+        if (!value) edits.expected = { items: {}, files: {} }
         for (const [kind, ids] of [
           ['items', items.map((item) => item.id)],
           ['files', files],
         ]) {
           edits[kind] = Object.fromEntries(ids.map((id) => [id, value ? data.versions[kind][id] : null]))
+          if (!value) edits.expected[kind] = Object.fromEntries(ids.map((id) => [id, data.versions[kind][id]]))
           for (const id of ids) {
+            if (kind === 'items' && edits.scope) continue
             if (value) data.reviewed[kind][id] = edits[kind][id]
             else delete data.reviewed[kind][id]
           }
         }
+        if (edits.scope) {
+          const partial = (data.reviewed.partial ??= {})
+          for (const item of items) {
+            const seen = new Set(reviewedCommits(item))
+            const shas = item.commits.filter((sha) => bySha.has(sha))
+            for (const sha of shas) if (scope.includes(sha)) value ? seen.add(sha) : seen.delete(sha)
+            const version = data.versions.items[item.id]
+            if (shas.every((sha) => seen.has(sha))) data.reviewed.items[item.id] = version
+            else delete data.reviewed.items[item.id]
+            if (seen.size && !complete(item)) partial[item.id] = { version, commits: [...seen] }
+            else delete partial[item.id]
+          }
+        } else for (const item of items) if (data.reviewed.partial) delete data.reviewed.partial[item.id]
         if (coverage) {
           edits.coverage = Object.fromEntries([...coverage].map((path) => [path, data.versions.files[path]]))
           edits.files = {}
@@ -2093,7 +2143,7 @@
       }
       function progress() {
         const scope = data.items.filter(inReview)
-        const count = scope.filter(isRead).length
+        const count = scope.filter(complete).length
         $('#ratio').textContent = `${count} / ${scope.length}`
         $('#bar').style.width = `${(count / Math.max(scope.length, 1)) * 100}%`
       }
@@ -2845,7 +2895,10 @@
             const linked = !timeline
               ? []
               : items.filter(
-                  (i) => i.commits.includes(c.sha) && (!annotated || commentsFor(i.id, c.sha).length),
+                  (i) =>
+                    i.commits.includes(c.sha) &&
+                    (!unread || !readIn(i, [c.sha])) &&
+                    (!annotated || commentsFor(i.id, c.sha).length),
                 )
             if (
               !linked.length &&
@@ -2969,17 +3022,18 @@
               .map(([, path]) => path)
             const scope = data.items.filter(inReview)
             const sections = scope.map((item) => ({ diffs: item.files.map((file) => ({ file })) }))
-            const reviewed = scope.map((item) => rows.includes(item) || isRead(item))
+            const reviewed = scope.map((item) => rows.includes(item) || complete(item))
             const available = new Set(paths)
-            const complete = tick
-              ? rows.flatMap((item) => {
-                  const index = scope.indexOf(item)
-                  const before = reviewed.slice()
-                  before[index] = false
-                  return filesViewedByTickingSection(sections, before, index, available)
-                })
-              : []
-            markReview(rows, unique(complete), tick, tick ? available : null)
+            const coveredFiles =
+              tick && !selected.size
+                ? rows.flatMap((item) => {
+                    const index = scope.indexOf(item)
+                    const before = reviewed.slice()
+                    before[index] = false
+                    return filesViewedByTickingSection(sections, before, index, available)
+                  })
+                : []
+            markReview(rows, unique(coveredFiles), tick, tick ? available : null)
             if (unread) {
               redrawAt(button)
               statusToast(`已标记 ${rows.length} 条细节。关闭“未读”可查看或取消。`)
@@ -3189,8 +3243,10 @@
         }
         if (t.dataset.read) {
           const item = data.items[Number(t.dataset.read) - 1]
-          markReview([item], [], t.checked)
-          if (unread) resumeUnread(t)
+          const sha = t.closest('.entry').dataset.commit
+          markReview([item], [], t.checked, null, sha ? [sha] : undefined)
+          if (unread && view === 'history') draw()
+          else if (unread) resumeUnread(t)
           else updateProgress()
         }
         if (t.dataset.pairs) {
@@ -3359,7 +3415,7 @@
                     previous.get(item.id) === JSON.stringify([item.id, item.text, item.commits, item.files]) &&
                     item.files.every((f) => item.commits.includes(data.versions.files[f])),
                 )
-                if (migrate.length) markReview(migrate, [], true)
+                if (migrate.length) markReview(migrate, [], true, null, [])
                 localStorage.removeItem(legacyKey)
               }
             } catch {
