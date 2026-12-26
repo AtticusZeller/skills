@@ -57,7 +57,13 @@ def fixture(root):
             commits=[first, last],
             files=[path, "example.txt"],
         ),
-        dict(common, id="example", text="运行示例。", commits=[last], files=["example.txt"]),
+        dict(
+            common,
+            id="example",
+            text="运行示例。",
+            commits=[last],
+            files=["example.txt"],
+        ),
     ]
     write(root / "summary.json", {"head": last, "items": items})
     run(*cli, "update", "summary.json")
@@ -65,12 +71,87 @@ def fixture(root):
         try:
             url = server.stdout.readline().strip()
             assert urlsplit(url).hostname == "127.0.0.1"
-            yield url, lambda *args: json.loads(run(*cli, *(args or ("comments",)))), first, git
+            yield (
+                url,
+                lambda *args: json.loads(run(*cli, *(args or ("comments",)))),
+                first,
+                git,
+            )
         finally:
             server.terminate()
             server.wait(timeout=10)
     with socket.socket() as sock:
         assert sock.connect_ex(("127.0.0.1", urlsplit(url).port)) != 0
+
+
+def review_by_file(page, url, cli, folder):
+    page.goto(url)
+    topic = page.locator(".intent .batch")
+    expect(topic).to_have_text("0 / 2")
+    expect(page.locator("#meta .counts")).to_have_text("+123−0")
+    expect(page.get_by_role("checkbox", name="第 1 条已读")).to_have_count(0)
+    page.get_by_role("link", name="按文件").click()
+    reader = page.get_by_role("region", name="改后全文")
+    tree = page.locator(".tree-node")
+    example = tree.filter(has_text="example.txt")
+    guide = tree.filter(has_text="使用说明.md")
+    expect(example.locator(".counts")).to_have_text("+2−0")
+    expect(guide.locator(".counts")).to_have_text("+121−0")
+    example.click()
+    expect(reader).to_contain_text("示例内容")
+    expect(reader).not_to_contain_text("diff --git")
+    assert not page.locator(".line-no").count()
+    reviewed = page.locator(".tree-reader .file-state")
+
+    def mark(expected):
+        with page.expect_response("**/api/reviewed") as response:
+            reviewed.click()
+        assert response.value.ok
+        assert set(response.value.json()["items"]) == set(expected)
+        expect(page.locator("#ratio")).to_have_text(f"{len(expected)} / 2")
+
+    mark(["example"])
+    guide.click()
+    expect(reader).to_contain_text("第 119 行")
+    reader.evaluate("el=>el.scrollTo(0,440)")
+    page.get_by_role("button", name="差异", exact=True).click()
+    expect(page.get_by_label("源码差异")).to_contain_text("第 119 行")
+    page.get_by_role("button", name="改后全文", exact=True).click()
+    expect(reader).to_contain_text("第 119 行")
+    assert reader.evaluate("el=>el.scrollTop") == 440
+    mark(["guide", "example"])
+    page.reload()
+    expect(reader).to_contain_text("第 119 行")
+    expect(reviewed).to_have_attribute("aria-pressed", "true")
+    page.screenshot(path=folder / "full.png")
+    mark(["example"])
+    page.get_by_role("link", name="功能清单").click()
+    expect(topic).to_have_text("1 / 2")
+    expect(topic).to_have_attribute("aria-pressed", "mixed")
+    page.locator(".intent .fold").click()
+    first = page.get_by_role("checkbox", name="第 1 条已读")
+    second = page.get_by_role("checkbox", name="第 2 条已读")
+    expect(first).not_to_be_checked()
+    expect(second).to_be_checked()
+    with page.expect_response("**/api/reviewed"):
+        topic.click()
+    expect(first).to_be_checked()
+    expect(second).to_be_checked()
+    expect(topic).to_have_attribute("aria-pressed", "true")
+    with page.expect_response("**/api/reviewed"):
+        first.click()
+    expect(topic).to_have_text("1 / 2")
+    page.get_by_role("link", name="按文件").click()
+    expect(reader).to_contain_text("第 119 行")
+    mark(["example"])
+    example.click()
+    mark(["example"])
+    assert not cli("status")["reviewed"]["files"]
+    page.get_by_role("link", name="功能清单").click()
+    with page.expect_response("**/api/reviewed"):
+        second.click()
+    expect(topic).to_have_text("0 / 2")
+    page.get_by_role("button", name="收起细节").click()
 
 
 def exercise(page, url, comments, first, folder, mobile, traffic):
@@ -91,6 +172,21 @@ def exercise(page, url, comments, first, folder, mobile, traffic):
         return pre.evaluate("el=>el.scrollWidth-el.clientWidth")
 
     page.goto(url)
+    expect(page.locator(".entry")).to_have_count(0)
+    press(button("展开细节"))
+    if not mobile:
+        first_row = page.locator(".bodyline").first
+        page.mouse.move(0, 0)
+        expect(button("批注").first).to_have_css("opacity", "0")
+        rect = first_row.bounding_box()
+        first_row.hover()
+        expect(button("批注").first).to_have_css("opacity", "1")
+        assert first_row.bounding_box() == rect
+        page.mouse.move(0, 0)
+        button("源码 · 2").focus()
+        page.keyboard.press("Tab")
+        expect(button("批注").first).to_be_focused()
+    expect(button("批注").first).to_have_css("opacity", "1")
     press(button("源码 · 2"))
     code = page.get_by_label("源码差异")
     expect(code).to_contain_text("第 119 行")
@@ -98,6 +194,10 @@ def exercise(page, url, comments, first, folder, mobile, traffic):
     capture("wrapped")
     press(button("自动换行"))
     assert overflow(code) > 0
+    code.evaluate("el=>el.scrollLeft=240")
+    assert code.evaluate("el=>el.scrollLeft===240")
+    assert code.locator(".hunk").first.evaluate("el=>el.offsetWidth >= el.parentNode.scrollWidth-1")
+    assert abs(code.locator(".line-no").first.bounding_box()["x"] - code.bounding_box()["x"]) < 2
     press(button("自动换行"))
     assert overflow(code) == 0
     code.hover()
@@ -127,18 +227,27 @@ def exercise(page, url, comments, first, folder, mobile, traffic):
     note.fill("请补充输入示例。")
     page.get_by_label("批注关联的提交").select_option(value=first)
     page.route(
-        "**/api/comments", lambda route: route.fulfill(status=503, json={"error": "连接中断"}), times=1
+        "**/api/comments",
+        lambda route: route.fulfill(status=503, json={"error": "连接中断"}),
+        times=1,
     )
     press(button("保存批注"))
     expect(page.get_by_text("连接中断", exact=False)).to_be_in_viewport()
     capture("failed-save")
+    page.keyboard.press("Escape")
+    page.locator(".intent .fold").click()
+    expect(button("草稿")).to_be_visible()
     page.reload()
-    press(button("批注").first)
+    press(button("批注 · 草稿").first)
     expect(note).to_have_value("请补充输入示例。")
     expect(page.get_by_label("批注关联的提交")).to_have_value(first)
     press(button("保存批注"))
     expect(page.get_by_text("请补充输入示例。", exact=True)).to_be_visible()
     assert [(c["item"], c["commit"], c["body"]) for c in comments()] == [("guide", first, "请补充输入示例。")]
+    press(button("再写一条批注"))
+    note.press("Escape")
+    expect(note).not_to_be_visible()
+    expect(button("再写一条批注")).to_be_focused()
     press(button("标记解决"))
     expect(button("重新打开")).to_be_visible()
     assert comments()[0]["resolved"]
@@ -169,6 +278,8 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
         phone.locator(".batch").tap()
     assert post.value.ok
     expect(phone.locator("#ratio")).to_have_text("2 / 2")
+    if not phone.locator(".entry").count():
+        phone.get_by_role("button", name="展开细节").tap()
     phone.get_by_role("button", name="源码 · 2").tap()
     phone.get_by_role("button", name="批注新文件第 2 行", exact=True).tap()
     composer = phone.locator("#compose")
@@ -204,7 +315,7 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     desktop.screenshot(path=folder / "outdated.png")
     discussion.locator(".jump").click()
     expect(desktop.locator(".current-line")).to_contain_text("第 0 行")
-    expect(desktop.get_by_role("button", name="文件树")).to_have_attribute("aria-pressed", "true")
+    expect(desktop.get_by_role("link", name="按文件")).to_have_class("active")
     expect(desktop.locator(".tree-node")).to_have_count(2)
     desktop.locator(".tree-list summary").first.click()
     expect(desktop.locator(".tree-node").filter(has_text="使用说明.md")).not_to_be_visible()
@@ -222,6 +333,7 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     assert [c["id"] for c in cli()] == [1, 2]
     desktop.get_by_role("link", name="功能清单").click()
     expect(desktop.locator("#ratio")).to_have_text("1 / 2")
+    desktop.get_by_role("button", name="展开细节").click()
     expect(desktop.get_by_role("checkbox", name="第 1 条已读")).not_to_be_checked()
     expect(desktop.get_by_role("checkbox", name="第 2 条已读")).to_be_checked()
     desktop.locator(".group-body").first.wait_for()
@@ -235,8 +347,7 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     expect(desktop.locator(".patch .add mark")).to_have_text("100")
     desktop.screenshot(path=folder / "revised.png")
     desktop.get_by_role("link", name="源码对照").click()
-    desktop.get_by_role("button", name="按主题").click()
-    desktop.get_by_placeholder("搜索编号、说明、文件或批注").fill("example.txt")
+    desktop.get_by_role("searchbox", name="搜索").fill("example.txt")
     expect(desktop.get_by_label("源码差异")).to_contain_text("示例内容")
     desktop.get_by_role("button", name="收起源码").click()
     desktop.get_by_role("button", name="源码 · 2").click()
@@ -272,7 +383,10 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
     desktop.locator("#compose textarea").fill("必须保留的草稿")
     state = cli("status")
     changed = dict(
-        state["items"][0], text="补充目录入口。", commits=[state["head"]], files=["docs/使用说明.md"]
+        state["items"][0],
+        text="补充目录入口。",
+        commits=[state["head"]],
+        files=["docs/使用说明.md"],
     )
     write(root / "edited.json", {"head": state["head"], "items": [changed]})
     cli("update", "edited.json")
@@ -310,9 +424,18 @@ def revisions(browser, phone, url, cli, git, root, folder, traffic):
 def record(page, traffic):
     page.on("pageerror", lambda e: traffic["errors"].append(str(e)))
     page.on("requestfailed", lambda r: traffic["errors"].append([r.url, r.failure]))
-    page.on("console", lambda m: traffic["errors"].append(m.text) if m.type == "error" else None)
-    page.on("request", lambda r: traffic["diff"].append(r.url) if "/api/diff?" in r.url else None)
-    page.on("response", lambda r: traffic["http"].append([r.request.method, r.url, r.status]))
+    page.on(
+        "console",
+        lambda m: traffic["errors"].append(m.text) if m.type == "error" else None,
+    )
+    page.on(
+        "request",
+        lambda r: traffic["diff"].append(r.url) if "/api/diff?" in r.url else None,
+    )
+    page.on(
+        "response",
+        lambda r: traffic["http"].append([r.request.method, r.url, r.status]),
+    )
 
 
 def main():
@@ -340,7 +463,10 @@ def main():
                 folder = out / str(width)
                 folder.mkdir()
                 traffic = {"errors": [], "diff": [], "http": []}
-                with TemporaryDirectory() as tmp, fixture(Path(tmp)) as (url, comments, first, git):
+                with (
+                    TemporaryDirectory() as tmp,
+                    fixture(Path(tmp)) as (url, comments, first, git),
+                ):
                     page = browser.new_page(
                         viewport={"width": width, "height": 844},
                         is_mobile=width == 390,
@@ -354,9 +480,19 @@ def main():
                             expect(page.get_by_role("heading", name="审阅使用说明")).to_be_visible()
                             print(run)
                             return
+                        review_by_file(page, url, comments, folder)
                         metrics = exercise(page, url, comments, first, folder, width == 390, traffic)
                         if width == 390:
-                            revisions(browser, page, url, comments, git, Path(tmp), folder, traffic)
+                            revisions(
+                                browser,
+                                page,
+                                url,
+                                comments,
+                                git,
+                                Path(tmp),
+                                folder,
+                                traffic,
+                            )
                         write(folder / "metrics.json", metrics)
                         expected = [503, 400] if width == 390 else [503]
                         assert [

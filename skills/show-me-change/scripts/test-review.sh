@@ -86,10 +86,16 @@ with TemporaryDirectory() as tmp:
     assert 'init' in missing and 'Traceback' not in missing
     run(*cli, 'init', '--base', 'main', '--head', 'invalid-ref', '--title', 'Example', fail=True)
     assert run(*cli, 'status', fail=True) == missing
-    run(*cli, 'init', '--base', 'main', '--head', 'HEAD', '--title', 'Example')
+    inited = json.loads(run(*cli, 'init', '--base', 'main', '--head', 'HEAD', '--title', 'Example'))
     state = json.loads(run(*cli, '--repo', sibling, 'status'))
     assert (state['review'], state['title'], state['base'], state['head']) == ('test-1', 'Example', base, first)
     assert state['commits'][0]['files'] == [file, 'other']
+    expected_stats = {
+        file: {'additions': 1, 'deletions': 0, 'binary': False},
+        'other': {'additions': 1, 'deletions': 0, 'binary': False},
+    }
+    assert inited['stats'] == state['stats'] == state['commits'][0]['stats'] == expected_stats
+    assert 'auto_reviewed' not in inited and 'next_id' not in inited
     item = dict(id='a', group='A', section='B', text='C', commits=[first], files=[file])
     update(item, dict(item, id='bad', files=['not-in-commit']), fail=True)
     update(dict(item, commits=[base]), fail=True)
@@ -269,6 +275,9 @@ print(result)
     legacy = json.loads(run(*cli, 'status'))
     assert legacy['comments'][0].items() >= dict(old, replies=[], outdated=False).items()
     assert legacy['reviewed'] == {'items': {}, 'files': {}}
+    assert legacy['stats'] == expected_stats and legacy['commits'][0]['stats'] == expected_stats
+    assert legacy['commits'][1]['files'] == [] and legacy['commits'][1]['stats'] == {}
+    assert 'auto_reviewed' not in legacy
     assert legacy['comments'][1].items() >= dict(legacy_line, source_line=1, source_end=1, side='new').items()
     git('switch', '-qc', 'legacy-update')
     (repo / file).write_text('another version\n')
@@ -426,6 +435,293 @@ print(result)
             assert api('/api/state')['comments'] == narrowed['comments']
         finally:
             process.terminate()
+    git('switch', '-qc', 'stats-base', base)
+    (repo / 'keep.txt').write_text('k1\nk2\n')
+    (repo / 'orig.txt').write_text('o1\no2\no3\n')
+    (repo / 'mode.sh').write_text('echo hi\n')
+    (repo / 'to_dir').write_text('was file\n')
+    (repo / 'unchanged.txt').write_text('static\n')
+    git('add', '.')
+    git('commit', '-qm', 'stats base')
+    sbase = git('rev-parse', 'HEAD')
+
+    subrepo = root / 'subrepo'
+    subrepo.mkdir()
+    run('git', '-C', str(subrepo), 'init', '-q', '-b', 'main')
+    run('git', '-C', str(subrepo), 'config', 'user.name', 'Test')
+    run('git', '-C', str(subrepo), 'config', 'user.email', 'test@example.com')
+    (subrepo / 'x.txt').write_text('sub\n')
+    run('git', '-C', str(subrepo), 'add', '.')
+    run('git', '-C', str(subrepo), 'commit', '-qm', 'sub')
+    sub_sha = run('git', '-C', str(subrepo), 'rev-parse', 'HEAD')
+
+    secret_file = root / 'outside-secret.txt'
+    secret_file.write_text('TOP_SECRET_DATA\n')
+
+    git('switch', '-qc', 'stats-side', sbase)
+    (repo / 'side.txt').write_text('s1\ns2\n')
+    git('add', '.')
+    git('commit', '-qm', 'side branch')
+    side_sha = git('rev-parse', 'HEAD')
+
+    git('switch', '-qc', 'stats-topic', sbase)
+    git('commit', '--allow-empty', '-qm', 'empty commit')
+    sc_empty = git('rev-parse', 'HEAD')
+
+    tab_path = 'dir/a\tb 中文.txt'
+    (repo / 'dir').mkdir()
+    (repo / tab_path).write_text('t1\nt2\n')
+    (repo / 'bin.dat').write_bytes(b'\x00\x01\x02\xff')
+    (repo / 'nonutf8.dat').write_bytes(b'\xff\xfe\x80\x81')
+    (repo / 'empty.txt').write_bytes(b'')
+    (repo / 'mode.sh').chmod(0o755)
+    (repo / 'orig.txt').rename(repo / 'moved.txt')
+    (repo / 'ephemeral.txt').write_text('e1\ne2\ne3\n')
+    (repo / 'net.txt').write_text('n1\nn2\n')
+    (repo / 'link_secret').symlink_to(str(secret_file))
+    (repo / 'link_dangling').symlink_to('missing/target')
+    git('add', '-A')
+    git('update-index', '--add', '--cacheinfo', f'160000,{sub_sha},submod')
+    git('commit', '-qm', 'c1 rich')
+    sc1 = git('rev-parse', 'HEAD')
+
+    (repo / 'ephemeral.txt').write_text('e1\ne2-mod\ne3\ne4\n')
+    (repo / 'net.txt').write_text('n1\nn2-mod\nn3\n')
+    (repo / 'to_dir').unlink()
+    (repo / 'to_dir').mkdir()
+    (repo / 'to_dir/child.txt').write_text('child\n')
+    git('add', '-A')
+    git('commit', '-qm', 'c2 modify')
+    sc2 = git('rev-parse', 'HEAD')
+
+    (repo / 'ephemeral.txt').unlink()
+    git('add', '-A')
+    git('commit', '-qm', 'c3 revert ephemeral')
+    sc3 = git('rev-parse', 'HEAD')
+
+    git('merge', '--no-ff', '-qm', 'c4 merge side', 'stats-side')
+    sc4 = git('rev-parse', 'HEAD')
+
+    cli[-1] = 'stats-test'
+    init_stats = json.loads(run(*cli, 'init', '--base', sbase, '--head', 'HEAD', '--title', 'Stats'))
+    commits_by_sha = {c['sha']: c for c in init_stats['commits']}
+    assert commits_by_sha[sc_empty]['files'] == [] and commits_by_sha[sc_empty]['stats'] == {}
+    assert commits_by_sha[sc1]['stats'][tab_path] == {'additions': 2, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc1]['stats']['bin.dat'] == {'additions': 0, 'deletions': 0, 'binary': True}
+    assert commits_by_sha[sc1]['stats']['mode.sh'] == {'additions': 0, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc1]['stats']['orig.txt'] == {'additions': 0, 'deletions': 3, 'binary': False}
+    assert commits_by_sha[sc1]['stats']['moved.txt'] == {'additions': 3, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc1]['stats']['ephemeral.txt'] == {'additions': 3, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc1]['stats']['net.txt'] == {'additions': 2, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc2]['stats']['ephemeral.txt'] == {'additions': 2, 'deletions': 1, 'binary': False}
+    assert commits_by_sha[sc2]['stats']['net.txt'] == {'additions': 2, 'deletions': 1, 'binary': False}
+    assert commits_by_sha[sc3]['stats']['ephemeral.txt'] == {'additions': 0, 'deletions': 4, 'binary': False}
+    assert commits_by_sha[side_sha]['stats']['side.txt'] == {'additions': 2, 'deletions': 0, 'binary': False}
+    assert commits_by_sha[sc4]['stats'] == {'side.txt': {'additions': 2, 'deletions': 0, 'binary': False}}
+    assert 'ephemeral.txt' not in init_stats['stats']
+    assert init_stats['stats']['net.txt'] == {'additions': 3, 'deletions': 0, 'binary': False}
+    assert init_stats['stats'][tab_path] == {'additions': 2, 'deletions': 0, 'binary': False}
+    assert init_stats['stats']['bin.dat'] == {'additions': 0, 'deletions': 0, 'binary': True}
+    assert init_stats['stats']['mode.sh'] == {'additions': 0, 'deletions': 0, 'binary': False}
+    assert init_stats['stats']['orig.txt'] == {'additions': 0, 'deletions': 3, 'binary': False}
+    assert init_stats['stats']['moved.txt'] == {'additions': 3, 'deletions': 0, 'binary': False}
+    assert init_stats['stats']['side.txt'] == {'additions': 2, 'deletions': 0, 'binary': False}
+    assert tab_path in commits_by_sha[sc1]['files']
+
+    update(
+        dict(id='i_one', group='G', section='S', text='one', commits=[sc1], files=[tab_path]),
+        dict(id='i_two', group='G', section='S', text='two', commits=[sc1, sc2], files=[tab_path, 'net.txt']),
+        dict(id='i_exp', group='G', section='S', text='exp', commits=[sc1, sc2], files=[tab_path, 'net.txt']),
+        dict(id='i_empty', group='G', section='S', text='empty', commits=[sc_empty], files=[]),
+        dict(id='i_side', group='G', section='S', text='side', commits=[sc4], files=['side.txt']),
+        head=sc4,
+    )
+    db_path = repo / '.git/show-me-change/stats-test.sqlite3'
+    db = sqlite3.connect(db_path)
+    with db:
+        rec = json.loads(db.execute('SELECT data FROM review WHERE id=1').fetchone()[0])
+        rec.pop('auto_reviewed', None)
+        rec['items'].append(
+            dict(id='i_unknown', group='G', section='S', text='ghost', commits=[sc1], files=[tab_path, 'ghost.txt'])
+        )
+        db.execute('UPDATE review SET data=? WHERE id=1', (json.dumps(rec),))
+    db.close()
+
+    real_git = shutil.which('git')
+    git_log_file = root / 'git-calls.log'
+    git_wrap_dir = root / 'git-bin'
+    git_wrap_dir.mkdir()
+    git_wrap = git_wrap_dir / 'git'
+    git_wrap.write_text(
+        f"#!/usr/bin/env python3\n"
+        f"import os, sys\n"
+        f"with open({str(git_log_file)!r}, 'a') as f:\n"
+        f"    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        f"os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n"
+    )
+    git_wrap.chmod(0o755)
+    serve_env = dict(os.environ, PATH=str(git_wrap_dir) + os.pathsep + os.environ['PATH'])
+
+    def take_git_calls():
+        if not git_log_file.exists():
+            return []
+        lines = git_log_file.read_text().splitlines()
+        git_log_file.write_text('')
+        return lines
+
+    with sp.Popen([*cli, 'serve', '--port', '0'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL,
+                  text=True, env=serve_env) as process:
+        try:
+            server = urlsplit(process.stdout.readline().strip())
+            take_git_calls()
+
+            st = api('/api/state')
+            calls = take_git_calls()
+            assert sum(c.startswith('log ') and '--numstat' in c for c in calls) == 1, calls
+            assert sum(c.startswith('diff ') and '--numstat' in c for c in calls) == 1, calls
+            assert st['stats'] == init_stats['stats']
+
+            assert api('/api/state')['stats'] == init_stats['stats']
+            calls = take_git_calls()
+            assert not any(c.startswith(('log ', 'diff ')) for c in calls), calls
+
+            file_ep = '/api/file?'
+            assert api(file_ep + urlencode(dict(commit=sc1, file=tab_path))) == {
+                'content': 't1\nt2\n', 'binary': False, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc1, file='net.txt'))) == {
+                'content': 'n1\nn2\n', 'binary': False, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc2, file='net.txt'))) == {
+                'content': 'n1\nn2-mod\nn3\n', 'binary': False, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc1, file='empty.txt'))) == {
+                'content': '', 'binary': False, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc3, file='ephemeral.txt'))) == {
+                'content': None, 'binary': False, 'deleted': True
+            }
+            assert api(file_ep + urlencode(dict(commit=sc2, file='to_dir'))) == {
+                'content': None, 'binary': False, 'deleted': True
+            }
+            assert api(file_ep + urlencode(dict(commit=sc1, file='bin.dat'))) == {
+                'content': None, 'binary': True, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc1, file='nonutf8.dat'))) == {
+                'content': None, 'binary': True, 'deleted': False
+            }
+            sym = api(file_ep + urlencode(dict(commit=sc1, file='link_secret')))
+            assert sym == {'content': str(secret_file), 'binary': False, 'deleted': False}
+            assert 'TOP_SECRET_DATA' not in (sym['content'] or '')
+            assert api(file_ep + urlencode(dict(commit=sc1, file='link_dangling'))) == {
+                'content': 'missing/target', 'binary': False, 'deleted': False
+            }
+            assert api(file_ep + urlencode(dict(commit=sc1, file='submod'))) == {
+                'content': None, 'binary': False, 'deleted': False
+            }
+            api(file_ep + urlencode(dict(commit=sbase, file='keep.txt')), code=400)
+            api(file_ep + urlencode(dict(commit=sc1, file='unchanged.txt')), code=400)
+            api(file_ep + urlencode(dict(commit=sc1, file='../outside-secret.txt')), code=400)
+            api(file_ep + urlencode(dict(commit=sc1, file='*')), code=400)
+            api(file_ep + urlencode(dict(commit=sc1)), code=400)
+            api(file_ep + urlencode(dict(commit=sc1, file=tab_path)), code=403, Host='example.org')
+            api(file_ep + urlencode(dict(commit=sc1, file=tab_path)), code=403, Origin='https://example.org')
+
+            api(diff + urlencode(dict(commit=sc1, file=tab_path)))
+            api(comments, dict(item='', commit=sc1, body='cache check'))
+            calls = take_git_calls()
+            assert not any('--numstat' in c or c.startswith(('log ', 'diff ')) for c in calls), calls
+
+            v = st['versions']
+            r = api('/api/reviewed', {'items': {'i_exp': v['items']['i_exp']}})
+            assert set(r) == {'items', 'files'} and r['items'] == {'i_exp': v['items']['i_exp']}
+
+            r = api('/api/reviewed', {'files': {tab_path: v['files'][tab_path]}})
+            assert r['items'] == {'i_exp': v['items']['i_exp'], 'i_one': v['items']['i_one']}
+            assert 'i_two' not in r['items'] and 'i_empty' not in r['items'] and 'i_unknown' not in r['items']
+
+            r = api('/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
+            assert r['items'] == {
+                'i_exp': v['items']['i_exp'],
+                'i_one': v['items']['i_one'],
+                'i_two': v['items']['i_two'],
+            }
+
+            r = api('/api/reviewed', {'files': {'net.txt': None}})
+            assert r['items'] == {'i_exp': v['items']['i_exp'], 'i_one': v['items']['i_one']}
+
+            api('/api/reviewed', {'items': {'i_one': v['items']['i_one']}})
+            r = api('/api/reviewed', {'files': {tab_path: None}})
+            assert r['items'] == {'i_exp': v['items']['i_exp'], 'i_one': v['items']['i_one']}
+
+            with ThreadPoolExecutor(2) as pool:
+                f_a = pool.submit(api, '/api/reviewed', {'files': {tab_path: v['files'][tab_path]}})
+                f_b = pool.submit(api, '/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
+                f_a.result()
+                f_b.result()
+            cur_rev = api('/api/state')['reviewed']
+            assert cur_rev['files'][tab_path] == v['files'][tab_path]
+            assert cur_rev['files']['net.txt'] == v['files']['net.txt']
+            assert cur_rev['items']['i_two'] == v['items']['i_two']
+
+            r = api('/api/reviewed', {'items': {'i_two': None}})
+            assert 'i_two' not in r['items']
+            assert 'i_two' not in api('/api/state')['reviewed']['items']
+            r = api('/api/reviewed', {'files': {'side.txt': v['files']['side.txt']}})
+            assert r['items']['i_side'] == v['items']['i_side'] and 'i_two' not in r['items']
+            late = dict(id='late', group='G', section='S', text='late', commits=[sc4], files=['side.txt'])
+            update(late, head=sc4)
+            live = api('/api/state')
+            assert live['reviewed']['items']['late'] == live['versions']['items']['late']
+            update(dict(late, text='revised'), head=sc4)
+            live = api('/api/state')
+            assert live['reviewed']['items']['late'] != live['versions']['items']['late']
+            assert 'i_two' not in live['reviewed']['items']
+            api('/api/reviewed', {'files': {'side.txt': None}})
+            assert 'late' not in api('/api/state')['reviewed']['items']
+            r = api('/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
+            assert 'i_two' not in r['items']
+            api('/api/reviewed', {'files': {'net.txt': None}})
+            r = api('/api/reviewed', {'files': {'net.txt': v['files']['net.txt']}})
+            assert r['items']['i_two'] == v['items']['i_two']
+
+            (repo / 'net.txt').write_text('n1\nn2-mod\nn3\nn4\n')
+            git('add', '.')
+            git('commit', '-qm', 'c5 touch net')
+            sc5 = git('rev-parse', 'HEAD')
+            take_git_calls()
+            assert api(file_ep + urlencode(dict(commit=sc5, file='net.txt'))) == {
+                'content': 'n1\nn2-mod\nn3\nn4\n', 'binary': False, 'deleted': False
+            }
+            assert '+n4' in api(diff + urlencode(dict(commit=sc5, file='net.txt')))['diff']
+            calls = take_git_calls()
+            assert not any('--numstat' in c or c.startswith('diff ') for c in calls), calls
+
+            st5 = api('/api/state')
+            calls = take_git_calls()
+            assert sum(c.startswith('log ') and '--numstat' in c for c in calls) == 1, calls
+            assert sum(c.startswith('diff ') and '--numstat' in c for c in calls) == 1, calls
+            assert st5['stats']['net.txt'] == {'additions': 4, 'deletions': 0, 'binary': False}
+            v5 = st5['versions']
+            assert st5['reviewed']['items']['i_two'] != v5['items']['i_two']
+            r = api('/api/reviewed', {'files': {tab_path: None}})
+            assert 'i_two' not in r['items'] and 'i_exp' in r['items']
+            r = api('/api/reviewed', {'files': {tab_path: v5['files'][tab_path]}})
+            assert 'i_two' not in r['items']
+            r = api('/api/reviewed', {'files': {'net.txt': v5['files']['net.txt']}})
+            assert r['items']['i_two'] == v5['items']['i_two']
+
+            run(*cli, 'init', '--base', sc4, '--head', 'HEAD', '--title', 'Stats narrowed')
+            st_nar = api('/api/state')
+            assert [c['sha'] for c in st_nar['commits']] == [sc5]
+            assert st_nar['stats'] == {'net.txt': {'additions': 1, 'deletions': 0, 'binary': False}}
+            api('/api/reviewed', {'items': {'i_two': None}, 'files': {'net.txt': None}})
+            r = api('/api/reviewed', {'files': {'net.txt': sc5}})
+            assert 'i_two' not in r['items']
+        finally:
+            process.terminate()
+
+    git('switch', '-q', 'topic')
     assert not git('status', '--porcelain')
     print('show-me-change: CLI + HTTP OK')
 PY

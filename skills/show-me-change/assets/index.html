@@ -11,82 +11,99 @@
     <style>
       :root {
         --paper: #fff;
-        --bg: #f5f6f7;
-        --ink: #1c282d;
-        --sub: #5c6973;
-        --hair: #dfe3e5;
-        --pine: #086958;
-        --tint: #e6f3ee;
-        --hot: #975009;
-        --warm: #fff0d9;
-        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+        --ink: #22242b;
+        --sub: #585e69;
+        --faint: #666b76;
+        --hair: #e9e9ed;
+        --wash: #f6f6f8;
+        --selected: #efeff4;
+        --accent: #5656b8;
+        --tint: #efeffc;
+        --hot: #9b5614;
+        --warm: #fff6e6;
+        --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+        --body:
+          14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC',
+          'Microsoft YaHei', sans-serif;
+        --top: 48px;
+        --sticky: 104px;
+        --gutter: clamp(18px, 3vw, 56px);
       }
       * {
         box-sizing: border-box;
       }
+      [hidden] {
+        display: none !important;
+      }
       body {
         margin: 0;
         color: var(--ink);
-        background: var(--bg);
-        font:
-          14px/1.6 system-ui,
-          'PingFang SC',
-          'Microsoft YaHei',
-          sans-serif;
+        background: var(--paper);
+        font: var(--body);
         overflow-wrap: anywhere;
+        -webkit-font-smoothing: antialiased;
       }
       button,
-      input,
       select,
+      input,
       textarea {
         font: inherit;
         color: inherit;
-      }
-      button,
-      a,
-      summary,
-      input[type='checkbox'] {
-        cursor: pointer;
-      }
-      button,
-      a {
-        color: inherit;
-        text-decoration: none;
+        min-width: 0;
       }
       button,
       select,
       input[type='search'],
       textarea {
-        background: var(--paper);
-        border: 1px solid var(--hair);
-        border-radius: 7px;
-        padding: 6px 11px;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 5px 9px;
       }
       button,
-      select {
+      summary,
+      select,
+      a,
+      input[type='checkbox'],
+      .review-check {
+        cursor: pointer;
+      }
+      button,
+      select,
+      summary {
         font-size: 13px;
+        line-height: 1.55;
+        color: var(--sub);
+      }
+      button {
         white-space: nowrap;
       }
       button:hover,
-      a:hover,
-      summary:hover {
-        color: var(--pine);
+      summary:hover,
+      select:hover,
+      .views a:hover {
+        background: var(--wash);
+        color: var(--ink);
+      }
+      button[aria-pressed='true'],
+      button[aria-expanded='true']:not(.fold) {
+        color: var(--accent);
         background: var(--tint);
       }
       button:disabled {
-        opacity: 0.5;
-        cursor: wait;
+        opacity: 0.6;
+        cursor: default;
       }
       :focus-visible {
-        outline: 2px solid var(--pine);
-        outline-offset: 2px;
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
       }
       input[type='checkbox'] {
-        accent-color: var(--pine);
-        width: 16px;
-        height: 16px;
-        flex: none;
         margin: 0;
+        accent-color: var(--accent);
+        width: 15px;
+        height: 15px;
+        flex: none;
       }
       h1,
       h2,
@@ -94,11 +111,21 @@
       p {
         margin: 0;
       }
+      h2,
+      h3,
+      strong,
+      b {
+        font-weight: 600;
+      }
+      a {
+        text-decoration: none;
+        color: inherit;
+      }
       small,
       .muted,
       time {
-        color: var(--sub);
         font-size: 12px;
+        color: var(--sub);
       }
       code,
       .num,
@@ -107,10 +134,10 @@
         font-variant-numeric: tabular-nums;
       }
       code {
-        background: #edf1f3;
+        font-size: 0.92em;
+        padding: 1px 4px;
+        background: var(--wash);
         border-radius: 4px;
-        padding: 2px 4px;
-        font-size: 0.9em;
       }
       svg {
         width: 16px;
@@ -118,782 +145,860 @@
         vertical-align: -3px;
         fill: none;
         stroke: currentColor;
-        stroke-width: 1.6;
+        stroke-width: 1.65;
         stroke-linecap: round;
         stroke-linejoin: round;
+        flex: none;
       }
       .row {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 8px;
         flex-wrap: wrap;
       }
       .push {
         margin-left: auto;
       }
-      .solid,
-      .solid:hover {
-        background: var(--pine);
-        color: white;
-        border-color: var(--pine);
-      }
       .quiet {
-        background: none;
-        border-color: transparent;
         padding: 4px 7px;
+      }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 28px;
+        height: 28px;
+        padding: 0 6px;
         color: var(--sub);
       }
-      .on,
-      button[aria-pressed='true'] {
-        color: var(--pine);
-        background: var(--tint);
-        border-color: transparent;
+      .solid,
+      .solid:hover {
+        background: #5254b7;
+        color: #fff;
+        border: 1px solid #4c4da5;
+      }
+      .solid:hover {
+        background: #43459d;
       }
       .pill {
-        border-radius: 6px;
-        padding: 3px 7px;
+        border-radius: 4px;
+        padding: 2px 6px;
         font-size: 12px;
         background: var(--tint);
-        color: var(--pine);
-        white-space: nowrap;
+        color: var(--accent);
       }
-      .pending {
+      .pending,
+      .changed,
+      .fresh {
         color: var(--hot);
         background: var(--warm);
       }
-      header {
-        background: var(--paper);
-        border-bottom: 1px solid var(--hair);
+      .updated {
+        margin-left: 8px;
       }
       .wrap {
-        width: min(1440px, 94%);
+        max-width: 1580px;
         margin: auto;
+        padding-inline: var(--gutter);
+      }
+      header {
+        border-bottom: 1px solid var(--hair);
+        background: var(--paper);
+        position: sticky;
+        top: 0;
+        z-index: 12;
       }
       .brand {
-        height: 58px;
+        height: var(--top);
         gap: 10px;
+      }
+      .brand b {
+        letter-spacing: -0.35px;
+        font:
+          600 14px/1.4 system-ui,
+          sans-serif;
       }
       .mark {
         display: grid;
         place-items: center;
-        width: 30px;
-        height: 30px;
-        border-radius: 9px;
-        background: var(--pine);
+        width: 22px;
+        height: 22px;
+        background: #282932;
         color: white;
+        border-radius: 6px;
       }
       .mark svg {
-        width: 21px;
-        height: 21px;
-      }
-      .brand b {
-        font-size: 16px;
-        letter-spacing: -0.5px;
+        width: 17px;
+        height: 17px;
+        stroke-width: 1.9;
       }
       .slash {
-        color: #b3babd;
+        color: #a5a6af;
+      }
+      #reviewKey {
+        font: 12px var(--mono);
+        max-width: 22vw;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        white-space: nowrap;
       }
       .views {
-        background: var(--bg);
-        padding: 3px;
-        border-radius: 9px;
+        align-self: stretch;
         display: flex;
-        gap: 2px;
+        align-items: stretch;
+        gap: 20px;
       }
       .views a {
-        padding: 5px 14px;
-        color: var(--sub);
-        border-radius: 6px;
-        font-size: 13px;
-      }
-      .views .active {
-        background: var(--paper);
-        box-shadow: 0 1px 3px #10212c24;
-        color: var(--ink);
-        font-weight: 600;
-      }
-      .hero {
-        padding: 26px 0 19px;
         display: flex;
         align-items: center;
-        gap: 20px;
+        border-bottom: 2px solid transparent;
+        padding: 2px 2px 0;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .views a:hover {
+        background: none;
+      }
+      .views .active {
+        color: var(--ink);
+        border-color: var(--ink);
+        font-weight: 500;
+      }
+      #inbox {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-left: 10px;
+      }
+      #inbox strong {
+        font: 12px var(--mono);
+        color: var(--accent);
+      }
+      .hero {
+        padding: 24px 0 12px;
+        display: flex;
+        align-items: center;
         justify-content: space-between;
+        gap: 24px;
       }
       h1 {
-        font-size: clamp(20px, 2vw, 26px);
-        letter-spacing: -0.6px;
-        line-height: 1.4;
-        margin-bottom: 7px;
+        font-size: 21px;
+        line-height: 1.5;
+        font-weight: 600;
+        letter-spacing: -0.4px;
       }
       .meta {
-        font-size: 13px;
+        margin-top: 5px;
         color: var(--sub);
+        font-size: 12px;
+        gap: 14px;
+      }
+      .meta code {
+        background: none;
+        padding: 0;
+        font-size: 12px;
+        color: var(--faint);
       }
       .progress {
-        min-width: 145px;
+        min-width: 140px;
       }
       .track {
-        height: 5px;
-        background: #dce3e3;
-        border-radius: 6px;
-        margin-top: 8px;
+        height: 3px;
+        background: var(--hair);
+        border-radius: 4px;
         overflow: hidden;
+        margin-top: 7px;
       }
       .track i {
         display: block;
         height: 100%;
-        background: var(--pine);
-      }
-      .live:before {
-        content: '';
-        display: inline-block;
-        background: currentColor;
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        margin-right: 6px;
-        vertical-align: 2px;
+        background: var(--accent);
       }
       #toolbar {
-        margin-bottom: 17px;
-        position: relative;
+        gap: 5px;
+        position: sticky;
+        top: calc(var(--top) + 1px);
+        padding: 7px 0 10px;
+        border-bottom: 1px solid var(--hair);
+        background: var(--paper);
+        z-index: 9;
       }
-      #q {
-        min-width: 165px;
-        width: 26%;
-        padding-left: 12px;
+      #toolbar button,
+      .picker summary {
         font-size: 13px;
+        line-height: 20px;
       }
       .picker {
         position: relative;
       }
-      .picker summary {
+      summary {
+        user-select: none;
         list-style: none;
-        border: 1px solid var(--hair);
+        border-radius: 5px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .picker summary {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: -7px;
+        padding: 5px 7px;
+      }
+      .picker summary svg:last-child {
+        width: 13px;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 9px;
+        background: var(--wash);
+        border-radius: 6px;
+        color: var(--faint);
+        margin-inline: 6px;
+        width: clamp(175px, 21vw, 275px);
+      }
+      .search:focus-within {
+        box-shadow: 0 0 0 1px var(--accent);
         background: var(--paper);
-        border-radius: 7px;
-        padding: 6px 12px;
+      }
+      #q {
+        width: 100%;
         font-size: 13px;
+        line-height: 20px;
+        outline: none;
+        padding: 5px 0;
+        color: var(--ink);
+        border: none;
+      }
+      #q::placeholder {
+        color: var(--faint);
       }
       .popover {
         position: absolute;
-        top: 42px;
+        z-index: 10;
+        top: 36px;
         left: 0;
-        z-index: 6;
         border: 1px solid var(--hair);
-        border-radius: 11px;
-        background: var(--paper);
-        box-shadow: 0 12px 40px #0a1d2a20;
-        width: min(490px, 84vw);
-        padding: 10px;
+        background: white;
+        box-shadow:
+          0 8px 25px #1e21321a,
+          0 1px 4px #1e21320a;
+        border-radius: 10px;
+        padding: 8px;
         max-height: 65vh;
         overflow: auto;
+        width: min(480px, 89vw);
       }
       .choice {
         display: flex;
-        align-items: start;
-        gap: 10px;
-        padding: 9px 6px;
-        border-radius: 6px;
+        align-items: baseline;
+        gap: 9px;
+        padding: 8px;
         cursor: pointer;
+        border-radius: 6px;
       }
       .choice:hover {
-        background: var(--bg);
-      }
-      .choice input {
-        margin-top: 3px;
+        background: var(--wash);
       }
       .choice b {
-        font-weight: 500;
         font-size: 13px;
+        font-weight: 500;
       }
       .choice code {
-        color: var(--pine);
+        font-size: 12px;
       }
-      #notice:not(:empty) {
-        background: var(--warm);
+      #notice:not(:empty),
+      .save-error:not(:empty) {
+        padding: 7px 10px;
+        margin-block: 8px;
         color: var(--hot);
-        padding: 12px;
-        border-radius: 7px;
-        margin: 12px 0;
+        background: var(--warm);
+        border-radius: 5px;
+      }
+      #loading,
+      .empty {
+        padding-block: 65px;
+        color: var(--sub);
+        text-align: center;
       }
       .layout {
         display: grid;
-        grid-template-columns: 236px minmax(0, 1fr);
-        gap: 24px;
+        grid-template-columns: clamp(205px, 19vw, 290px) minmax(0, 1fr);
         align-items: start;
-        padding-bottom: 90px;
+        gap: clamp(24px, 4vw, 68px);
+        padding: 24px 0 84px;
       }
       aside {
         position: sticky;
-        top: 16px;
-        max-height: calc(100vh - 32px);
+        top: calc(var(--sticky) + 16px);
+        max-height: calc(100dvh - var(--sticky) - 38px);
         overflow: auto;
+        scrollbar-width: thin;
       }
-      aside h3,
-      .eyebrow {
-        color: var(--sub);
+      aside h3 {
+        margin: 2px 10px 10px;
+        color: var(--faint);
         font-size: 12px;
-        font-weight: 600;
-        margin: 5px 8px 9px;
+        font-weight: 500;
       }
       aside a {
         display: flex;
         align-items: baseline;
-        padding: 9px 8px;
-        gap: 8px;
-        border-radius: 7px;
-        color: var(--sub);
+        gap: 9px;
+        padding: 7px 10px;
         font-size: 13px;
+        color: var(--sub);
+        border-radius: 6px;
+        line-height: 1.6;
       }
       aside a span:nth-child(2) {
         flex: 1;
       }
+      aside a:hover {
+        background: var(--wash);
+        color: var(--ink);
+      }
+      aside .num,
+      aside small,
+      .bodyline > .num,
+      .pick .num {
+        color: var(--faint);
+        font: 12px var(--mono);
+      }
       aside a.current {
-        color: var(--pine);
-        font-weight: 600;
-        background: var(--tint);
+        color: var(--ink);
+        box-shadow: inset 2px 0 var(--accent);
+        font-weight: 500;
+      }
+      aside a.current .num {
+        color: var(--accent);
       }
       aside .tiny {
-        border-top: 1px solid var(--hair);
-        padding-top: 14px;
-        margin: 18px 8px;
+        margin: 10px;
       }
       main,
-      .split > div,
       .card,
-      .entry {
+      .split > div,
+      .entry,
+      .description {
         min-width: 0;
       }
       .card,
-      .empty {
-        background: var(--paper);
-        border: 1px solid var(--hair);
-        border-radius: 12px;
-        margin: 0 0 17px;
-        scroll-margin: 18px;
+      .entry,
+      .discussion,
+      .patch-tools,
+      .patch pre > span {
+        scroll-margin-block: calc(var(--sticky) + 10px) 16px;
       }
-      .empty {
-        padding: 34px 24px;
-        text-align: center;
-        color: var(--sub);
+      main > .card {
+        max-width: 960px;
+      }
+      main > .card + .card,
+      .timeline article + article {
+        margin-top: 24px;
+        padding-top: 22px;
+        border-top: 1px solid var(--hair);
       }
       .topic {
-        padding: 17px 23px 14px;
-        border-bottom: 1px solid var(--hair);
+        gap: 10px;
+        align-items: center;
       }
       .topic h2 {
-        font-size: 18px;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.6;
         letter-spacing: -0.25px;
         flex: 1;
-        min-width: 145px;
+        min-width: 0;
       }
-      .topic .num {
-        color: var(--pine);
-        font-size: 15px;
-        font-weight: 600;
-      }
-      .topic + .files {
-        padding-top: 9px;
-        padding-bottom: 0;
-      }
-      .group-body {
-        padding-bottom: 9px;
-      }
-      .section {
-        margin: 0 23px;
+      .fold > .num {
+        font-size: 13px;
+        min-width: 22px;
+        color: var(--faint);
       }
       .topic .batch {
-        color: var(--pine);
-        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        min-height: 30px;
+        padding: 3px 8px;
+        font-weight: 400;
       }
-      .topic .batch:disabled {
-        cursor: default;
+      .batch span {
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--sub);
+        min-width: 4ch;
+      }
+      [data-action='hide'] svg {
+        transform: rotate(180deg);
+      }
+      .fold[aria-expanded='false'] svg {
+        transform: rotate(-90deg);
+      }
+      .topic + .files {
+        margin-left: 32px;
+      }
+      .files {
+        margin-top: 3px;
+      }
+      .files summary,
+      .tree-list summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        font-size: 12px;
+        color: var(--sub);
+        width: fit-content;
+      }
+      .files summary {
+        margin-left: 0;
+      }
+      .files summary:before,
+      .tree-list summary:before {
+        content: '';
+        width: 5px;
+        height: 5px;
+        border: solid currentColor;
+        border-width: 1.4px 1.4px 0 0;
+        transform: rotate(45deg);
+        flex: none;
+        margin: 0 3px 0 1px;
+      }
+      details[open] > summary:before {
+        transform: rotate(135deg) translate(-1px, 1px);
+      }
+      .files .bucket {
+        font-size: 12px;
+        margin: 10px 0 3px;
+        color: var(--sub);
       }
       .file-row {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        min-height: 32px;
         gap: 8px;
-        min-height: 34px;
       }
-      .file-row .path {
-        flex: 1;
-        min-width: 0;
+      .path,
+      .jump {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: left;
+        font: 12px/1.6 var(--mono);
+        padding: 4px 6px;
+        max-width: 100%;
       }
       .file-state {
         font-size: 12px;
-        font-weight: 500;
-        white-space: nowrap;
-        color: var(--sub);
-      }
-      .file-state[aria-pressed='true'] {
-        color: var(--pine);
-        background: var(--tint);
-      }
-      .changed {
-        color: var(--hot);
-        background: var(--warm);
-      }
-      .patch .filename {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .filename > span {
-        min-width: 0;
-        flex: 1;
-      }
-      .topic .fold {
-        font-size: 13px;
-      }
-      .note-context {
-        font-size: 13px;
-        color: var(--sub);
-        padding-left: 9px;
-        border-left: 2px solid var(--hair);
-        margin: 8px 0;
-      }
-      .path {
-        cursor: pointer;
+        flex: none;
+        min-height: 28px;
+        padding: 3px 6px;
       }
       .section h3 {
+        font-weight: 500;
         font-size: 13px;
-        font-weight: 600;
-        color: var(--pine);
-        padding: 17px 0 6px;
+        line-height: 22px;
+        margin: 20px 0 5px 32px;
+        color: var(--sub);
       }
       .entry {
-        border-bottom: 1px solid #edf0f2;
-        padding: 12px 0;
-        scroll-margin: 18px;
-      }
-      .entry:last-child {
-        border-bottom: none;
+        padding-block: 3px;
       }
       .bodyline {
         display: flex;
-        gap: 12px;
-        align-items: flex-start;
+        gap: 10px;
+        align-items: baseline;
+        position: relative;
+        border-radius: 6px;
+        padding: 6px 0;
+      }
+      .bodyline:hover,
+      .bodyline:focus-within {
+        background: var(--wash);
+        box-shadow:
+          -6px 0 var(--wash),
+          6px 0 var(--wash);
       }
       .bodyline > .num {
-        padding: 3px 0;
-        color: var(--sub);
-        min-width: 21px;
+        min-width: 22px;
       }
-      .review-check {
-        display: grid;
-        place-items: center;
-        width: 36px;
-        height: 36px;
-        margin: -5px -8px 0 0;
-        cursor: pointer;
-        border-radius: 7px;
-      }
-      .review-check:hover {
-        background: var(--tint);
-      }
-      .pick[data-done]::after {
-        content: '✓';
-        color: var(--pine);
+      .description {
+        flex: 1;
+        font-size: 15px;
+        text-wrap: pretty;
+        line-height: 1.8;
       }
       .text {
-        flex: 1;
-        line-height: 1.85;
-        font-size: 15px;
+        display: inline-block;
+        max-width: 100%;
+        vertical-align: top;
+      }
+      .text code {
+        background: #f3f3f6;
+        color: #404451;
       }
       .done .text {
         color: var(--sub);
       }
       .tools {
-        margin: 6px 0 0 25px;
-        gap: 5px;
+        display: flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 1px;
+        min-width: 99px;
+        justify-content: end;
+        margin: -2px 0 -3px;
       }
-      .tools button {
+      .tools .icon-btn,
+      .commit > .row > .comment {
         font-size: 12px;
-      }
-      .tools button svg {
-        margin-right: 4px;
-      }
-      .files {
-        padding: 2px 23px 12px;
-        font-size: 13px;
+        padding: 0 5px;
         color: var(--sub);
       }
-      .files summary {
-        padding: 8px 0;
-      }
-      .files .bucket {
-        font-size: 12px;
-        font-weight: 600;
+      .tools .icon-btn:hover,
+      .commit > .row > .comment:hover {
+        background: #e6e6ec;
         color: var(--ink);
-        margin: 10px 0 3px;
       }
-      .path {
-        text-align: left;
-        overflow-wrap: anywhere;
-        white-space: normal;
-        display: block;
-        max-width: 100%;
-        font: 12px/1.7 var(--mono);
-        background: transparent;
-        border: none;
-        padding: 3px 5px;
-        color: var(--sub);
+      .comment.has-notes {
+        color: var(--accent);
+      }
+      .review-check {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        flex: none;
+        border-radius: 6px;
+      }
+      .review-check:hover {
+        background: #e6e6ec;
+      }
+      .review-check input {
+        appearance: none;
+        border: 1.35px solid #adb0ba;
+        border-radius: 4px;
+        display: grid;
+        place-items: center;
+        background: white;
+      }
+      .review-check input:checked {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .review-check input:checked:after {
+        content: '';
+        width: 7px;
+        height: 4px;
+        border: solid white;
+        border-width: 0 0 1.6px 1.6px;
+        transform: translateY(-1px) rotate(-45deg);
+      }
+      @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+        :is(.intent, .timeline)
+          .bodyline:not(:hover, :focus-within)
+          .icon-btn:not([aria-expanded='true'], .has-notes),
+        .commit:not(:hover, :focus-within) > .row > .comment:not([aria-expanded='true'], .has-notes) {
+          opacity: 0;
+        }
       }
       .patch,
       .thread {
-        margin: 10px 0 3px 25px;
         border: 1px solid var(--hair);
         border-radius: 8px;
         overflow: hidden;
+        margin: 8px 0 12px 32px;
+      }
+      .patch-tools {
+        padding: 6px 9px;
+        background: #fafafb;
+        border-bottom: 1px solid var(--hair);
+        gap: 4px;
       }
       .patch select,
       form select {
-        max-width: 100%;
         min-width: 0;
         flex: 1;
-        font: 12px var(--mono);
-        padding: 7px;
-      }
-      .patch .row,
-      form {
-        padding: 10px;
-        background: #f8fafb;
+        max-width: 100%;
+        font: 12px/1.6 var(--mono);
+        padding: 5px 6px;
+        color: var(--ink);
+        text-overflow: ellipsis;
       }
       .patch pre {
         max-height: 470px;
         overflow: auto;
         margin: 0;
-        padding: 8px 0 12px;
-        font: 12px/1.72 var(--mono);
+        padding: 6px 0;
+        font: 12.5px/1.7 var(--mono);
         tab-size: 4;
+        scrollbar-width: thin;
+        scrollbar-color: #cdd0d7 transparent;
       }
       .patch pre > span {
         display: flex;
         padding-right: 10px;
       }
-      .patch pre b {
-        font-weight: inherit;
+      .patch pre > span > b {
+        font-weight: 400;
         min-width: 0;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
-      .patch.nowrap pre > span {
-        min-width: 100%;
-        width: max-content;
+      .patch.nowrap pre {
+        display: grid;
+        grid-template-columns: minmax(max-content, 1fr);
       }
-      .patch.nowrap pre b {
+      .patch.nowrap pre > :is(.discussion, #compose) {
+        max-width: calc(100cqw - 24px);
+        position: sticky;
+        left: 10px;
+      }
+      .patch {
+        container-type: inline-size;
+      }
+      .patch.nowrap pre > span > b {
+        flex-shrink: 0;
         white-space: pre;
       }
       .patch mark {
         color: inherit;
-        border-radius: 3px;
-        padding: 1px 0;
+        border-radius: 2px;
       }
       .add mark {
-        background: #a4e8ba;
+        background: #bdebc9;
       }
       .del mark {
-        background: #ffc1c0;
+        background: #ffcecc;
       }
+      .add {
+        background: #ebf9ee;
+      }
+      .del {
+        background: #fff0ef;
+      }
+      .hunk {
+        color: #5c6892;
+        background: #f2f5fc;
+      }
+      .gutter,
       .line-no {
+        position: sticky;
+        left: 0;
+        background: var(--paper);
         font: inherit;
+        font-size: 11.5px;
         border: 0;
-        background: transparent;
         flex: none;
-        min-width: 4.5ch;
-        padding: 0 5px;
-        margin-right: 6px;
+        min-width: 5.4ch;
+        padding: 0 12px 0 4px;
+        margin-right: 4px;
+        box-shadow: 4px 0 var(--paper);
         text-align: right;
-        color: var(--sub);
+        color: var(--faint);
         user-select: none;
         border-radius: 0;
-        border-right: 1px solid #0001;
+        border-right: 1px solid #1515260c;
+      }
+      .add .line-no,
+      .del .line-no {
+        background: inherit;
       }
       .line-no:hover,
-      .line-no:focus-visible {
-        background: var(--pine);
-        color: white;
+      .line-no:focus-visible,
+      .patch .line-no[data-noted] {
+        background: var(--tint);
+        color: var(--accent);
       }
+      .gutter::before,
       .line-no::before {
         content: attr(data-number);
       }
       .line-no:hover::before,
       .line-no:focus-visible::before {
-        content: '＋';
+        content: '+';
       }
-      .patch pre > span:has(.line-no:hover) {
-        box-shadow: inset 3px 0 var(--pine);
-      }
-      .patch pre > span:not(:has(button)) {
+      .patch pre > span:not(:has(button, .gutter)) {
         padding-left: 10px;
       }
-      .patch .row {
-        gap: 6px;
-        border-bottom: 1px solid var(--hair);
-      }
-      .patch .row button {
-        padding: 6px 8px;
-      }
-      .patch .filename {
-        flex: 1 0 100%;
-        font: 12px/1.5 var(--mono);
-        color: var(--sub);
-      }
-      .add {
-        color: #12563b;
-        background: #e4f7e9;
-      }
-      .del {
-        color: #932c29;
-        background: #fdebea;
-      }
-      .hunk {
-        color: #335a8b;
-        background: #edf4ff;
-      }
-      .thread {
-        box-shadow: 0 3px 10px #10212c08;
-      }
-      .thread > div {
-        padding: 12px;
-        border-bottom: 1px solid var(--hair);
-      }
-      .save-error:not(:empty) {
-        display: block;
-        color: var(--hot);
-        background: var(--warm);
-        padding: 8px;
-        border-radius: 6px;
-        margin: 6px 0;
-      }
-      .saved-quote {
-        margin: 8px 0;
-        padding: 8px;
-        border-radius: 7px;
-        background: var(--bg);
-      }
-      .saved-quote p {
-        white-space: pre-wrap;
-        padding: 0 8px;
-      }
-      .thread .reply {
-        margin: 12px 0 0 12px;
-        padding: 8px 0 0 12px;
-        border-left: 2px solid var(--hair);
-      }
-      .thread-actions {
-        margin-top: 8px;
-      }
-      .discussion .row {
-        gap: 7px;
-      }
-      .byline {
-        font-size: 12px;
-        color: var(--sub);
-      }
-      .discussion strong,
-      .reply strong {
-        font-size: 13px;
-      }
-      .avatar {
-        display: inline-grid;
-        place-items: center;
-        min-width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        background: var(--tint);
-        font-weight: 600;
-        color: var(--pine);
-        font-size: 12px;
-      }
-      #compose {
-        margin: 8px 0 10px;
-        border: 1px solid #9fbab5;
-        border-radius: 10px;
-        background: var(--paper);
-        box-shadow: 0 2px 6px #10212c0c;
-        white-space: normal;
-        font: 14px/1.5 system-ui;
-        color: var(--ink);
-        overflow-wrap: anywhere;
-        position: sticky;
-        left: 0;
-      }
-      #compose form {
-        background: transparent;
-        padding: 10px 13px;
-      }
-      #compose textarea {
-        min-height: 80px;
-        margin: 7px 0;
-        border: 0;
-        outline: 0;
-        padding: 4px;
-        resize: vertical;
-        background: transparent;
-      }
-      #compose blockquote {
-        margin: 4px 0;
-        max-height: 4em;
-      }
-      #recoverCommit {
-        display: block;
-        width: 100%;
-        max-width: 100%;
-        margin-block: 6px;
-      }
-      #compose:focus-within {
-        border-color: var(--pine);
-      }
-      .patch pre > .discussion {
-        white-space: normal;
-        font: 14px/1.5 system-ui;
-        color: var(--ink);
-        margin: 7px 10px;
-        border: 1px solid var(--hair);
-        border-radius: 8px;
-        padding: 10px;
-        position: sticky;
-        left: 0;
-        background: white;
-      }
-      .discussion p {
-        white-space: pre-wrap;
-        margin-top: 6px;
-      }
-      .jump {
-        font: 12px var(--mono);
-        color: var(--pine);
-        text-align: left;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        max-width: 100%;
-        margin: 6px 0;
-        padding: 4px 6px;
-      }
-      .current-line {
-        box-shadow: inset 3px 0 var(--pine);
-        background: #f0f7ff;
+      .patch[data-mode='diff'] pre > span:not([data-line]):not(.hunk) {
+        color: var(--faint);
+        font-size: 11.5px;
       }
       .patch pre:has(.loading) {
         min-height: min(470px, 52vh);
       }
-      .patch pre .loading {
-        color: var(--sub);
+      .loading {
+        font-style: normal;
         padding: 12px;
+        color: var(--sub);
       }
-      .topic .batch {
-        font-variant-numeric: tabular-nums;
-      }
-      blockquote {
-        white-space: pre-wrap;
-        margin: 10px 0;
-        padding: 7px 10px;
-        max-height: 20dvh;
-        overflow: auto;
-        border-left: 3px solid var(--pine);
-        font-size: 13px;
-        background: var(--bg);
-        border-radius: 0 6px 6px 0;
-      }
-      #toast:not(:empty) {
-        position: fixed;
-        bottom: 24px;
-        left: 50%;
-        transform: translateX(-50%);
-        padding: 8px 16px;
-        background: #243c38;
-        color: white;
-        z-index: 9;
-        border-radius: 7px;
-        pointer-events: none;
-      }
-      #annotate {
-        position: fixed;
-        background: #223139;
-        color: white;
-        box-shadow: 0 4px 14px #15262c33;
-        border: 0;
-        z-index: 10;
-        padding: 9px 13px;
-      }
-      .thread .danger {
-        color: #9b3037;
-      }
-      .patch .line-no[data-noted] {
-        background: var(--pine);
-        color: white;
-      }
-      .thread p {
-        white-space: pre-wrap;
-        margin-top: 5px;
-      }
-      textarea {
-        width: 100%;
-        resize: vertical;
-        display: block;
-        min-height: 80px;
-        margin-bottom: 8px;
-        font-size: 14px;
+      .current-line {
+        box-shadow: inset 3px 0 var(--accent);
+        background: var(--tint);
       }
       .split {
         display: grid;
-        grid-template-columns: minmax(280px, 40fr) minmax(0, 60fr);
-        gap: 16px;
+        grid-template-columns: minmax(285px, 30fr) minmax(0, 70fr);
+        gap: 24px;
         align-items: start;
       }
-      .split > .card {
-        position: sticky;
-        top: 12px;
-        max-height: calc(100vh - 24px);
-        overflow: auto;
+      #panel[data-layout='split'] .layout {
+        padding-top: 14px;
+        gap: 12px;
+        padding-bottom: 12px;
       }
-      .split .tools,
-      .split .patch,
-      .split .thread,
-      .commit .patch,
-      .commit .thread {
-        margin-left: 0;
+      .split > div:first-child,
+      .split > article {
+        overflow: auto;
+        max-height: calc(100dvh - 212px);
+        scrollbar-width: thin;
+        scrollbar-color: #cccdd4 transparent;
+      }
+      .split > div:first-child {
+        overscroll-behavior: contain;
+        padding-right: 12px;
+        border-right: 1px solid var(--hair);
+      }
+      .split > article {
+        padding: 3px 7px 8px;
+      }
+      .split .topic h2 {
+        font-size: 15px;
+        flex: initial;
+      }
+      .split .topic small {
+        color: var(--faint);
       }
       .split .entry {
-        padding: 15px 18px;
+        padding: 7px 0 0;
       }
-      .split .patch pre {
-        max-height: 52vh;
+      .split .patch,
+      .split .thread {
+        margin-left: 0;
+      }
+      .split .patch pre,
+      .split .patch pre:has(.loading) {
+        max-height: clamp(245px, calc(100dvh - 425px), 68vh);
+      }
+      .split .patch pre:has(.loading) {
+        min-height: clamp(245px, calc(100dvh - 425px), 68vh);
+      }
+      .tree-node[aria-pressed='true'],
+      .pick[aria-pressed='true'] {
+        background: var(--selected);
+        color: var(--ink);
+        font-weight: 500;
       }
       .pick {
+        display: flex;
+        gap: 10px;
+        padding: 10px 9px;
+        align-items: baseline;
         width: 100%;
         text-align: left;
         white-space: normal;
-        font-size: 14px;
-        padding: 11px;
-        border: 0;
-        border-radius: 0;
-        border-bottom: 1px solid var(--hair);
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
+        line-height: 1.7;
+        min-height: 36px;
+        scroll-margin-top: 44px;
       }
       .pick span {
         flex: 1;
+        min-width: 0;
       }
-      .commit {
-        padding: 18px 22px;
+      .pick[data-done]::after {
+        content: '✓';
+        color: var(--accent);
+      }
+      .tree-list {
+        font-size: 13px;
+        padding-bottom: 10px;
+      }
+      .tree-list summary {
+        width: 100%;
+        font:
+          500 13px/1.6 system-ui,
+          sans-serif;
+        min-height: 30px;
+      }
+      .tree-list summary small {
+        margin-left: auto;
+        font: 11px var(--mono);
+      }
+      .tree-list details > div {
+        margin-left: 11px;
+        border-left: 1px solid var(--hair);
+        padding-left: 6px;
+      }
+      .tree-node {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        text-align: left;
+        gap: 5px;
+        white-space: normal;
+        padding: 6px 8px;
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      .tree-node .name {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .tree-node small {
+        font-size: 11px;
+        color: var(--accent);
+      }
+      .tree-reader .file-tip {
+        font-size: 12px;
+        color: var(--sub);
+        margin: 4px 0 6px;
+      }
+      .tree-reader .patch {
+        margin-top: 0;
+      }
+      .tree-reader .patch pre {
+        max-height: calc(100dvh - 325px);
+      }
+      .related {
+        padding: 8px 0;
+        line-height: 1.85;
+      }
+      .related summary {
+        font-size: 14px;
+      }
+      .related ol {
+        padding-left: 30px;
+        margin-top: 8px;
+      }
+      .related li {
+        padding: 4px;
+      }
+      .commit > .row > .comment {
+        margin-left: auto;
       }
       .commit h2 {
-        font-size: 17px;
-        margin: 8px 0;
+        font-size: 16px;
+        margin: 5px 0;
       }
-      .commit .entry {
-        margin-top: 5px;
+      .commit > .row > code {
+        font-size: 12px;
       }
-      .commit .files {
-        padding: 5px 0;
+      .timeline,
+      .history {
+        max-width: 960px;
       }
       .timeline {
-        padding-left: 22px;
-        border-left: 2px solid #ceddd8;
+        padding-left: 24px;
+        border-left: 1px solid var(--hair);
         margin-left: 6px;
       }
       .timeline .card {
@@ -902,350 +1007,728 @@
       .timeline .card:before {
         content: '';
         position: absolute;
-        background: var(--pine);
-        box-shadow: 0 0 0 4px var(--bg);
+        background: var(--paper);
+        border: 2px solid #aeaeb9;
+        box-shadow: 0 0 0 5px white;
         border-radius: 50%;
-        height: 10px;
-        width: 10px;
-        left: -29px;
-        top: 25px;
+        height: 6px;
+        width: 6px;
+        left: -30px;
+        top: 10px;
       }
-      .history {
-        padding: 15px 20px;
+      .timeline article + article:before {
+        top: 32px;
+      }
+      .commit .files {
+        margin-block: 4px 10px;
+      }
+      .commit .thread {
+        margin-left: 0;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 70px;
+        resize: vertical;
+        padding: 8px;
+        font-size: 14px;
+      }
+      form {
+        padding: 10px 12px;
+      }
+      form select {
+        color: var(--sub);
+      }
+      form textarea {
+        margin-bottom: 6px;
+        border: 0;
+        padding: 4px;
+        outline: 0;
+      }
+      form textarea:focus-visible {
+        outline: none;
+      }
+      #compose,
+      .thread {
+        background: var(--paper);
+        border-radius: 8px;
+      }
+      .thread:focus-within,
+      #compose:focus-within {
+        border-color: #aaaadd;
+        box-shadow: 0 0 0 2px #6366c00c;
+      }
+      #compose {
+        border: 1px solid var(--hair);
+        margin: 8px 0;
+        white-space: normal;
+        font: var(--body);
+        color: var(--ink);
+        position: sticky;
+        left: 0;
+        overflow-wrap: anywhere;
+      }
+      #compose .row,
+      #compose > form {
+        gap: 6px;
+      }
+      #compose-title {
+        font-size: 13px;
+        font-weight: 500;
+      }
+      #compose #anchor {
+        font-size: 12px;
+      }
+      #compose textarea {
+        margin-top: 8px;
+      }
+      #compose blockquote {
+        max-height: 4em;
+      }
+      #recoverCommit {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        margin-block: 6px;
+      }
+      .patch pre #compose {
+        margin-inline: 10px;
+        scroll-margin: 0;
+      }
+      .patch pre #compose blockquote {
+        display: none;
+      }
+      .patch pre #compose textarea {
+        min-height: 55px;
+      }
+      .thread > .discussion,
+      .patch pre > .discussion {
+        padding: 14px 16px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font: var(--body);
+        color: var(--ink);
+      }
+      .thread > .discussion {
+        border-bottom: 1px solid var(--hair);
+      }
+      .thread > .discussion:last-child {
+        border-bottom: 0;
+      }
+      .patch pre > .discussion {
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        margin: 8px 10px;
+        position: sticky;
+        left: 0;
+        background: white;
+      }
+      .discussion .reply {
+        margin: 12px 0 0 6px;
+        padding: 0 0 0 14px;
+        border-left: 2px solid var(--hair);
+      }
+      .thread-actions {
+        margin-top: 10px;
+        gap: 4px;
+      }
+      .thread-actions button {
+        font-size: 12px;
+      }
+      .discussion strong,
+      .reply strong {
+        font-size: 13px;
+      }
+      .byline {
+        font-size: 12px;
+        color: var(--sub);
+      }
+      .avatar {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        box-shadow: inset 2px 0 var(--accent);
+        font-weight: 500;
+        color: var(--ink);
+        font-size: 12px;
+      }
+      .discussion p,
+      .saved-quote p {
+        white-space: pre-wrap;
+        margin-top: 6px;
+        line-height: 1.75;
+      }
+      .jump {
+        color: var(--accent);
+        margin-top: 7px;
+        padding: 3px 0;
+      }
+      blockquote,
+      .note-context {
+        white-space: pre-wrap;
+        margin: 9px 0;
+        padding: 3px 10px;
+        max-height: 20dvh;
+        overflow: auto;
+        border-left: 2px solid #d2d2dc;
+        font-size: 13px;
+        color: var(--sub);
+      }
+      @media (min-width: 781px) {
+        .intent .saved-quote,
+        .timeline .saved-quote {
+          margin-left: 32px;
+        }
+      }
+      .saved-quote {
+        padding: 8px 10px;
+        background: var(--wash);
+        margin: 6px 0;
+        border-radius: 6px;
+      }
+      .inbox-head {
+        margin-bottom: 24px;
+      }
+      .inbox-head h2 {
+        font-size: 17px;
+      }
+      .history h3 {
+        font-size: 14px;
+        font-weight: 500;
+        max-width: 85ch;
+        margin: 5px 0 12px;
       }
       .history .thread {
         margin-left: 0;
       }
-      #loading {
-        padding: 70px;
-        text-align: center;
-        color: var(--sub);
+      .danger {
+        color: #ab4040;
       }
-      [hidden] {
-        display: none !important;
+      #toast:not(:empty),
+      #annotate {
+        position: fixed;
+        background: #24252b;
+        color: #fff;
+        box-shadow: 0 3px 12px #24253222;
+        z-index: 20;
+        font-size: 13px;
+        line-height: 20px;
+        padding: 7px 12px;
+        border-radius: 7px;
+      }
+      #toast:not(:empty) {
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: none;
       }
       @media (max-width: 1040px) {
         .layout {
-          grid-template-columns: 190px minmax(0, 1fr);
-          gap: 14px;
+          grid-template-columns: 185px minmax(0, 1fr);
+          gap: 20px;
         }
-        .layout.wide {
-          grid-template-columns: 1fr;
+        .split {
+          gap: 10px;
         }
-        .wide aside {
-          display: none;
+        .views {
+          gap: 10px;
         }
-        .views a {
-          padding: 5px 9px;
+        .brand {
+          gap: 8px;
+        }
+        .split > article {
+          padding-inline: 2px;
         }
       }
       @media (max-width: 780px) {
-        .patch select,
-        form select {
-          flex-basis: 100%;
-          min-height: 40px;
+        :root {
+          --gutter: 14px;
+          --sticky: 12px;
         }
-        .patch .row button,
-        form button,
-        .tools button,
-        .path,
-        .files summary {
-          min-height: 40px;
-        }
-        .patch [data-action='hide'],
-        form .quiet {
-          margin-left: auto;
-        }
-        .patch pre {
-          max-height: min(55dvh, 470px);
-        }
-        .review-check {
-          height: 42px;
-          width: 42px;
-          margin: -8px -10px 0 0;
-        }
-        .review-check input {
-          width: 19px;
-          height: 19px;
-        }
-        #q,
-        textarea {
-          font-size: 16px;
-        }
-        .hero {
-          align-items: flex-start;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .progress {
-          width: 100%;
-        }
-        .layout,
-        .split {
-          display: block;
-        }
-        .split > .card {
+        header,
+        #toolbar {
           position: static;
-          max-height: unset;
-        }
-        .split > div:first-child {
-          max-height: 38vh;
-          overflow: auto;
-          margin-bottom: 10px;
-        }
-        aside {
-          display: none;
         }
         .brand {
           height: auto;
-          padding: 10px 0;
+          padding-block: 9px 0;
+          gap: 6px;
         }
         .brand .views {
           order: 5;
           width: 100%;
+          justify-content: space-around;
+          margin: 4px 0 0;
+          gap: 0;
         }
         .views a {
-          flex: 1;
+          display: block;
           text-align: center;
+          flex: 1;
+          padding: 6px;
         }
         .brand .slash,
         #reviewKey {
           display: none;
         }
-        .topic,
-        .commit {
-          padding: 14px;
+        #inbox {
+          margin-left: auto;
         }
-        .topic h2 {
-          font-size: 16px;
+        .hero {
+          display: block;
+          padding: 15px 0 8px;
         }
-        .section {
-          margin: 0 14px;
+        h1 {
+          font-size: 18px;
         }
-        .files {
-          padding: 2px 14px 10px;
+        .progress {
+          margin: 10px 0 3px;
         }
-        .tools,
-        .patch,
-        .thread {
-          margin-left: 0;
-        }
-        #q {
-          flex: 1;
-        }
-        #toolbar .push {
-          margin-left: 0;
-        }
-        .popover {
-          left: 0;
-        }
-        .bodyline {
-          gap: 8px;
-        }
-        .text {
-          font-size: 14px;
-        }
-        .views {
-          margin-left: 0;
-        }
-      }
-      @media (min-width: 781px) {
-        header {
-          position: sticky;
-          top: 0;
-          z-index: 12;
+        .track {
+          margin-top: 3px;
         }
         #toolbar {
-          position: sticky;
-          top: 58px;
-          z-index: 9;
-          background: var(--bg);
-          padding: 10px 0;
-          margin-bottom: 8px;
+          padding: 6px 0;
+          gap: 3px;
+        }
+        .search {
+          flex: 1;
+          min-width: 140px;
+        }
+        .picker summary {
+          font-size: 12px;
+        }
+        #q,
+        textarea {
+          font-size: 16px;
+        }
+        #q::placeholder {
+          font-size: 12px;
+        }
+        .layout,
+        .split {
+          display: block;
+        }
+        .layout {
+          padding: 16px 0;
+        }
+        .split > article {
+          max-height: none;
+        }
+        .split > div:first-child {
+          max-height: 34dvh;
+          border: none;
+          border-bottom: 1px solid var(--hair);
+          padding: 0 0 6px;
+          margin-bottom: 12px;
         }
         aside {
-          top: 128px;
-          max-height: calc(100dvh - 150px);
-        }
-        .card,
-        .entry {
-          scroll-margin-top: 128px;
-        }
-        .split {
-          grid-template-columns: minmax(260px, 34fr) minmax(0, 66fr);
-        }
-        .split > div:first-child {
-          overflow: auto;
-          max-height: calc(100dvh - 254px);
-          scrollbar-gutter: stable;
-          overscroll-behavior: contain;
-          border: 1px solid var(--hair);
-          border-radius: 12px;
-          background: white;
-        }
-        .split > div:first-child .card {
-          border: none;
-          margin: 0;
-        }
-        .split > .card {
-          position: static;
-          max-height: calc(100dvh - 254px);
-        }
-        .split .patch pre {
-          max-height: clamp(250px, calc(100dvh - 548px), 62vh);
-        }
-        .split .patch pre:has(.loading) {
-          min-height: clamp(250px, calc(100dvh - 548px), 62vh);
-        }
-        .split .topic {
-          padding: 12px 16px;
-        }
-        .split .entry {
-          padding: 9px 14px;
-        }
-        .split .patch .filename {
-          font-size: 12px;
-        }
-        .split .patch .row {
-          padding: 8px;
-        }
-        .pick {
-          font-size: 13px;
-          line-height: 1.6;
-        }
-        .split .pick[aria-pressed='true'] {
-          box-shadow: inset 3px 0 var(--pine);
-        }
-        .split .pick {
-          border-radius: 0;
-        }
-        .view-hint {
-          color: var(--sub);
-          font-size: 12px;
-        }
-        .thread-actions .quiet:hover {
-          color: var(--pine);
-        }
-        .review-check {
-          width: 34px;
-          height: 34px;
-        }
-        .entry:hover .text {
-          color: var(--ink);
-        }
-        .patch pre #compose {
-          scroll-margin: 0;
-          margin: 4px 8px;
-        }
-        .patch pre #compose blockquote {
           display: none;
         }
-        .patch pre #compose form {
-          padding: 8px 12px;
+        .topic {
+          gap: 3px;
         }
-        .patch pre #compose textarea {
-          min-height: 68px;
+        .topic h2 {
+          min-width: 0;
+          font-size: 16px;
+        }
+        .topic .batch {
+          margin-left: auto;
+        }
+        .topic + .files,
+        .section h3 {
+          margin-left: 0;
+        }
+        .bodyline {
+          flex-wrap: wrap;
+          gap: 4px 6px;
+        }
+        .description {
+          font-size: 14px;
+          flex: 1;
+          min-width: calc(100% - 40px);
+        }
+        .tools {
+          flex-basis: 100%;
+          margin: -3px 0;
+          gap: 3px;
+        }
+        .tools .icon-btn,
+        .review-check,
+        .commit > .row > .comment {
+          min-width: 38px;
+          height: 38px;
+        }
+        .review-check input {
+          width: 18px;
+          height: 18px;
+        }
+        .files summary,
+        .path,
+        .tree-node {
+          min-height: 35px;
+        }
+        .thread,
+        .patch {
+          margin-left: 0;
+        }
+        .patch select,
+        form select {
+          flex-basis: 100%;
+          min-height: 38px;
+        }
+        .patch-tools .icon-btn,
+        form button {
+          min-height: 36px;
         }
         .patch pre,
-        .split > div:first-child {
-          scrollbar-color: #c6ccce transparent;
-          scrollbar-width: thin;
+        .split .patch pre,
+        .tree-reader .patch pre {
+          max-height: 48dvh;
         }
-        #compose,
-        .discussion,
-        .patch .row,
-        .patch pre > span {
-          scroll-margin-block: 130px 20px;
+        .patch pre,
+        .split .patch pre:has(.loading) {
+          min-height: 0;
+        }
+        .timeline {
+          margin-left: 0;
+          padding-left: 12px;
+        }
+        .timeline .card:before {
+          left: -18px;
         }
       }
-      .tree-tools {
-        display: flex;
-        gap: 3px;
-        position: sticky;
-        top: 0;
-        padding: 8px;
-        background: var(--paper);
-        border-bottom: 1px solid var(--hair);
-        z-index: 1;
-      }
-      .tree-tools button {
-        flex: 1;
-      }
-      .tree-list {
-        padding: 6px 8px 14px;
-        font-size: 13px;
-      }
-      .tree-list summary {
-        padding: 6px 5px;
-        user-select: none;
+      .search kbd {
         color: var(--sub);
-      }
-      .tree-list summary small {
-        float: right;
-        font: 11px var(--mono);
-        margin: 3px 0 0 8px;
-      }
-      .tree-list details > div {
-        border-left: 1px solid var(--hair);
-        margin-left: 10px;
-        padding-left: 7px;
-      }
-      .tree-node {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        text-align: left;
-        white-space: normal;
-        background: none;
-        border: none;
-        padding: 6px 8px;
-      }
-      .tree-node .name {
-        flex: 1;
-        min-width: 0;
-      }
-      .tree-node small {
-        color: var(--pine);
         font-size: 11px;
       }
-      .tree-node .fresh {
-        color: var(--hot);
+      .search:has(input:not(:placeholder-shown)) kbd,
+      .search:focus-within kbd {
+        visibility: hidden;
       }
-      .tree-reader {
-        padding: 13px;
+      #panel[data-layout='inbox'] main {
+        width: min(900px, 100%);
       }
-      .tree-reader h2 {
+      .history .thread,
+      .history .thread > .discussion {
+        border: 0;
+        padding: 0;
+        box-shadow: none;
+        overflow: visible;
+      }
+      .history .thread-actions {
+        margin-left: -7px;
+      }
+      .thread:has(#compose:not([hidden])) > form {
+        display: none;
+      }
+      .discussion .byline code {
+        background: none;
+        color: var(--faint);
+      }
+      .thread-actions {
+        margin-left: -7px;
+      }
+      .commit > .row:has(.comment) {
+        min-height: 30px;
+      }
+      #compose .row:first-child {
+        line-height: 20px;
+      }
+      #compose #anchor:empty {
+        display: none;
+      }
+      @media (min-width: 781px) {
+        .hero {
+          padding-block: 18px 8px;
+        }
+        .topic + .files {
+          margin-top: 1px;
+        }
+        .layout {
+          padding-top: 19px;
+        }
+        .tree-node {
+          padding-block: 5px;
+        }
+        .split > div:first-child,
+        .split > article {
+          max-height: calc(100dvh - 204px);
+        }
+      }
+      .counts {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font: 12px/1.6 var(--mono);
+        white-space: nowrap;
+        color: var(--sub);
+        font-variant-numeric: tabular-nums;
+      }
+      .counts span:first-child {
+        color: #157344;
+      }
+      .counts span + span {
+        color: #b03b3b;
+      }
+      .file-row .path {
+        margin-right: auto;
+        min-width: 0;
+      }
+      .file-modes {
+        display: flex;
+        gap: 3px;
+      }
+      .file-modes button {
+        padding: 4px 7px;
+        font-size: 12px;
+      }
+      .file-modes button[aria-pressed='true'],
+      .patch-tools [data-action='wrap'][aria-pressed='true'] {
+        color: var(--ink);
+        background: #eaeaef;
+      }
+      .related .done {
+        color: var(--sub);
+      }
+      .related .done::after {
+        content: ' ✓';
+        color: var(--accent);
+      }
+      #panel[data-layout='outline']:has(.layout.wide) {
+        max-width: 1010px;
+        margin-inline: auto;
+      }
+      #panel[data-layout='outline'] .layout.wide main > article {
+        max-width: none;
+      }
+      .intent .topic:hover {
+        background: var(--wash);
+        box-shadow:
+          -6px 0 var(--wash),
+          6px 0 var(--wash);
+        border-radius: 6px;
+      }
+      .intent .topic:has(.batch[aria-pressed='true']) h2 {
+        color: var(--sub);
+        font-weight: 400;
+      }
+      .intent .topic .fold > svg {
+        margin-left: -4px;
+      }
+      .tree-heading {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 8px 10px;
+        gap: 6px;
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .tree-heading small {
+        font-variant-numeric: tabular-nums;
+      }
+      .tree-node [data-tree-file]:not(:empty) {
+        margin-left: 4px;
+      }
+      .patch-tools .historical {
+        white-space: nowrap;
+        background: var(--selected);
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .patch .absent {
+        padding: 15px;
+        white-space: normal;
+        font: var(--body);
+      }
+      .patch .absent button {
+        color: var(--accent);
+      }
+      .patch-tools small {
+        white-space: nowrap;
+      }
+      #panel[data-layout='outline'] .layout.wide main {
+        max-width: 1010px;
+        width: 100%;
+        margin-inline: auto;
+      }
+      .intent .topic h2 {
         font-size: 16px;
+        font-weight: 500;
       }
-      .tree-reader .related {
+      .intent .topic:hover .batch svg {
+        border-color: var(--accent);
+      }
+      .intent .topic {
+        flex-wrap: nowrap;
+        gap: 10px;
+      }
+      .intent .fold {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        width: 100%;
+        text-align: left;
+        padding: 7px 0;
+        white-space: normal;
+        font: inherit;
+        color: inherit;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+      }
+      .intent .fold:hover {
+        background: none;
+        color: var(--accent);
+      }
+      .fold svg {
+        align-self: center;
+        color: var(--sub);
+      }
+      .intent .batch {
+        background: none;
+        color: var(--sub);
+        gap: 12px;
+        min-height: 40px;
+      }
+      .batch svg {
+        width: 17px;
+        height: 17px;
+        border: 1.3px solid #a4a8b2;
+        border-radius: 5px;
+        stroke-width: 2.2;
+      }
+      .batch[aria-pressed='true'] svg {
+        color: white;
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+      .batch:hover svg {
+        border-color: var(--accent);
+      }
+      main > .intent + .intent {
+        margin-top: 10px;
+        padding-top: 10px;
+      }
+      .intent:has(.group-body) {
+        padding-bottom: 14px;
+      }
+      .intent .note-count {
+        color: var(--accent);
+        white-space: nowrap;
+      }
+      .intent .group-body {
+        margin-top: 9px;
+      }
+      .intent .section + .section {
+        border-top: 1px solid var(--wash);
+        margin-top: 8px;
+      }
+      .intent .section h3 {
         margin-top: 12px;
-        line-height: 1.8;
+        font-weight: 550;
       }
-      .tree-reader .patch pre {
-        max-height: calc(100dvh - 430px);
+      .patch-tools select {
+        field-sizing: content;
+        flex: 0 1 auto;
+        margin-right: auto;
+        max-width: 100%;
+        width: auto;
       }
-      .tree-reader .patch {
-        margin-top: 0;
+      .thread select {
+        max-width: min(100%, 380px);
       }
-      .tree-reader .note-context {
-        font-size: 14px;
+      .thread .more {
+        margin: 4px 0 0;
       }
-      .tree-reader .patch pre:has(.loading) {
-        min-height: clamp(200px, 40vh, 460px);
+      .thread:has(#compose:not([hidden])) > .more {
+        display: none;
       }
-      .tree-reader ol {
-        padding-left: 26px;
+      #selection.scoped {
+        color: var(--accent);
+        background: var(--tint);
       }
-      .tree-reader li {
-        margin-bottom: 6px;
+      @media (min-width: 781px) {
+        .split.file-view {
+          grid-template-columns: clamp(300px, 25vw, 365px) minmax(0, 1fr);
+        }
+        .patch-tools {
+          flex-wrap: nowrap;
+        }
+        .patch-tools select {
+          min-width: 75px;
+        }
+        .bodyline + #compose {
+          margin-left: 32px;
+        }
+        .split .bodyline + #compose {
+          margin-left: 0;
+        }
+        .tree-reader .patch pre {
+          max-height: calc(100dvh - 323px);
+        }
       }
-      .split .tree-reader .patch pre {
-        min-height: 120px;
+      @media (any-pointer: coarse) {
+        .tools .icon-btn,
+        .review-check,
+        .commit > .row > .comment,
+        .fold,
+        .batch,
+        .patch-tools button {
+          min-width: 38px;
+          min-height: 38px;
+        }
       }
       @media (max-width: 780px) {
-        .tree-reader .patch pre {
-          max-height: 48vh;
+        .views a {
+          padding: 6px 1px;
+          white-space: nowrap;
+          font-size: 12px;
+        }
+        .intent .topic {
+          gap: 4px;
+        }
+        .intent .fold {
+          gap: 4px;
+        }
+        .intent .fold .num {
+          min-width: 18px;
+          font-size: 11px;
+        }
+        .intent .batch {
+          flex-direction: column-reverse;
+          gap: 1px;
+          padding-inline: 2px;
+        }
+        .intent .batch span {
+          font-size: 11px;
+        }
+        .meta {
+          gap: 5px 10px;
+        }
+        .patch-tools select {
+          width: 100%;
+          flex: 1 0 100%;
+        }
+        .patch-tools .counts {
+          margin-right: auto;
+        }
+        .patch-tools .file-modes button {
+          padding: 3px 4px;
+        }
+        .patch-tools .file-state {
+          margin-left: auto;
+        }
+        .tree-reader .patch-tools .counts {
+          width: 100%;
+        }
+        .file-row {
+          gap: 4px;
+        }
+        .file-row .counts {
+          flex-direction: column;
+          gap: 0;
         }
       }
     </style>
@@ -1259,10 +1742,11 @@
         <b>Show Me Change</b><span class="slash">/</span><small id="reviewKey"></small>
         <nav class="push views">
           <a href="?view=outline" data-view="outline">功能清单</a
+          ><a href="?view=split&by=file&mode=full" data-view="files">按文件</a
           ><a href="?view=split" data-view="split">源码对照</a
           ><a href="?view=history" data-view="history">提交时间线</a>
         </nav>
-        <button id="inbox" title="集中查看本地批注">批注</button>
+        <button id="inbox" class="quiet" title="批注收件箱" aria-label="批注收件箱"></button>
       </div>
     </header>
     <div class="wrap">
@@ -1275,7 +1759,7 @@
             <div class="row meta" id="meta"></div>
           </div>
           <div class="progress">
-            <div class="row"><small>审阅进度</small><span class="push num" id="ratio"></span></div>
+            <div class="row"><small>已阅细节</small><span class="push num" id="ratio"></span></div>
             <div class="track"><i id="bar"></i></div>
           </div>
         </div>
@@ -1290,11 +1774,24 @@
               <div id="choices"></div>
             </div>
           </details>
-          <input type="search" id="q" placeholder="搜索编号、说明、文件或批注" aria-label="搜索" />
+          <label class="search"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.8" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              type="search"
+              id="q"
+              placeholder="搜索编号、说明或文件"
+              aria-label="搜索"
+              aria-keyshortcuts="/"
+            /><kbd>/</kbd></label
+          >
           <button id="unread">未读</button><button id="annotated">有批注</button
           ><button id="reset" class="quiet">重置筛选</button
           ><button class="quiet" id="foldAll">收起全部</button> <span class="push live muted" id="sync"></span
-          ><button id="refresh" class="quiet">刷新</button>
+          ><button id="refresh" class="quiet icon-btn" aria-label="刷新" title="刷新">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10A8 8 0 1 0 19 16 M20 4v6h-6" /></svg>
+          </button>
         </div>
         <div class="layout">
           <aside></aside>
@@ -1357,8 +1854,9 @@
         manualFiles = new Set(),
         positions = new Map(),
         threads = new Set(),
+        composing = new Set(),
         filesOpen = new Set(),
-        folded = new Set()
+        expandedTopics = new Set()
       const closedFolders = new Set()
       const modes = ['outline', 'split', 'history']
       let view = modes.includes(params.get('view')) ? params.get('view') : 'outline'
@@ -1368,6 +1866,7 @@
         pendingWrites = 0,
         focusId = params.get('item') || '',
         treeMode = params.get('by') === 'file',
+        fullFile = params.get('mode') === 'full',
         selectedPath = params.get('file') || '',
         showNotes = params.get('panel') === 'comments',
         onlyOpen = true,
@@ -1375,9 +1874,46 @@
         annotated = false,
         busy = false,
         epoch = 0
-      const icon = (path) => `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`
-      const bubble = icon('M5 4h14q2 0 2 2v10q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2Z')
+      const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
+      const bubble = icon(
+        'M21 11a8.7 8.7 0 0 1-9 8.5c-1.4 0-2.8-.2-4-.8L3 20l1.4-4.5A8 8 0 0 1 3 11a9 8.5 0 0 1 18 0Z',
+      )
       const bracket = icon('m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16')
+      const collapse = icon('m6 9 6 6 6-6')
+      const wrapIcon = icon('M3 6h18M3 11h14a3.5 3.5 0 0 1 0 7h-5m3-3-3 3 3 3M3 17h4')
+      function lineCounts(stats, label = '') {
+        let added = 0,
+          removed = 0,
+          binary = 0
+        for (const row of stats) {
+          added += row.additions
+          removed += row.deletions
+          if (row.binary) binary++
+        }
+        const text = binary ? (stats.length === 1 ? '二进制' : `${binary} 项二进制改动`) : ''
+        const counts =
+          stats.length && binary === stats.length ? '' : `<span>+${added}</span><span>−${removed}</span>`
+        return `<span class="counts" title="${label}新增 ${added} 行，删除 ${removed} 行${text ? '，' + text : ''}">${counts}${text}</span>`
+      }
+      function scopeCounts(path) {
+        if (!selected.size)
+          return lineCounts(
+            path ? (Object.hasOwn(data.stats, path) ? [data.stats[path]] : []) : Object.values(data.stats),
+            '整个分支的净变化 · ',
+          )
+        const stats = data.commits
+          .filter((c) => active(c.sha))
+          .flatMap((c) =>
+            path ? (Object.hasOwn(c.stats, path) ? [c.stats[path]] : []) : Object.values(c.stats),
+          )
+        return lineCounts(stats, '所选提交的增删行数之和 · ')
+      }
+      function discussionButton(key, notes, commit = false) {
+        const count = notes.length
+        const draft = !!drafts.get(key)?.body?.trim()
+        const label = (commit ? '提交批注' : '批注') + (count ? ` · ${count}` : '') + (draft ? ' · 草稿' : '')
+        return `<button class="quiet icon-btn comment ${count || draft ? 'has-notes' : ''}" data-action="thread" aria-label="${label}" title="${label}" aria-expanded="${threads.has(key)}">${bubble}${draft ? '草稿' : count || ''}</button>`
+      }
       const active = (sha) => !selected.size || selected.has(sha)
       const inReview = (item) => item.commits.some((sha) => bySha.has(sha))
       const commitsOf = (item) => item.commits.filter((sha) => bySha.has(sha) && active(sha))
@@ -1394,7 +1930,7 @@
         if (sha && sha !== latest)
           return changedSinceReview('files', path)
             ? '<small class="pill pending">有新改动</small>'
-            : '<small>历史版本</small>'
+            : '<small class="historical">历史版本</small>'
         return `<button class="file-state" data-action="reviewFile" data-file="${esc(path)}" ${pressed(marked('files', path))}>${fileStatus(path)}</button>`
       }
       function updateProgress() {
@@ -1423,13 +1959,22 @@
           const paths = JSON.parse(label.dataset.paths)
           label.textContent = `${paths.filter((path) => marked('files', path)).length}/${paths.length}`
         })
+        document
+          .querySelectorAll('[data-related]')
+          .forEach((el) => el.classList.toggle('done', isRead(data.items[Number(el.dataset.related) - 1])))
         document.querySelectorAll('.batch').forEach((btn) => {
           const rows = JSON.parse(btn.dataset.rows).map((n) => data.items[n - 1])
           const count = rows.filter(isRead).length
-          btn.textContent = count === rows.length ? '✓ 本组已阅' : `全部标为已阅 · ${count}/${rows.length}`
+          btn.innerHTML =
+            `<span>${count} / ${rows.length}</span>` +
+            icon(count === rows.length ? 'M5 12l4 4L19 6' : count ? 'M6 12h12' : '')
+          btn.setAttribute(
+            'aria-label',
+            `${count === rows.length ? '取消已阅' : '整组标为已阅'} · ${rows[0].group} · 已读 ${count} / ${rows.length}`,
+          )
           btn.title =
             count === rows.length ? '取消当前筛选下本组的已阅标记' : '标记当前筛选下本组全部条目为已阅'
-          btn.setAttribute('aria-pressed', count === rows.length)
+          btn.setAttribute('aria-pressed', count && count < rows.length ? 'mixed' : count === rows.length)
         })
       }
       function markReview(items, files, value, coverage) {
@@ -1465,7 +2010,8 @@
               return
             }
             data.reviewed = result
-            updateProgress()
+            if (unread && files.length && !coverage && !(treeMode && view === 'split')) draw()
+            else updateProgress()
           })
       }
       function resumeUnread(t) {
@@ -1512,12 +2058,16 @@
       function rememberScope() {
         const url = new URL(location.href)
         url.searchParams.set('view', view)
+        if (view === 'outline' && data.items.length && data.items.every((i) => expandedTopics.has(i.group)))
+          url.searchParams.set('details', 'all')
+        else url.searchParams.delete('details')
         if (showNotes) url.searchParams.set('panel', 'comments')
         else url.searchParams.delete('panel')
-        for (const name of ['by', 'item', 'file']) url.searchParams.delete(name)
+        for (const name of ['by', 'item', 'file', 'mode']) url.searchParams.delete(name)
         if (view === 'split') {
           if (treeMode) {
             url.searchParams.set('by', 'file')
+            if (fullFile) url.searchParams.set('mode', 'full')
             if (selectedPath) url.searchParams.set('file', selectedPath)
           } else if (focusId) url.searchParams.set('item', focusId)
         }
@@ -1527,14 +2077,17 @@
       }
       function chooseScope() {
         const unknown = [...selected].filter((sha) => !bySha.has(sha))
-        $('#selection').textContent =
-          (selected.size ? `已选 ${selected.size} 次提交` : `全部提交 · ${data.commits.length}`) + '  ▾'
+        $('#selection').classList.toggle('scoped', !!selected.size)
+        $('#selection').innerHTML =
+          icon('M2 12h5m10 0h5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0') +
+          (selected.size ? `已选 ${selected.size} 次提交` : '全部提交') +
+          collapse
         $('#choices').innerHTML =
           [...data.commits]
             .reverse()
             .map(
               (c) =>
-                `<label class="choice"><input type="checkbox" data-sha="${c.sha}" ${check(selected.has(c.sha))}><div><b>${esc(c.subject)}</b><br><code>${short(c.sha)}</code> <small>${esc(c.author)} · ${clock(c.date)} · ${c.files.length} 个文件</small></div></label>`,
+                `<label class="choice"><input type="checkbox" data-sha="${c.sha}" ${check(selected.has(c.sha))}><div><b>${esc(c.subject)}</b><br><code>${short(c.sha)}</code> <small>${esc(c.author)} · ${clock(c.date)} · ${c.files.length} 个文件</small> ${lineCounts(Object.values(c.stats))}</div></label>`,
             )
             .join('') + (unknown.length ? '<small>部分已选提交已移出当前分支，可切回全部提交。</small>' : '')
       }
@@ -1548,14 +2101,25 @@
         updateProgress()
         $('#unread').setAttribute('aria-pressed', unread)
         $('#annotated').setAttribute('aria-pressed', annotated)
-        $('#foldAll').hidden = view !== 'outline' || showNotes
-        $('#foldAll').textContent = folded.size ? '展开全部' : '收起全部'
-        $('#annotated').hidden = $('#unread').hidden = showNotes
+        $('#panel').dataset.layout = showNotes ? 'inbox' : view
+        $('#foldAll').hidden = view !== 'outline' || showNotes || !$('.intent')
+        $('#foldAll').textContent = $('.intent .fold[aria-expanded=false]') ? '展开细节' : '收起细节'
+        $('#unread').hidden = showNotes
+        $('#annotated').hidden = showNotes || (!data.comments.length && !annotated)
         $('#inbox').setAttribute('aria-pressed', showNotes)
-        $('#inbox').innerHTML = bubble + ` 批注 · ${data.comments.filter((c) => !c.resolved).length}`
+        const openNotes = data.comments.filter((c) => !c.resolved).length
+        $('#inbox').innerHTML =
+          bubble + '<span>批注</span>' + (openNotes ? `<strong>${openNotes}</strong>` : '')
+        $('#inbox').setAttribute('aria-label', openNotes ? `批注收件箱 · ${openNotes} 条待处理` : '批注收件箱')
+        $('#reset').hidden = !($('#q').value || selected.size || unread || annotated)
         document
           .querySelectorAll('[data-view]')
-          .forEach((a) => a.classList.toggle('active', !showNotes && view === a.dataset.view))
+          .forEach((a) =>
+            a.classList.toggle(
+              'active',
+              !showNotes && (view === 'split' && treeMode ? 'files' : view) === a.dataset.view,
+            ),
+          )
       }
       const commentFields = (c) => [
         c.body,
@@ -1599,18 +2163,22 @@
         const [sha, path] = pairs[index]
         patches.set(key, pairs[index])
         lastFile.set(key, pairs[index])
+        const full = key === 'tree-file' && fullFile
         const options = pairs
           .map(
             ([s, f], i) =>
               `<option value="${i}" ${i === index ? 'selected' : ''}>${short(s)} · ${esc(f)}</option>`,
           )
           .join('')
-        return `<div class="patch ${wrapLines ? '' : 'nowrap'}" data-commit="${sha}" data-path="${esc(path)}">
-          <div class="row"><div class="filename"><span>${esc(path)}</span>${fileButton(path, sha)}</div>
-            <select aria-label="选择提交与文件" data-pairs="${esc(JSON.stringify(pairs))}">${options}</select>
-            <button data-action="wrap" ${pressed(wrapLines)}>自动换行</button>
-            <button data-action="hide" class="quiet">收起源码</button>
-          </div><pre tabindex="0" aria-label="源码差异"><i class="loading">正在载入…</i></pre></div>`
+        return `<div class="patch ${wrapLines ? '' : 'nowrap'}" data-commit="${sha}" data-path="${esc(path)}" data-mode="${full ? 'full' : 'diff'}">
+          <div class="row patch-tools">
+            <select aria-label="选择提交与文件" title="${esc(path)}" data-pairs="${esc(JSON.stringify(pairs))}">${options}</select>
+            ${key === 'tree-file' && pairs.length > 1 ? '<small>本次提交</small>' : ''}${lineCounts([bySha.get(sha).stats[path]], '本次提交 · ')}
+            ${key === 'tree-file' ? `<div class="file-modes"><button data-action="diff-mode" title="查看差异，在行号旁批注" ${pressed(!full)}>差异</button><button data-action="full-mode" ${pressed(full)}>改后全文</button></div>` : ''}
+            ${fileButton(path, sha)}
+            <button class="quiet icon-btn" data-action="wrap" title="自动换行" aria-label="自动换行" ${pressed(wrapLines)}>${wrapIcon}</button>
+            ${key === 'tree-file' ? '' : `<button data-action="hide" class="quiet icon-btn" title="收起源码" aria-label="收起源码">${collapse}</button>`}
+          </div><pre tabindex="0" ${full ? 'role="region"' : ''} aria-label="${full ? '改后全文' : '源码差异'}"><i class="loading">正在载入…</i></pre></div>`
       }
       function toggleWrapping() {
         wrapLines = !wrapLines
@@ -1670,6 +2238,7 @@
               next = Number(match[2])
               return `<span class="hunk"><b>${html[i]}</b></span>`
             }
+            if (!inHunk && /^(diff --git |index |--- |\+\+\+ )/.test(line)) return ''
             if (!inHunk || !/^[ +\-]/.test(line)) return `<span><b>${html[i]}</b></span>`
             const minus = line[0] === '-',
               plus = line[0] === '+'
@@ -1686,6 +2255,7 @@
           box.closest('[data-key]').dataset.key,
           box.dataset.commit,
           box.dataset.path,
+          box.dataset.mode,
         ])
       function rememberPosition(box) {
         const pre = box.querySelector('pre')
@@ -1717,7 +2287,7 @@
           const row = pre.querySelector(`:scope > [data-line="${comment.end_line || comment.line}"]`)
           if (row) {
             row.querySelector('button').setAttribute('data-noted', '')
-            row.insertAdjacentHTML('afterend', note(comment))
+            row.insertAdjacentHTML('afterend', note(comment, true))
           }
         }
       }
@@ -1730,14 +2300,29 @@
         row.scrollIntoView({ block: 'center' })
         destination = null
       }
+      function fullText({ content, deleted, binary }) {
+        if (content === null)
+          return `<span class="absent">${deleted ? '这次提交删除了这个文件。' : binary ? '这个文件不能按文本显示。' : '这个文件指向一个子模块。'}<button data-action="diff-mode">查看差异</button></span>`
+        if (!content) return '<span>这个文件是空的。</span>'
+        return content
+          .replaceAll('\r\n', '\n')
+          .replace(/\n$/, '')
+          .split('\n')
+          .map(
+            (line, n) => `<span><i class="gutter" data-number="${n + 1}"></i><b>${esc(line) || ' '}</b></span>`,
+          )
+          .join('')
+      }
       async function fillDiff(box) {
         const pre = box.querySelector('pre')
         try {
-          const { diff } = await request(
-            'diff?' + new URLSearchParams({ commit: box.dataset.commit, file: box.dataset.path }),
+          const full = box.dataset.mode === 'full'
+          const result = await request(
+            (full ? 'file?' : 'diff?') +
+              new URLSearchParams({ commit: box.dataset.commit, file: box.dataset.path }),
           )
           if (!box.isConnected) return
-          pre.innerHTML = renderDiff(diff.replaceAll('\r\n', '\n'))
+          pre.innerHTML = full ? fullText(result) : renderDiff(result.diff.replaceAll('\r\n', '\n'))
           checkoutNotes(box)
           const position = positions.get(diffKey(box))
           if (position) pre.scrollTo(...position)
@@ -1746,8 +2331,14 @@
           pre.textContent = e.message
         }
       }
-      function fileList(key, pairs) {
+      function fileList(key, pairs, commit = null) {
         const names = unique(pairs.map(([, file]) => file))
+        const latest = new Map()
+        const order = new Map(data.commits.map((c, i) => [c.sha, i]))
+        for (const [sha, path] of pairs) {
+          if (!latest.has(path) || order.get(sha) > order.get(latest.get(path).sha))
+            latest.set(path, bySha.get(sha))
+        }
         if (!names.length) return ''
         const type = (f) =>
           /\.(md|rst|txt)$/i.test(f)
@@ -1763,7 +2354,7 @@
                 .filter((f) => type(f) === t)
                 .map(
                   (f) =>
-                    `<div class="file-row"><button class="path" data-action="file" data-pair="${esc(JSON.stringify(pairs.find(([, name]) => name === f)))}">${esc(f)}</button>${fileButton(f, pairs.some(([sha, path]) => path === f && sha === data.versions.files[f]) ? null : 'old')}</div>`,
+                    `<div class="file-row"><button class="path" data-action="file" data-pair="${esc(JSON.stringify([latest.get(f).sha, f]))}">${esc(f)}</button>${commit ? lineCounts([commit.stats[f]]) : scopeCounts(f)}${fileButton(f, latest.get(f).sha)}</div>`,
                 )
                 .join(''),
           )
@@ -1780,7 +2371,7 @@
         }
       }
       const draftKey = (review = data.review) => `smc/${review}/drafts`
-      function note(c) {
+      function note(c, inline = false) {
         const changed = c.item_text && c.item_text !== data.items.find((i) => i.id === c.item)?.text
         const replies = c.replies
           .map(
@@ -1789,14 +2380,14 @@
           )
           .join('')
         return `<div class="discussion" data-key="note-${c.id}">
-          <div class="row byline"><span class="avatar">你</span><time>${clock(c.created)}</time><code>${short(c.commit)}</code>
-            ${c.outdated ? '<span class="pill pending">已过期</span>' : ''}<span class="push pill ${c.resolved ? '' : 'pending'}">${c.resolved ? '已解决' : '待处理'}</span></div>
+          <div class="row byline"><strong>你</strong><time>${clock(c.created)}</time>${inline ? '' : `<code>${short(c.commit)}</code>`}
+            ${c.outdated ? '<span class="pill pending">已过期</span>' : ''}${c.resolved ? '<small>已解决</small>' : ''}</div>
           ${changed ? `<div class="note-context">批注时的说明 · ${prose(c.item_text)}</div>` : ''}
-          ${c.file ? `<button class="jump" data-action="jump" data-cid="${c.id}" ${!bySha.has(c.commit) ? 'disabled' : ''}>${esc(c.file)} · ${c.source_line ? `${c.side === 'old' ? '旧' : '新'}文件第 ${c.source_line}${c.source_end > c.source_line ? '–' + c.source_end : ''} 行` : `差异第 ${c.line} 行`} ↗</button>` : ''}
-          ${c.quote ? `<blockquote>${esc(c.quote)}</blockquote>` : ''}<p>${esc(c.body)}</p>${replies}
+          ${c.file && !inline ? `<button class="jump" data-action="jump" data-cid="${c.id}" ${!bySha.has(c.commit) ? 'disabled' : ''}>${esc(c.file)} · ${c.source_line ? `${c.side === 'old' ? '旧' : '新'}文件第 ${c.source_line}${c.source_end > c.source_line ? '–' + c.source_end : ''} 行` : `差异第 ${c.line} 行`} ↗</button>` : ''}
+          ${c.quote && !inline ? `<blockquote>${esc(c.quote)}</blockquote>` : ''}<p>${esc(c.body)}</p>${replies}
           <div class="row thread-actions"><button class="quiet" data-action="reply" data-cid="${c.id}">${bubble} 回复</button>
           ${c.resolved ? `<button class="quiet danger" data-action="delete" data-cid="${c.id}">删除</button>` : ''}
-          <button class="quiet push" data-action="resolve" data-cid="${c.id}" data-next="${!c.resolved}">${c.resolved ? '重新打开' : '标记解决'}</button></div></div>`
+          <button class="quiet" data-action="resolve" data-cid="${c.id}" data-next="${!c.resolved}">${c.resolved ? '重新打开' : '标记解决'}</button></div></div>`
       }
       const composer = $('#compose'),
         editor = $('#compose textarea')
@@ -1813,6 +2404,7 @@
       }
       function closeEditor() {
         composer.hidden = true
+        $(writing.returnTo)?.focus({ preventScroll: true })
         document.body.append(composer)
         syncQuoteCards()
       }
@@ -1826,7 +2418,13 @@
         if (item && !file)
           context.expected_item_version = previous?.source?.expected_item_version ?? data.versions.items[item]
         const stale = item && !file && needsRebind(context)
-        writing = { context, key }
+        const parent = target.closest('[data-key]')?.dataset.key
+        const selector = reply
+          ? `[data-action="reply"][data-cid="${reply}"]`
+          : file
+            ? `.line-no[data-line="${line}"]`
+            : '.comment'
+        writing = { context, key, returnTo: `[data-key="${parent}"] ${selector}` }
         const choices = $('#recoverCommit')
         choices.hidden = !stale
         choices.replaceChildren()
@@ -1846,7 +2444,7 @@
           ? `${target.classList.contains('del') ? '旧' : '新'}文件第 ${row.dataset.number} 行`
           : ''
         $('#anchor').textContent = reply
-          ? `#${reply}`
+          ? ''
           : `${short(commit)} · ${file ? file + ' · ' + location : '选中的说明'}`
         $('#compose blockquote').textContent = quote
         $('#compose .save-error').textContent = stale
@@ -1929,6 +2527,7 @@
           storeDraft(key, null)
           closeEditor()
           draw()
+          $(writing.returnTo)?.focus({ preventScroll: true })
           statusToast(context.reply ? '回复已保存' : '已保存到批注收件箱')
         } catch (e) {
           $('#compose .save-error').textContent = '保存失败，草稿已保留。' + e.message
@@ -1937,6 +2536,20 @@
         }
       }
       document.addEventListener('keydown', (event) => {
+        if (
+          event.key === '/' &&
+          !event.repeat &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.isComposing &&
+          !event.target.closest('input,textarea,select,[contenteditable]') &&
+          data
+        ) {
+          event.preventDefault()
+          $('#q').focus()
+          return
+        }
         if (!event.target.matches('textarea') || holdsImeEscape(event)) return
         if (isCommentSubmitKey(event, false)) {
           event.preventDefault()
@@ -1954,7 +2567,7 @@
         const range = sel.getRangeAt(0)
         const element = range.startContainer.parentElement
         const text = element?.closest('.entry .text, .patch pre > span > b')
-        if (!text) return
+        if (!text || text.closest('[data-mode=full]')) return
         const entry = text.closest('.entry')
         const item = entry ? data.items[Number(entry.querySelector('[data-read]').dataset.read) - 1] : null
         const box = text.closest('.patch')
@@ -2015,6 +2628,8 @@
       function thread(key, item, shas, notes) {
         if (!threads.has(key)) return ''
         const draft = drafts.get(key)
+        if (notes.length && !composing.has(key))
+          return `<div class="thread">${notes.map((c) => note(c)).join('')}<button class="quiet more" data-action="new-note">${draft?.body?.trim() ? '继续编辑草稿' : '再写一条批注'}</button></div>`
         const selectedSha =
           draft?.sha ?? (shas.includes(patches.get(key)?.[0]) ? patches.get(key)[0] : shas.at(-1))
         const previous = !shas.includes(selectedSha)
@@ -2026,12 +2641,12 @@
               `<option value="${sha}" ${selectedSha === sha ? 'selected' : ''}>${short(sha)} · ${esc(bySha.get(sha).subject)}</option>`,
           )
           .join('')
-        return `<div class="thread">${notes.map(note).join('')}<form data-item="${esc(item)}" data-version="${esc(draft?.version ?? data.versions.items[item])}">
+        return `<div class="thread">${notes.map((c) => note(c)).join('')}<form data-item="${esc(item)}" data-version="${esc(draft?.version ?? data.versions.items[item])}">
           <textarea required maxlength="8000" aria-label="批注内容" placeholder="写下问题或修改建议，批注只保存在本机…">${esc(draft?.body)}</textarea>
           <div role="alert" class="save-error">${stale ? '说明已更新，请核对上方内容。' : esc(draft?.error)}</div>
           ${stale ? '<button type="button" data-action="rebind">将草稿关联到当前说明</button>' : ''}
-          <div class="row"><select required aria-label="批注关联的提交">${previous ? '<option value="">请重新选择提交</option>' : ''}${options}</select>
-          <button type="button" class="quiet" data-action="thread">收起</button>
+          <div class="row"><select required ${shas.length === 1 && !previous ? 'hidden' : ''} aria-label="批注关联的提交">${previous ? '<option value="">请重新选择提交</option>' : ''}${options}</select>
+          <small>Ctrl / ⌘ + Enter 保存</small><button type="button" class="quiet push" data-action="thread">收起</button>
           <button class="solid" type="submit" ${saving.has(key) ? 'disabled' : ''}>${saving.has(key) ? '正在保存…' : '保存批注'}</button></div></form></div>`
       }
       function entry(item, sha = '') {
@@ -2043,39 +2658,64 @@
         const expanded = view === 'split' && !showNotes
         if (expanded && !patches.has(key) && pairs.length) patches.set(key, lastFile.get(key) || pairs[0])
         const refs = unique(pairs.map((p) => p[1])).length
+        const expandedDiff = patches.has(key) && patches.get(key) !== false
+        const label = `源码 · ${refs}`
+        const version = shas.length === 1 ? short(shas[0]) : `${shas.length} 次提交`
         return `<div class="entry ${isRead(item) ? 'done' : ''}" data-key="${key}" data-commit="${sha}">
-    <div class="bodyline"><span class="num">${String(n).padStart(2, '0')}</span><div class="text">${prose(item.text)}</div><label class="review-check" title="标记已读"><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></label></div>
-    <div class="tools row"><small class="pill pending updated" hidden>有新改动</small>${refs ? `<button class="quiet" data-action="diff" ${pressed(patches.has(key) && patches.get(key) !== false)}>${bracket}源码 · ${refs}</button>` : ''}
-    <button class="quiet" data-action="thread" ${pressed(threads.has(key) || notes.length > 0)}>${bubble}批注${notes.length ? ' · ' + notes.length : ''}</button><span class="push muted">${shas.length === 1 ? short(shas[0]) : shas.length + ' 次提交'}</span></div>
+          <div class="bodyline">
+            <span class="num" title="${version}">${String(n).padStart(2, '0')}</span>
+            <div class="description"><span class="text">${prose(item.text)}</span><small class="pill pending updated" hidden>有新改动</small></div>
+            <div class="tools">
+              ${refs ? `<button class="quiet icon-btn" data-action="diff" aria-label="${label}" title="${expandedDiff ? '收起' : '查看'}源码 · ${refs} 个文件 · ${version}" aria-expanded="${expandedDiff}">${bracket}</button>` : ''}
+              ${discussionButton(key, notes)}
+              <label class="review-check" title="标记已读"><input type="checkbox" data-read="${n}" aria-label="第 ${n} 条已读" ${check(isRead(item))}></label>
+            </div>
+          </div>
     <div class="quote-drafts">${quoteDrafts(item, shas)}</div>${diffBox(key, pairs)}${thread(key, item.id, shas, notes)}</div>`
       }
       function outline(items) {
-        const groups = unique(items.map((i) => i.group))
-        let rail = '<h3>功能目录</h3>',
-          html = ''
-        groups.forEach((title, k) => {
+        const groups = unique(data.items.map((i) => i.group))
+        const visible = groups.filter((title) => items.some((i) => i.group === title))
+        let html = ''
+        const showIndex = visible.length > 1 && visible.every((title) => expandedTopics.has(title))
+        let rail = showIndex ? '<h3>功能目录</h3>' : ''
+        visible.forEach((title, k) => {
           const rows = items.filter((i) => i.group === title),
-            groupIndex = unique(data.items.map((i) => i.group)).indexOf(title),
+            groupIndex = groups.indexOf(title),
             num = String(groupIndex + 1).padStart(2, '0')
-          const pairs = rows.flatMap((i) => filePairs(commitsOf(i), i.files))
-          const lists = unique(rows.map((i) => i.section))
-            .map(
-              (section) =>
-                `<div class="section"><h3>${esc(section)}</h3>${rows
-                  .filter((i) => i.section === section)
-                  .map((i) => entry(i))
-                  .join('')}</div>`,
-            )
-            .join('')
-          rail += `<a href="#group-${k}"><span class="num">${num}</span><span>${esc(title)}</span><small>${rows.length}</small></a>`
-          const collapsed = folded.has(groupIndex)
+          if (showIndex)
+            rail += `<a href="#group-${k}"><span class="num">${num}</span><span>${prose(title)}</span></a>`
+          const expanded = expandedTopics.has(title)
+          const pairs = expanded ? rows.flatMap((i) => filePairs(commitsOf(i), i.files)) : []
+          const lists = !expanded
+            ? ''
+            : unique(rows.map((i) => i.section))
+                .map(
+                  (section) =>
+                    `<div class="section"><h3>${esc(section)}</h3>${rows
+                      .filter((i) => i.section === section)
+                      .map((i) => entry(i))
+                      .join('')}</div>`,
+                )
+                .join('')
           const distinct = [...new Map(pairs.map((pair) => [JSON.stringify(pair), pair])).values()]
-          html += `<article id="group-${k}" class="card" data-key="topic-${groupIndex}"><div class="topic row"><span class="num">${num}</span><h2>${esc(title)}</h2><button class="batch" data-action="batch" data-rows="${JSON.stringify(rows.map(itemIndex))}"></button><button class="quiet fold" data-action="fold" data-index="${groupIndex}" aria-expanded="${!collapsed}">${collapsed ? '展开' : '收起'}</button></div>${collapsed ? '' : fileList('g' + groupIndex, distinct) + `<div class="group-body">${lists}</div>`}</article>`
+          const notes = rows.flatMap((i) => commentsFor(i.id)).filter((c) => !c.resolved).length
+          const hasDraft =
+            !expanded &&
+            rows.some(
+              (i) =>
+                drafts.get(`i${itemIndex(i)}-`)?.body?.trim() ||
+                [...drafts.values()].some((d) => d.source?.item === i.id && !d.source.file && d.body?.trim()),
+            )
+          const details = `<div class="group-body">${lists}</div>`
+          html += `<article id="group-${k}" class="card intent" data-key="topic-${groupIndex}"><div class="topic row">
+            <h2><button class="fold" data-action="fold" data-index="${groupIndex}" aria-expanded="${expanded}"><span class="num">${num}</span><span>${prose(title)}</span>${collapse}</button></h2>
+            ${hasDraft ? `<button class="quiet note-count" data-action="fold" data-index="${groupIndex}">草稿</button>` : ''}
+            ${notes ? `<button class="quiet note-count" data-action="topic-notes" data-rows="${JSON.stringify(rows.map(itemIndex))}" aria-label="打开本组 ${notes} 条待处理批注">${bubble} ${notes}</button>` : ''}
+            <button class="batch" data-action="batch" data-rows="${JSON.stringify(rows.map(itemIndex))}"></button>
+            </div>${expanded ? fileList('g' + groupIndex, distinct) + details : ''}</article>`
         })
         return { rail, html }
-      }
-      function treeTools() {
-        return `<div class="tree-tools"><button class="quiet" data-action="topics" ${pressed(!treeMode)}>按主题</button><button class="quiet" data-action="tree" ${pressed(treeMode)}>文件树</button></div>`
       }
       function treeView(items) {
         const q = $('#q').value.trim().toLowerCase()
@@ -2094,19 +2734,20 @@
             data.comments.some((c) => c.file === path && active(c.commit) && matches(q, commentFields(c)))
           )
         })
-        const files = candidates.map((path) => ({ path, additions: 0, deletions: 0 }))
+        if (!candidates.length) return { rail: '', html: '<div class="empty">没有符合条件的文件</div>' }
+        const files = candidates.map((path) => ({ path }))
         const nodes = buildDiffFileTree(files)
         const order = getVisualFileOrder(nodes)
         const path = candidates.includes(selectedPath) ? selectedPath : candidates[order[0]]
-        if (path) selectedPath = path
+        selectedPath = path
         function leaf(file, name) {
           const count = data.comments.filter((c) => active(c.commit) && !c.resolved && c.file === file).length
-          return `<button class="tree-node" data-action="open-path" data-path="${esc(file)}" title="${esc(file)}" ${pressed(file === path)}><span class="name">${esc(name)}</span>${count ? `<small>${bubble} ${count}</small>` : ''}<small data-tree-file></small></button>`
+          return `<button class="tree-node" data-action="open-path" data-path="${esc(file)}" title="${esc(file)}" ${pressed(file === path)}><span class="name">${esc(name)}</span>${count ? `<small>${bubble} ${count}</small>` : ''}${scopeCounts(file)}<small data-tree-file></small></button>`
         }
         function node(n) {
           if (n.type === 'file') return leaf(n.path, n.name)
           const children = getVisualFileOrder(n.children).map((i) => files[i].path)
-          return `<details data-folder="${esc(n.path)}" ${q || !closedFolders.has(n.path) ? 'open' : ''}><summary>${esc(n.name)}<small data-paths="${esc(JSON.stringify(children))}"></small></summary><div>${n.children.map(node).join('')}</div></details>`
+          return `<details data-folder="${esc(n.path)}" ${q || !closedFolders.has(n.path) ? 'open' : ''}><summary>${esc(n.name)}<small title="已阅文件 / 全部文件" data-paths="${esc(JSON.stringify(children))}"></small></summary><div>${n.children.map(node).join('')}</div></details>`
         }
         const loose = candidates.filter((f, i) => !order.includes(i)).map((file) => leaf(file, file))
         const tree = nodes.map(node).join('') + loose.join('')
@@ -2115,13 +2756,13 @@
         if (path && (!patches.has(key) || lastFile.get(key)?.[1] !== path))
           patches.set(key, lastFile.get(key)?.[1] === path ? lastFile.get(key) : pairs[0])
         const related = items.filter((i) => i.files.includes(path))
-        const description = related.map((i) => `<li value="${itemIndex(i)}">${prose(i.text)}</li>`).join('')
-        const content = path
-          ? `${diffBox(key, pairs) || '<button data-action="diff">展开源码</button>'}${description ? `<div class="related"><h2>关联说明</h2><ol>${description}</ol></div>` : ''}`
-          : '没有符合条件的文件'
+        const description = related
+          .map((i) => `<li value="${itemIndex(i)}" data-related="${itemIndex(i)}">${prose(i.text)}</li>`)
+          .join('')
+        const content = `${diffBox(key, pairs)}${fullFile ? '<div class="file-tip">切到“差异”，就能查看批注或点行号留言。</div>' : ''}${description ? `<details class="related"><summary>关联说明 · ${related.length}</summary><ol>${description}</ol></details>` : ''}`
         return {
           rail: '',
-          html: `<div class="split"><div>${treeTools()}<div class="tree-list">${tree}</div></div><article data-key="${key}" class="card tree-reader">${content}</article></div>`,
+          html: `<div class="split file-view"><div><div class="tree-heading"><span>文件树 · ${candidates.length}</span><small>${selected.size > 1 ? '逐次合计' : selected.size ? '本次提交' : '净变化'}</small></div><div class="tree-list">${tree}</div></div><article data-key="${key}" class="card tree-reader">${content}</article></div>`,
         }
       }
       function split(items) {
@@ -2129,7 +2770,7 @@
         if (!items.length)
           return {
             rail: '',
-            html: `<div class="split"><div>${treeTools()}</div><div class="empty">没有符合条件的改动</div></div>`,
+            html: `<div class="empty">没有符合条件的改动</div>`,
           }
         const item = items.find((i) => i.id === focusId) || items[0]
         focusId = item.id
@@ -2141,15 +2782,15 @@
           .join('')
         return {
           rail: '',
-          html: `<div class="split"><div>${treeTools()}<div class="card">${rows}</div></div><article class="card"><div class="topic"><h2>${esc(item.group)}</h2><small>${esc(item.section)}</small></div>${entry(item)}</article></div>`,
+          html: `<div class="split"><div><div class="card">${rows}</div></div><article class="card"><div class="topic"><h2>${esc(item.group)}</h2><small>${esc(item.section)}</small></div>${entry(item)}</article></div>`,
         }
       }
       function commitCard(c, linked, pending) {
         const key = `c${c.sha}`,
           notes = commentsFor('', c.sha)
-        return `<article class="card commit" id="${key}" data-key="${key}"><div class="row"><code>${short(c.sha)}</code><small>${esc(c.author)} · ${clock(c.date)}</small>${pending ? '<span class="pill pending">待补中文说明</span>' : ''}
-  <button class="quiet push" data-action="thread">${bubble} 提交批注${notes.length ? ' · ' + notes.length : ''}</button></div><h2>${esc(c.subject)}</h2>
-  ${thread(key, '', [c.sha], notes)}${fileList('f' + key, filePairs([c.sha], c.files))}${linked.map((i) => entry(i, c.sha)).join('')}</article>`
+        return `<article class="card commit" id="${key}" data-key="${key}"><div class="row"><code>${short(c.sha)}</code><small>${esc(c.author)} · ${clock(c.date)}</small>${lineCounts(Object.values(c.stats))}${pending ? '<span class="pill pending">待补中文说明</span>' : ''}
+  ${discussionButton(key, notes, true)}</div><h2>${esc(c.subject)}</h2>
+  ${thread(key, '', [c.sha], notes)}${fileList('f' + key, filePairs([c.sha], c.files), c)}${linked.map((i) => entry(i, c.sha)).join('')}</article>`
       }
       function inbox(q) {
         const comments = data.comments
@@ -2157,11 +2798,12 @@
           .filter((c) => matches(q, [...commentFields(c), data.items.find((i) => i.id === c.item)?.text || '']))
         const cards = [...comments].reverse().map((c) => {
           const item = data.items.find((i) => i.id === c.item)
-          return `<article class="card history"><small>${bySha.has(c.commit) ? '关联提交' : '历史提交'} · ${short(c.commit)}</small><h3>${item ? itemIndex(item) + '. ' + prose(item.text) : esc(bySha.get(c.commit)?.subject || '提交批注')}</h3><div class="thread">${note(c)}</div></article>`
+          return `<article class="card history">${bySha.has(c.commit) ? '' : '<small>历史提交</small>'}<h3>${item ? itemIndex(item) + '. ' + prose(item.text) : esc(bySha.get(c.commit)?.subject || '提交批注')}</h3><div class="thread">${note(c)}</div></article>`
         })
         return (
-          `<div class="row" style="margin-bottom:14px"><h2>本地批注 · ${comments.length}</h2><button class="push" data-action="allNotes" ${pressed(!onlyOpen)}>含已解决</button></div>` +
-          (cards.join('') || '<div class="empty">没有符合条件的批注</div>')
+          `<div class="row inbox-head"><h2>本地批注 · ${comments.length}</h2><button class="push" data-action="allNotes" ${pressed(!onlyOpen)}>含已解决</button></div>` +
+          (cards.join('') ||
+            `<div class="empty">${data.comments.length ? '没有符合条件的批注' : '暂无批注。选中说明文字，或点击源码行号，就能在原处写下反馈。'}</div>`)
         )
       }
       function draw() {
@@ -2177,15 +2819,16 @@
         const commits = data.commits.filter((c) => active(c.sha))
         const covered = new Set(data.items.flatMap((i) => i.commits))
         const pending = commits.filter((c) => !covered.has(c.sha))
+        const range = selected.size
+          ? commits.map((c) => short(c.sha)).join(' · ')
+          : `${short(data.base)} … ${short(data.head)}`
         const files = unique(commits.flatMap((c) => c.files))
         $('#meta').innerHTML =
-          `<code>${short(data.base)} … ${short(data.head)}</code> ${commits.length} 次提交 · ${files.length} 个文件 · ${items.length} 条改动 ${pending.length ? `<span class="pill pending">${pending.length} 次提交待补说明</span>` : ''}`
+          `<span>${q || unread || annotated ? '提交范围 · ' : ''}${commits.length} 次提交 · ${files.length} 个文件 · ${unique(data.items.filter((i) => commitsOf(i).length).map((i) => i.group)).length} 个主题</span>${selected.size > 1 ? '<small>逐次合计</small>' : ''}${scopeCounts()}<code title="${range}">${selected.size > 3 ? '' : range}</code> ${pending.length ? `<span class="pill pending">${pending.length} 次提交待补说明</span>` : ''}`
         let rail = '',
           html = ''
         if (showNotes) {
           html = inbox(q)
-          rail =
-            '<h3>批注收件箱</h3><p class="tiny muted">批注保存在这个仓库的本地审阅记录中。可按提交筛选，供 Agent 读取。</p>'
         } else {
           if (view === 'outline') ({ rail, html } = outline(items))
           if (view === 'split') ({ rail, html } = split(items))
@@ -2236,7 +2879,12 @@
           rememberPosition(old)
           if (!!old.closest('.split') !== (view === 'split' && !showNotes)) continue
           const box = template.content.querySelector(`[data-key="${key}"] > .patch`)
-          if (!box || old.dataset.commit !== box.dataset.commit || old.dataset.path !== box.dataset.path)
+          if (
+            !box ||
+            old.dataset.mode !== box.dataset.mode ||
+            old.dataset.commit !== box.dataset.commit ||
+            old.dataset.path !== box.dataset.path
+          )
             continue
           const pre = old.querySelector('pre')
           if (!pre.querySelector('span')) continue
@@ -2260,10 +2908,7 @@
           const list = $('.split>div'),
             row = picked.getBoundingClientRect(),
             bounds = list.getBoundingClientRect()
-          if (
-            row.bottom > bounds.bottom ||
-            row.top < bounds.top + list.querySelector('.tree-tools').offsetHeight
-          )
+          if (row.bottom > bounds.bottom || row.top < bounds.top)
             list.scrollTop += row.top - bounds.top - (bounds.height - row.height) / 2
         }
         rememberScope()
@@ -2273,8 +2918,14 @@
         let current
         for (const a of document.querySelectorAll('aside a')) {
           a.classList.remove('current')
-          if (!current || $(a.hash).getBoundingClientRect().top < 110) current = a
+          if (
+            !current ||
+            $(a.hash).getBoundingClientRect().top < $('#toolbar').getBoundingClientRect().bottom + 26
+          )
+            current = a
         }
+        if (current && scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2)
+          current = $('aside a:last-child')
         current?.classList.add('current')
       }
       function redrawAt(node) {
@@ -2296,10 +2947,11 @@
       function handleAction(button) {
         const key = button.closest('[data-key]')?.dataset.key
         switch (button.dataset.action) {
-          case 'topics':
-          case 'tree':
-            treeMode = button.dataset.action === 'tree'
-            refreshFilter()
+          case 'full-mode':
+          case 'diff-mode':
+            fullFile = button.dataset.action === 'full-mode'
+            draw()
+            $(`[data-action="${button.dataset.action}"]`)?.focus({ preventScroll: true })
             return
           case 'open-path':
             selectedPath = button.dataset.path
@@ -2328,8 +2980,10 @@
                 })
               : []
             markReview(rows, unique(complete), tick, tick ? available : null)
-            if (unread) redrawAt(button)
-            else updateProgress()
+            if (unread) {
+              redrawAt(button)
+              statusToast(`已标记 ${rows.length} 条细节。关闭“未读”可查看或取消。`)
+            } else updateProgress()
             return
           }
           case 'reviewFile': {
@@ -2343,7 +2997,7 @@
             toggleWrapping()
             return
           case 'fold':
-            toggle(folded, Number(button.dataset.index))
+            toggle(expandedTopics, unique(data.items.map((i) => i.group))[Number(button.dataset.index)])
             break
           case 'clear':
             selected.clear()
@@ -2377,8 +3031,28 @@
             storeDraft(key, { ...draft, version: data.versions.items[button.form.dataset.item], error: '' })
             break
           }
+          case 'topic-notes': {
+            const n = JSON.parse(button.dataset.rows).find((n) =>
+              commentsFor(data.items[n - 1].id).some((c) => !c.resolved),
+            )
+            expandedTopics.add(data.items[n - 1].group)
+            threads.add(`i${n}-`)
+            draw()
+            $(`[data-key="i${n}-"] .discussion`)?.scrollIntoView({ block: 'center' })
+            return
+          }
+          case 'new-note':
+            composing.add(key)
+            break
           case 'thread':
+            if (button.form && composing.delete(key)) {
+              redrawAt(button)
+              $(`[data-key="${key}"] > .thread > .more`)?.focus({ preventScroll: true })
+              return
+            }
+            composing.delete(key)
             toggle(threads, key)
+            if (threads.has(key) && drafts.get(key)?.body?.trim()) composing.add(key)
             break
           case 'allNotes':
             onlyOpen = !onlyOpen
@@ -2426,6 +3100,7 @@
             const comment = data.comments.find((c) => c.id === Number(button.dataset.cid))
             view = 'split'
             treeMode = true
+            fullFile = false
             selectedPath = comment.file
             patches.set('tree-file', [comment.commit, comment.file])
             lastFile.set('tree-file', [comment.commit, comment.file])
@@ -2453,14 +3128,16 @@
             bar.scrollIntoView({ block: 'start' })
         }
         if (button.dataset.action === 'pick') $('.split>article')?.scrollTo(0, 0)
+        if (button.dataset.action === 'fold') $(`[data-key="${key}"] .fold`)?.focus({ preventScroll: true })
         if (button.dataset.action === 'hide')
           $(`[data-key="${key}"] [data-action="diff"], [data-key="${key}"] summary`)?.focus({
             preventScroll: true,
           })
-        if (button.dataset.action === 'thread' && threads.has(key)) {
-          const form = $(`[data-key="${key}"] > .thread > form`)
-          form.querySelector('textarea').focus({ preventScroll: true })
-          form.scrollIntoView({ block: 'nearest' })
+        if (['thread', 'new-note'].includes(button.dataset.action)) {
+          const target =
+            $(`[data-key="${key}"] > .thread > form textarea`) || $(`[data-key="${key}"] button.comment`)
+          target?.focus({ preventScroll: true })
+          target?.scrollIntoView({ block: 'nearest' })
         }
       }
       document.addEventListener('click', (event) => {
@@ -2468,7 +3145,14 @@
         const a = event.target.closest('[data-view]')
         if (a && !event.ctrlKey && !event.metaKey) {
           event.preventDefault()
-          view = a.dataset.view
+          if (view === 'split' && !treeMode && a.dataset.view !== 'split') {
+            for (const key of patches.keys()) if (/^i\d+-$/.test(key)) patches.delete(key)
+          }
+          view = a.dataset.view === 'files' ? 'split' : a.dataset.view
+          if (view === 'split') {
+            treeMode = a.dataset.view === 'files'
+            fullFile = treeMode
+          }
           showNotes = false
           refreshFilter()
           return
@@ -2533,9 +3217,15 @@
             saving.delete(key)
             const current = drafts.get(key)
             if (current?.body.trim() === body.body && current.sha === body.commit) storeDraft(key, null)
+            if (drafts.get(key)?.body?.trim()) composing.add(key)
+            else composing.delete(key)
           }
           notify()
           redrawAt(button)
+          if (posting)
+            (
+              $(`[data-key="${key}"] > .thread > form textarea`) || $(`[data-key="${key}"] button.comment`)
+            )?.focus({ preventScroll: true })
         } catch (e) {
           const message = (posting ? '保存失败，草稿已保留。' : '批注状态更新失败。') + e.message
           if (posting) {
@@ -2591,23 +3281,26 @@
       $('#annotated').onclick = () => {
         showNotes = false
         annotated = !annotated
+        if (annotated) data.items.forEach((i) => expandedTopics.add(i.group))
         draw()
       }
       $('#reset').onclick = () => {
         unread = annotated = false
         selected.clear()
         $('#q').value = ''
-        folded.clear()
+        expandedTopics.clear()
         refreshFilter()
       }
       $('#foldAll').onclick = () => {
-        if (folded.size) folded.clear()
-        else unique(data.items.map((i) => i.group)).forEach((g, i) => folded.add(i))
+        const expand = !!$('.intent .fold[aria-expanded=false]')
+        expandedTopics.clear()
+        if (expand) data.items.forEach((i) => expandedTopics.add(i.group))
         draw()
       }
       $('#q').oninput = () => {
         manualFiles.clear()
-        folded.clear()
+        expandedTopics.clear()
+        if ($('#q').value.trim()) data.items.forEach((i) => expandedTopics.add(i.group))
         draw()
       }
       $('#refresh').onclick = () => load(true)
@@ -2645,6 +3338,15 @@
                 notify('无法恢复本次会话的批注草稿。')
               }
             }
+            if (!data)
+              result.items.forEach((i, n) => {
+                if (
+                  params.get('details') === 'all' ||
+                  drafts.has(`i${n + 1}-`) ||
+                  [...drafts.values()].some((d) => d.source?.item === i.id)
+                )
+                  expandedTopics.add(i.group)
+              })
             data = result
             bySha = new Map(data.commits.map((c) => [c.sha, c]))
             const legacyKey = `smc/${data.review}/${data.base}/read`
@@ -2671,7 +3373,8 @@
             draw()
           }
           if ($('#sync').textContent === '暂停同步') notify()
-          $('#sync').textContent = '已同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+          $('#sync').textContent = ''
+          $('#refresh').title = '刷新 · 上次同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
           if (manual) notify()
         } catch (e) {
           $('#sync').textContent = '暂停同步'
