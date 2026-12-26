@@ -23,8 +23,9 @@ On kickoff or `--reply`, the script attaches the worker contract, playbook, veri
 - Status: READY-FOR-PR | READY-FOR-REVERIFY | BLOCKED
 - Branch / Head SHA: <branch> (`<40-char-head-sha>`)
 - Structure Changed: <modules, types, boundaries, and commit slices (subtraction -> reshape -> cleanup)>
-- Behavior Pin: <characterization tests, snapshots, or harness added before moving structure>
-- Legacy APIs Deleted: <migrated callers and deleted symbols/shims, including non-code spot-check>
+- Changes since: <40-char-prior-head-sha> (present only with `--since`)
+- Behavior Pin: <characterization tests, snapshots, or harness added before moving structure; omitted if unchanged with `--since`>
+- Legacy APIs Deleted: <migrated callers and deleted symbols/shims, including non-code spot-check; omitted if unchanged with `--since`>
 - Equivalence Proof: <real-artifact output diff, baseline replay, or runtime smoke with observed outcome>
 - Reader-Load Delta: <concrete reduction in indirection layers or hidden mutable state>
 - Checks Run: <new and audited checks with evidence pointers; note any deferred gates>
@@ -40,9 +41,10 @@ On kickoff or `--reply`, the script attaches the worker contract, playbook, veri
 - Gates: <PASS | static/tests FAIL (<reason>) | runtime BLOCKED (<reason>)>
 - Execution: <independent | rebase-carry-forward | not-applicable (<reason>) | blocked (<reason>)>
 - Pin & Equivalence Audit: <behavior pinned; Verifier's own equivalence command, result and artifact, or blocker>
-- Legacy Cleanup & Scope Audit: <old APIs/shims/string refs removed; zero unrequested behavior changes>
+- Changes since: <40-char-prior-head-sha> (present only with `--since`)
+- Legacy Cleanup & Scope Audit: <old APIs/shims/string refs removed; zero unrequested behavior changes; omitted if unchanged with `--since`>
+- Visuals: <local paths to rendered artifacts to attach, or N/A — <reason>; omitted if unchanged with `--since`>
 - Reader-Load Verdict: <IMPROVED (<why>) | NOT IMPROVED (Blocking: <why>)>
-- Visuals: <local paths to rendered artifacts to attach, or N/A — <reason>>
 - Not Covered (Gaps): <untested realistic scenarios or environments; or None.>
 - Findings: <None. | Blocking: `<path:line>` — ... | Non-blocking: `<path:line>` — ... (suggested follow-up)>
 - Human Decision: <Ready to merge | specific choice or extra check>

@@ -62,7 +62,7 @@ if [[ -n "$base_ref" && "$changed_only" != true ]]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" --readme-only "$repo_root/README.md" --agents "$repo_root/AGENTS.md"
+bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" "$repo_root/docs" --readme "$repo_root/README.md" --agents "$repo_root/AGENTS.md"
 bash "$repo_root/skills/repo-docs/scripts/check-docs.sh" --agents-only "$repo_root/skills/bootstrap-dev-machine/assets/agents/common.md"
 
 codex_root="${CODEX_HOME:-$HOME/.codex}"
