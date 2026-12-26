@@ -730,6 +730,7 @@ print(result)
     (repo / 'price.py').write_text('discount = 0\n')
     (repo / 'doc.md').write_text('doc0\n')
     (repo / 'rules').write_text('flat rate\n')
+    (repo / 'multi.py').write_text('m0\n')
     git('add', '.')
     git('commit', '-qm', 'fixes base')
     fbase = git('rev-parse', 'HEAD')
@@ -739,6 +740,7 @@ print(result)
     (repo / 'tax.py').write_text('tax = 1\n')
     (repo / 'price.py').write_text('discount = 1\n')
     (repo / 'doc.md').write_text('doc1\n')
+    (repo / 'multi.py').write_text('m1\n')
     (repo / 'rules').unlink()
     (repo / 'rules').mkdir()
     (repo / 'rules/default.py').write_text('RATE = 3\n')
@@ -748,6 +750,7 @@ print(result)
 
     (repo / 'doc.md').write_text('doc2\n')
     (repo / 'tax.py').write_text('tax = 2\n')
+    (repo / 'multi.py').write_text('m2\n')
     (repo / 'rules/default.py').unlink()
     (repo / 'rules').rmdir()
     (repo / 'rules').write_text('restored\n')
@@ -756,6 +759,8 @@ print(result)
     cb = git('rev-parse', 'HEAD')
 
     (repo / 'orders.py').write_text('order = 3\n')
+    (repo / 'only_c.py').write_text('c_only\n')
+    (repo / 'multi.py').write_text('m3\n')
     git('add', '.')
     git('commit', '-qm', 'commit C')
     cc = git('rev-parse', 'HEAD')
@@ -768,7 +773,9 @@ print(result)
     item_a = dict(id='a_only', group='仅A', section='旧提交', text='仅A变更', commits=[ca], files=['price.py'])
     item_terms = dict(id='terms', group='每笔订单结算时减一元。', section='优惠', text='结算优惠', commits=[ca], files=['price.py'])
     item_tax = dict(id='tax', group='税率', section='计算', text='更新税率', commits=[ca, cb], files=['tax.py'])
-    update(item_ac, item_abc, item_b, item_a, item_terms, item_tax, head=cc)
+    item_c_only = dict(id='c_only', group='仅C', section='新文件', text='仅C新增', commits=[cc], files=['only_c.py'])
+    item_multi = dict(id='multi_ac', group='多改', section='未全覆盖', text='只覆盖AC', commits=[ca, cc], files=['multi.py'])
+    update(item_ac, item_abc, item_b, item_a, item_terms, item_tax, item_c_only, item_multi, head=cc)
 
     with sp.Popen([*cli, 'serve', '--port', '0'], cwd=repo, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True) as process:
         try:
@@ -833,12 +840,27 @@ print(result)
             api('/api/reviewed', {'items': {'ac': None}, 'scope': [cc], 'expected': {'items': {'ac': vf['items']['ac']}}})
             r = api('/api/reviewed', {'items': {'ac': None}, 'expected': {'items': {'ac': vf['items']['ac']}}})
             assert 'ac' not in r['items'] and 'partial' not in r
+            # Retain manual partial across file-driven auto-completion & undo (both c-first and a-first)
             api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
-            api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [cc]})
-            r = api('/api/reviewed', {'files': {'orders.py': cc}})
-            assert r['items']['ac'] == vf['items']['ac'] and 'partial' not in r
-            r = api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
-            assert 'ac' not in r['items'] and 'partial' not in r
+            for first_sha in (cc, ca):
+                api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [first_sha]})
+                r = api('/api/reviewed', {'files': {'orders.py': cc}})
+                assert r['items']['ac'] == vf['items']['ac'] and 'partial' not in r
+                r = api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
+                assert 'ac' not in r['items']
+                assert r['partial'] == {'ac': {'version': vf['items']['ac'], 'commits': [first_sha]}}
+                assert api('/api/state')['reviewed'] == r
+                api('/api/reviewed', {'items': {'ac': None}, 'expected': {'items': {'ac': vf['items']['ac']}}})
+            # Cumulative coverage works in both A->C and C->A orders
+            r = api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [ca], 'coverage': {}})
+            assert r['partial']['ac']['commits'] == [ca] and 'orders.py' not in r['files']
+            r = api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [cc], 'coverage': {'orders.py': cc}})
+            assert r['items']['ac'] == vf['items']['ac'] and r['files']['orders.py'] == cc and 'partial' not in r
+            api('/api/reviewed', {'items': {'ac': None}, 'files': {'orders.py': None},
+                                  'expected': {'items': {'ac': vf['items']['ac']}, 'files': {'orders.py': cc}}})
+            # Uncovered touch (commit B touched multi.py with no referencing item covering B) must NOT promote multi.py
+            r = api('/api/reviewed', {'items': {'multi_ac': vf['items']['multi_ac']}, 'coverage': {'multi.py': cc}})
+            assert r['items']['multi_ac'] == vf['items']['multi_ac'] and 'multi.py' not in r['files']
 
             api('/api/reviewed', {'items': {'ac': vf['items']['ac']}, 'scope': [ca]})
             update(dict(item_ac, text='合并两次订单修改（改版）'), head=cc)
@@ -881,6 +903,87 @@ print(result)
             assert r['partial']['abc'] == {'version': vn['items']['abc'], 'commits': [cb]}
             r = api('/api/reviewed', {'items': {'abc': vn['items']['abc']}, 'scope': [cc]})
             assert r['items']['abc'] == vn['items']['abc'] and 'abc' not in r.get('partial', {})
+
+            # 7) Contraction [A,B,C] -> [B,C] after manual C counts complete only while [C] active; expanding restores partial C
+            run(*cli, 'init', '--base', fbase, '--head', 'HEAD', '--title', 'Fixes full')
+            vfull = api('/api/state')['versions']
+            api('/api/reviewed', {
+                'items': {'ac': None, 'abc': None, 'b_only': None, 'c_only': None},
+                'files': {'orders.py': None, 'only_c.py': None},
+                'expected': {
+                    'items': {k: vfull['items'][k] for k in ('ac', 'abc', 'b_only', 'c_only')},
+                    'files': {'orders.py': cc, 'only_c.py': cc},
+                },
+            })
+            api('/api/reviewed', {'items': {'ac': vfull['items']['ac']}, 'scope': [cc]})
+            api('/api/reviewed', {'items': {'b_only': vfull['items']['b_only']}})
+            run(*cli, 'init', '--base', ca, '--head', 'HEAD', '--title', 'Fixes contracted')
+            st_con = api('/api/state')
+            assert st_con['reviewed']['items']['ac'] == st_con['versions']['items']['ac']
+            assert st_con['reviewed']['items']['b_only'] == st_con['versions']['items']['b_only']
+            assert 'partial' not in st_con['reviewed']
+            run(*cli, 'init', '--base', fbase, '--head', 'HEAD', '--title', 'Fixes re-expanded')
+            st_exp = api('/api/state')
+            assert 'ac' not in st_exp['reviewed']['items']
+            assert st_exp['reviewed']['partial'] == {'ac': {'version': vfull['items']['ac'], 'commits': [cc]}}
+            assert st_exp['reviewed']['items']['b_only'] == vfull['items']['b_only']
+
+            # 8) Narrow [B,C] unfiltered mark + coverage -> expand [A,B,C]: A must NOT become marked or hidden (topic or file tree)
+            api('/api/reviewed', {'items': {'ac': None}, 'expected': {'items': {'ac': vfull['items']['ac']}}})
+            run(*cli, 'init', '--base', ca, '--head', 'HEAD', '--title', 'Fixes narrow')
+            vn2 = api('/api/state')['versions']
+            api('/api/reviewed', {'items': {'abc': vn2['items']['abc']}})
+            r = api('/api/reviewed', {'items': {'ac': vn2['items']['ac']}, 'files': {}, 'coverage': {'orders.py': cc}})
+            assert r['items']['ac'] == vn2['items']['ac'] and r['files']['orders.py'] == cc and 'partial' not in r
+            r_unrel = api('/api/reviewed', {'items': {'c_only': vn2['items']['c_only']}, 'coverage': {'only_c.py': cc}})
+            assert r_unrel['items']['c_only'] == vn2['items']['c_only'] and r_unrel['files']['only_c.py'] == cc
+            run(*cli, 'init', '--base', fbase, '--head', 'HEAD', '--title', 'Fixes expanded from narrow')
+            st_exp2 = api('/api/state')
+            assert 'ac' not in st_exp2['reviewed']['items'] and 'abc' not in st_exp2['reviewed']['items']
+            assert st_exp2['reviewed']['partial']['ac'] == {'version': vfull['items']['ac'], 'commits': [cc]}
+            assert st_exp2['reviewed']['partial']['abc'] == {'version': vfull['items']['abc'], 'commits': [cb, cc]}
+            assert 'orders.py' not in st_exp2['reviewed']['files']
+            assert st_exp2['reviewed']['items']['c_only'] == vfull['items']['c_only']
+            assert st_exp2['reviewed']['files']['only_c.py'] == cc
+            # Direct full file review on expanded range auto-completes ac and undoing restores manual partial [C]
+            r = api('/api/reviewed', {'files': {'orders.py': cc}})
+            assert r['items']['ac'] == vfull['items']['ac'] and r['files']['orders.py'] == cc and 'partial' not in r
+            r = api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
+            assert 'ac' not in r['items'] and 'orders.py' not in r['files']
+            assert r['partial']['ac'] == {'version': vfull['items']['ac'], 'commits': [cc]}
+            # Completing A via scope with coverage now covers all active touches [A,C] and promotes both items & orders.py
+            api('/api/reviewed', {'items': {'abc': vfull['items']['abc']}, 'scope': [ca]})
+            r = api('/api/reviewed', {'items': {'ac': vfull['items']['ac']}, 'scope': [ca], 'coverage': {'orders.py': cc}})
+            assert r['items']['ac'] == vfull['items']['ac'] and r['files']['orders.py'] == cc and 'partial' not in r
+
+            # 9) Direct file check on narrow [B,C] must NOT hide older commit A after expansion (neither file nor derived item),
+            #    and direct undo must still preserve prior manual partial
+            api('/api/reviewed', {
+                'items': {'ac': None, 'abc': None},
+                'files': {'orders.py': None},
+                'expected': {
+                    'items': {'ac': vfull['items']['ac'], 'abc': vfull['items']['abc']},
+                    'files': {'orders.py': cc},
+                },
+            })
+            api('/api/reviewed', {'items': {'ac': vfull['items']['ac']}, 'scope': [cc]})
+            run(*cli, 'init', '--base', ca, '--head', 'HEAD', '--title', 'Fixes narrow direct')
+            r_dir_n = api('/api/reviewed', {'files': {'orders.py': cc}})
+            assert r_dir_n['files']['orders.py'] == cc
+            assert r_dir_n['items']['ac'] == vfull['items']['ac'] and r_dir_n['items']['abc'] == vfull['items']['abc']
+            assert 'partial' not in r_dir_n
+            run(*cli, 'init', '--base', fbase, '--head', 'HEAD', '--title', 'Fixes expand after direct')
+            st_dir_e = api('/api/state')
+            assert 'orders.py' not in st_dir_e['reviewed']['files']
+            assert 'abc' not in st_dir_e['reviewed']['items'] and 'ac' not in st_dir_e['reviewed']['items']
+            assert st_dir_e['reviewed']['partial'] == {'ac': {'version': vfull['items']['ac'], 'commits': [cc]}}
+            # Now direct file check on expanded [A,B,C] marks orders.py + auto-completes ac/abc, and undo restores manual C
+            r_dir_f = api('/api/reviewed', {'files': {'orders.py': cc}})
+            assert r_dir_f['files']['orders.py'] == cc and r_dir_f['items']['ac'] == vfull['items']['ac']
+            assert r_dir_f['items']['abc'] == vfull['items']['abc'] and 'partial' not in r_dir_f
+            r_dir_u = api('/api/reviewed', {'files': {'orders.py': None}, 'expected': {'files': {'orders.py': cc}}})
+            assert 'orders.py' not in r_dir_u['files'] and 'abc' not in r_dir_u['items'] and 'ac' not in r_dir_u['items']
+            assert r_dir_u['partial'] == {'ac': {'version': vfull['items']['ac'], 'commits': [cc]}}
         finally:
             process.terminate()
 

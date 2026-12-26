@@ -1946,11 +1946,7 @@
           return changedSinceReview('files', path)
             ? '<small class="pill pending">有新改动</small>'
             : '<small class="historical">历史版本</small>'
-        if (
-          selected.size &&
-          data.commits.some((c) => !active(c.sha) && c.files.includes(path)) &&
-          !marked('files', path)
-        )
+        if (selected.size && data.commits.some((c) => !active(c.sha) && c.files.includes(path)))
           return '<small class="historical" title="切回全部提交，核对完整文件后再标为已阅">仅部分提交</small>'
         return `<button class="file-state" data-action="reviewFile" data-file="${esc(path)}" ${pressed(marked('files', path))}>${fileStatus(path)}</button>`
       }
@@ -2143,7 +2139,12 @@
       }
       function progress() {
         const scope = data.items.filter(inReview)
-        const count = scope.filter(complete).length
+        const count = scope.filter((item) =>
+          readIn(
+            item,
+            item.commits.filter((sha) => bySha.has(sha)),
+          ),
+        ).length
         $('#ratio').textContent = `${count} / ${scope.length}`
         $('#bar').style.width = `${(count / Math.max(scope.length, 1)) * 100}%`
       }
@@ -3016,10 +3017,9 @@
           case 'batch': {
             const rows = JSON.parse(button.dataset.rows).map((n) => data.items[n - 1])
             const tick = !rows.every(isRead)
-            const paths = rows
-              .flatMap((item) => filePairs(commitsOf(item), item.files))
-              .filter(([sha, path]) => data.versions.files[path] === sha)
-              .map(([, path]) => path)
+            const paths = rows.flatMap((item) =>
+              item.files.filter((path) => item.commits.includes(data.versions.files[path])),
+            )
             const scope = data.items.filter(inReview)
             const sections = scope.map((item) => ({ diffs: item.files.map((file) => ({ file })) }))
             const reviewed = scope.map((item) => rows.includes(item) || complete(item))
