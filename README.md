@@ -63,6 +63,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | [ship-issue](skills/ship-issue/SKILL.md) | 在专用工作树中实施已授权的任务，验证后准备 PR。 |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
+| [show-me-change](skills/show-me-change/SKILL.md) | 先在独立的 `show-me-change` 应用仓库运行 `bash scripts/install.sh`，再用 `/skill:show-me-change` 按主题生成中文说明、打开跨仓库审阅中心或跟进本地批注。 |
 | [show-me-your-work](skills/show-me-your-work/SKILL.md) | Record decisions and evidence for a handoff. |
 | [repo-docs](skills/repo-docs/SKILL.md) | Give the README and AGENTS guide distinct roles and check repository docs. |
 | [codebase-map](skills/codebase-map/SKILL.md) | Map the source at a specific commit without adding files to the repository. |

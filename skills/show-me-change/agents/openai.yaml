@@ -1,0 +1,6 @@
+interface:
+  display_name: "Show Me Change"
+  short_description: "按功能或提交审阅中文改动说明、查看源码并保存本地批注。"
+  default_prompt: "Use $show-me-change to open or refresh a local review of this PR, summarize changes by intent in Chinese, and report open comments."
+policy:
+  allow_implicit_invocation: false
