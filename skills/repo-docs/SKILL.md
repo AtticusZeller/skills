@@ -5,6 +5,15 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 
 # Repo docs
 
+## Before any documentation edit
+
+This rule takes precedence over every documentation update below, including updates triggered by code changes or completed runs. It covers all repository documentation, including README.md and AGENTS.md, regardless of location or format.
+
+1. In chat, present the proposed changes, design trade-offs, and effects on behavior before writing to disk.
+2. Wait for explicit user approval of that content. Silence, lack of objection, and requests to continue discussing it do not count.
+3. Write only what the user approved. Present new assumptions, safeguards, or error-handling policies for separate approval before adding them.
+4. Implement only agreed design decisions. A statement in a document alone does not establish user approval.
+
 ## Root documents
 
 - `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
