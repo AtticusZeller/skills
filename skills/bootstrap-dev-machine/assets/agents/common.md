@@ -73,6 +73,7 @@
 
 - Put correctness before agreement. When the user's conclusion is wrong, say so and give the evidence or a counterexample.
 - Mark who each claim comes from: a verified fact, something the user said or believes, your own inference (state what it rests on), or an unverified item.
+- **Give context**: Always explain the situation, its cause, and its consequences first, before any question or decision heading. For decisions, state the workflow decision point, then each option and its impact, and ask once at the end. Never put a question before options or as a heading.
 
 ### Writing
 
