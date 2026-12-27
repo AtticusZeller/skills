@@ -1,6 +1,6 @@
 interface:
   display_name: "Design RFC"
-  short_description: "Align goals, module/interface boundaries, and verification goals in a local docs/rfcs/ RFC before plan-issue."
-  default_prompt: "Use $design-rfc to draft or iterate a local architecture RFC under docs/rfcs/*-rfc.md covering goals, module/interface boundaries, trade-offs, and verification goals."
+  short_description: "Discuss an architecture RFC draft in chat, write the approved text to docs/rfcs/, and hand off to plan-issue."
+  default_prompt: "Use $design-rfc to discuss an architecture RFC draft in chat under repo-docs' RFC contract and write the approved text to docs/rfcs/*-rfc.md."
 policy:
   allow_implicit_invocation: false

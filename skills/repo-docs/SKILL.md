@@ -17,7 +17,7 @@ Code, configuration, tests, and git history are the source of truth for facts th
 
 | Doc | Holds | Contract |
 |---|---|---|
-| `rfcs/*-rfc.md` | Architecture goals, module and interface boundaries, key trade-offs, core models or formulas, and verification goals | [RFC contract](references/rfc-contract.md) |
+| `rfcs/*-rfc.md` | One design and its rationale | [RFC contract](references/rfc-contract.md) |
 | `<topic>-spec.md` | Method definitions, formulas, implementation and reproduction choices, and rationale | [Spec contract](references/spec-contract.md) |
 | `experiments.md` | Run identity, configuration, primary metrics, observations, attributed judgments, and evidence gaps | [Experiment contract](references/experiments-contract.md) |
 | Figures | Images linked from an RFC, spec, or experiment record | Store beside the linking doc |
