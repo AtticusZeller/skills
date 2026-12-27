@@ -5,6 +5,10 @@ description: Separate human-facing README.md from agent-facing AGENTS.md, enforc
 
 # Repo docs
 
+## Approval
+
+Approval is required for edits to README.md, AGENTS.md, RFCs, reusable skill instructions, and other documents that set shared design or workflow decisions. The user sees the exact proposed text in chat, with a Chinese translation for English content. Only explicitly approved text is written. Routine updates to other documents need no separate approval.
+
 ## Root documents
 
 - `README.md` is for people. Write it in English by default. State the project's purpose, setup and quickstart, core usage, and links to entry points. Aim for at most 100 lines. The hard limit is 150 lines.
