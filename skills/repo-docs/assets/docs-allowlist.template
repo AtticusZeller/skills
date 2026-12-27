@@ -1,4 +1,4 @@
-rfcs/*-rfc.md        # architecture RFC: goals, boundaries, trade-offs, verification goals
+rfcs/*-rfc.md        # architecture RFC: one design and its rationale
 */*-spec.md          # method spec: definitions, formulas, reproduction choices
 */experiments.md     # experiment records and attributed conclusions
 */figures/*          # figures linked from an RFC, spec, or experiment record

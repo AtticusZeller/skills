@@ -60,14 +60,14 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
 | [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md), [issue-free](skills/coordinate/playbooks/issue-free.md), [design-first](skills/coordinate/playbooks/design-first.md), or [refactoring](skills/coordinate/playbooks/refactoring.md) workflows. See [experiments](docs/experiments.md). |
-| [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
+| [design-rfc](skills/design-rfc/SKILL.md) | Discuss an architecture RFC draft in chat and write the approved text to `docs/rfcs/` before planning. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Investigate a request and write scope, tasks, and acceptance criteria. |
 | [ship-issue](skills/ship-issue/SKILL.md) | Implement an authorized task in a dedicated worktree, verify it, and prepare a PR. |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
 | [show-me-change](skills/show-me-change/SKILL.md) | Summarize PR or branch changes by topic in Chinese, open the local review hub, and follow up on local annotations. Requires `bash scripts/install.sh` from [show-me-change](https://github.com/AtticusZeller/show-me-change). |
 | [show-me-your-work](skills/show-me-your-work/SKILL.md) | Record decisions and evidence for a handoff. |
-| [repo-docs](skills/repo-docs/SKILL.md) | Give the README and AGENTS guide distinct roles and check repository docs. |
+| [repo-docs](skills/repo-docs/SKILL.md) | Give the README and AGENTS guide distinct roles, require approval for high-impact docs, and check repository docs. |
 | [codebase-map](skills/codebase-map/SKILL.md) | Map the source at a specific commit without adding files to the repository. |
 | [correct](skills/correct/SKILL.md) | Turn recurring mistakes into enforceable checks. |
 | [reflect](skills/reflect/SKILL.md) | Propose skill updates based on lessons from a session. |
