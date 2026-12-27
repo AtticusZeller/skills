@@ -7,6 +7,18 @@ worker_md="$(cd "${script_dir}/.." && pwd)/references/worker.md"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+export HOME="$tmp/home"
+python3 - "$script_dir/../../../manifests/skills.json" <<'PY'
+import json, sys
+from pathlib import Path
+for entry in json.loads(Path(sys.argv[1]).read_text())['skills']:
+    if entry['source'] != 'personal' and entry.get('scope') == 'global':
+        name = entry['name']
+        target = Path.home() / '.agents/skills' / name
+        target.mkdir(parents=True)
+        (target / 'SKILL.md').write_text(f'Instructions for {name}.\n')
+PY
+
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 
 sha1="0123456789abcdef0123456789abcdef01234567"
@@ -373,8 +385,16 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-p
       fi
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
       grep -qxF "### Source: ${worker_md}" "$tmp/mail" || fail "$pair missing kickoff"
+      case "$pair" in
+        issue-delivery/plan-issue) dependency=how ;;
+        issue-delivery/ship-issue) dependency=principle-minimize-reader-load ;;
+        design-first/rfc-reviewer) dependency=technical-writing ;;
+        refactoring/*) dependency=principle-laziness-protocol ;;
+        *) dependency=principle-prove-it-works ;;
+      esac
+      grep -qxF "Instructions for $dependency." "$tmp/mail" || fail "$pair missing $dependency"
     else
-      if grep -q '^- Reply:' "$tmp/mail"; then fail "$pair repeated reply on continuation"; fi
+      if grep -Eq '^(### Source:|- Reply:)' "$tmp/mail"; then fail "$pair repeated kickoff on continuation"; fi
       grep -qxF send "$tmp/routes" || fail "$pair did not send"
       grep -qxF dispatch:d42 "$tmp/routes" || fail "$pair did not resume d42"
       grep -qF 'Continue' "$tmp/mail" || fail "$pair missing continuation"
@@ -664,11 +684,39 @@ for role in ['plan-issue', 'ship-issue', 'verify-pr']:
         for path in [source, root/'references/worker.md']:
             assert str(path) in body
             assert body.count(path.read_text()) == int('--start' in flags or '--reply' in flags)
+installed = Path.home() / '.agents/skills'
+(installed / 'architect/SKILL.md').write_text('See `/how` and `/architect`.\n')
+expected = {
+    'design-rfc', 'show-me-your-work', 'how', 'why', 'blast-radius', 'architect', 'clean-comments',
+    'principle-model-the-domain', 'principle-test-behavior-not-implementation',
+    'principle-foundational-thinking', 'principle-redesign-from-first-principles',
+    'principle-laziness-protocol', 'principle-subtract-before-you-add',
+    'principle-migrate-callers-then-delete-legacy-apis', 'principle-minimize-reader-load',
+    'principle-prove-it-works', 'principle-sequence-verifiable-units',
+}
+owner = [sys.executable, str(script), 'dispatch', '--playbook', 'refactoring', '--role', 'owner',
+         '--base', 'main', '--target', 'demo/app', '--worktree', 'current',
+         '--contract', 'Preserve `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
+resume = ['--send', '--to', 'dispatch:d1']
+for flags in [['--start'], resume, resume + ['--reply']]:
+    subprocess.run(owner + flags, check=True)
+    body = Path(os.environ['ORCA_BODY_COPY']).read_text()
+    sources = [Path(line.removeprefix('### Source: ')) for line in body.splitlines() if line.startswith('### Source: ')]
+    names = [p.parent.name for p in sources if p.name == 'SKILL.md']
+    assert sorted(names) == (sorted(expected) if flags != resume else []), names
+    for path in sources:
+        assert body.count(path.read_text()) == 1, path
+log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
+before = log.read_bytes()
+nested = installed / 'architect/SKILL.md'
+nested.write_text('See `/missing-dependency`')
+for flags in [['--start'], resume + ['--reply']]:
+    result = subprocess.run(owner + flags + ['--out',str(tmp/'invalid-start')], capture_output=True)
+    assert result.returncode == 2 and b'missing-dependency/SKILL.md' in result.stderr
+    assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
 copy = tmp / 'isolated' / 'coordinate'
 shutil.copytree(root, copy)
 cmd[1] = str(copy/'scripts/handoff.py')
-log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
-before = log.read_bytes()
 for value in [None, '  ']:
     if value is not None:
         absent = copy.parent / 'verify-pr/SKILL.md'
