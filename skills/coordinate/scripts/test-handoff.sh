@@ -673,17 +673,35 @@ import os, subprocess, sys, shutil
 from pathlib import Path
 script, tmp = map(Path, sys.argv[1:])
 root = script.parents[1]
-for role in ['plan-issue', 'ship-issue', 'verify-pr']:
-    cmd = [sys.executable, str(script), 'dispatch', '--playbook', 'issue-delivery', '--role', role, '--base', 'main', '--target', 'demo/app#12', '--worktree', 'current']
-    if role == 'plan-issue':
-        cmd += ['--goal', 'find cause']
-    source = root.parent / role / 'SKILL.md'
-    for flags in [['--start'], ['--send', '--to', 'dispatch:d1', '--reply'], ['--send', '--to', 'dispatch:d1']]:
-        subprocess.run(cmd+flags, check=True)
+resume = ['--send', '--to', 'dispatch:d1']
+worker = root / 'references/worker.md'
+verify = root.parent / 'verify-pr/SKILL.md'
+
+def check_context(playbook, role, target, instructions, *options):
+    cmd = [sys.executable, str(script), 'dispatch', '--playbook', playbook, '--role', role,
+           '--base', 'main', '--target', target, '--worktree', 'current', *options]
+    for flags in [['--start'], resume, resume + ['--reply']]:
+        subprocess.run(cmd + flags, check=True)
         body = Path(os.environ['ORCA_BODY_COPY']).read_text()
-        for path in [source, root/'references/worker.md']:
+        assert f'- Role: {role}' in body.splitlines()
+        for path in [worker, *instructions]:
             assert str(path) in body
-            assert body.count(path.read_text()) == int('--start' in flags or '--reply' in flags)
+            assert body.count(path.read_text()) == int(flags != resume), (playbook, role, flags, path)
+
+for role in ['plan-issue', 'ship-issue', 'verify-pr']:
+    options = ['--goal', 'find cause'] if role == 'plan-issue' else []
+    check_context('issue-delivery', role, 'demo/app#12', [root.parent / role / 'SKILL.md'], *options)
+issue_free = root / 'playbooks/issue-free.md'
+for role in ['owner', 'verifier']:
+    check_context('issue-free', role, 'demo/app', [issue_free], '--goal', 'Check quoting')
+check_context('issue-free', 'verify-pr', 'demo/app (PR #43)', [issue_free, verify], '--goal', 'Review quoting')
+check_context('design-first', 'rfc-reviewer', 'demo/app (PR #43)', [root / 'playbooks/design-first.md'])
+for role in ['scout', 'owner', 'verifier']:
+    instructions = [root / 'playbooks/refactoring.md']
+    if role == 'verifier':
+        instructions.append(verify)
+    check_context('refactoring', role, 'demo/app', instructions, '--contract', 'Preserve quoting')
+
 installed = Path.home() / '.agents/skills'
 (installed / 'architect/SKILL.md').write_text('See `/how` and `/architect`.\n')
 expected = {
@@ -697,7 +715,6 @@ expected = {
 owner = [sys.executable, str(script), 'dispatch', '--playbook', 'refactoring', '--role', 'owner',
          '--base', 'main', '--target', 'demo/app', '--worktree', 'current',
          '--contract', 'Preserve `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
-resume = ['--send', '--to', 'dispatch:d1']
 for flags in [['--start'], resume, resume + ['--reply']]:
     subprocess.run(owner + flags, check=True)
     body = Path(os.environ['ORCA_BODY_COPY']).read_text()
@@ -716,7 +733,8 @@ for flags in [['--start'], resume + ['--reply']]:
     assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
 copy = tmp / 'isolated' / 'coordinate'
 shutil.copytree(root, copy)
-cmd[1] = str(copy/'scripts/handoff.py')
+cmd = [sys.executable, str(copy/'scripts/handoff.py'), 'dispatch', '--playbook', 'issue-delivery',
+       '--role', 'verify-pr', '--base', 'main', '--target', 'demo/app#12', '--worktree', 'current']
 for value in [None, '  ']:
     if value is not None:
         absent = copy.parent / 'verify-pr/SKILL.md'
