@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections import deque
 from pathlib import Path
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
@@ -50,6 +51,8 @@ DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() fo
 SCRIPT_PATH = Path(__file__).resolve()
 COORDINATE_ROOT = SCRIPT_PATH.parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
+SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
+ROUTING_SKILLS = {"coordinate", *DISPATCH_ROLES["issue-delivery"]}
 
 
 def die(message: str, code: int = 2) -> None:
@@ -144,6 +147,34 @@ def reply_template(playbook: str, role: str) -> str | None:
     return None
 
 
+def instruction_blocks(files: list[Path]) -> list[str]:
+    root = COORDINATE_ROOT.parent
+    manifest = root.parent / "manifests" / "skills.json"
+    external = set()
+    if manifest.is_file():
+        skills = json.loads(manifest.read_text(encoding="utf-8"))["skills"]
+        external = {s["name"] for s in skills if s["source"] != "personal"}
+
+    blocks = []
+    pending = deque(files)
+    seen = set(ROUTING_SKILLS)
+    while pending:
+        source = pending.popleft()
+        try:
+            content = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as err:
+            die(f"cannot load required instructions {source}: {err}")
+        if not content.strip():
+            die(f"empty required instructions: {source}")
+        blocks.append(f"\n### Source: {source}\n{content}")
+        for name in SKILL_REF.findall(content):
+            if name not in seen:
+                seen.add(name)
+                directory = Path.home() / ".agents" / "skills" if name in external else root
+                pending.append(directory / name / "SKILL.md")
+    return blocks
+
+
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     role = read_value(args.role, "role")
@@ -203,7 +234,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
     if not attach:
         kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
     else:
-        kickoff = "Apply the attached worker and role instructions before work. Resolve relative links from each source."
+        kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
     lines = [
         kickoff,
         format_field("Playbook", playbook),
@@ -253,14 +284,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         field("overrides", "Overrides")
 
     if attach:
-        for source in files:
-            try:
-                content = source.read_text(encoding="utf-8")
-            except (OSError, UnicodeError) as err:
-                die(f"cannot load required instructions {source}: {err}")
-            if not content.strip():
-                die(f"empty required instructions: {source}")
-            lines.append(f"\n### Source: {source}\n{content}")
+        lines.extend(instruction_blocks(files))
         reply = reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
