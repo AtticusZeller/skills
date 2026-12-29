@@ -49,4 +49,15 @@ On takeover read the handoff and latest delta. Refresh Git state and reconcile p
 - **Guard parallel merges**: for a moving base without CI or before allocating scarce hardware, use the target repository remote (`remote` from `start-task.sh` when available). Check `git merge-tree --write-tree <remote>/<base> <head>` and run offline gates on the integrated tree. Resolve conflicts with `git merge <remote>/<base>` and push normally.
 - **Retarget stacked PRs before merge**: when a child PR targets a parent PR branch, retarget the child PR to the default base (or merge the parent without `--delete-branch` until retargeted) before deleting the parent branch.
 
+## 4. Human decision relay
+
+Relay a completed delivery or PR verdict as a concise, high-density brief in the human's language—direct and conversational, not raw receipt fields or file lists:
+
+- **Header**: verdict (`[VERDICT: PASS|PASS+NOTES|FAIL]`), PR link, and the exact decision needed.
+- **Diagram (structural/flow changes only)**: one compact Mermaid diagram (`Before` vs `After` or flow) covering the main boundary or dependency shifts, with quoted node labels; omit for trivial text-only or single-line fixes.
+- **Decision topics**: group into 1–4 topics the human can accept or reject independently. Under each topic, write two short bullets (1–2 sentences each) anchored to the key modules, scripts, or artifacts added, changed, or removed:
+  - **Idea**: why this approach and what changed in practice (before → after).
+  - **Verification**: plain-spoken scenario and observed outcome proving it works (drop byte/line counts, command logs, function signatures, and routine test counts; link `show-me-change` or visuals when present).
+- **Risks & gaps**: 1–2 lines for findings (`None.` if clean) and only uncovered boundaries that affect the decision.
+
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

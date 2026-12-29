@@ -20,12 +20,4 @@ Use the [dispatch syntax](../SKILL.md#2-worker-lifecycle-via-handoffpy) with the
 5. **Handle verdict & release**:
    - **On `FAIL`**: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); refresh the PR after fixes (re-integrate if batched), then resume the same Verifier with the new head and evidence.
    - **On `[STOP-THE-LINE]`**: resolve factual blockers from evidence. Escalate only decisions beyond the authorized scope. For a recorded stop, post `[RESOLVED]` with evidence when permitted. Resume the original Owner once unblocked.
-   - **On `PASS` / `PASS+NOTES`**: follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) when authorized. Send the human the `<= 5`-line Decision Relay and follow runtime teardown instructions.
-
-## Decision Relay (`<= 5` lines)
-
-- Verdict: `[VERDICT: PASS|PASS+NOTES|FAIL]` — `<PR URL>`
-- Runtime Evidence: `<1-line scenario outcome + clickable visual link(s) or N/A — <reason>>`
-- Not Covered (Gaps): `<gaps or None.>`
-- Findings: `<blocking/non-blocking summary with clickable visual link per visual finding, or None.>`
-- Human Decision: `<Ready to merge | specific choice or extra scenario>`
+   - **On `PASS` / `PASS+NOTES`**: follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) when authorized. Send the human the [Decision Relay](../SKILL.md#4-human-decision-relay) and follow runtime teardown instructions.
