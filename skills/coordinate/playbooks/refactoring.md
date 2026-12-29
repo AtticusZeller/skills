@@ -1,3 +1,10 @@
+---
+metadata:
+  requires-scout: how why blast-radius
+  requires-owner: principle-test-behavior-not-implementation principle-subtract-before-you-add principle-laziness-protocol principle-migrate-callers-then-delete-legacy-apis principle-prove-it-works principle-minimize-reader-load principle-sequence-verifiable-units
+  requires-verifier: principle-minimize-reader-load
+---
+
 # Playbook: Refactoring
 
 Multi-agent workflow for behavior-preserving structural changes. The contract stays fixed while structure changes. Coordinator owns the contract, GitHub publishing (RFCs, issues, PRs, verdicts, follow-ups), and human communication.

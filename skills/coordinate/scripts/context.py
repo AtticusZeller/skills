@@ -11,6 +11,7 @@ from pathlib import Path
 COORDINATE_ROOT = Path(__file__).resolve().parents[1]
 VERIFY = COORDINATE_ROOT.parent / "verify-pr/SKILL.md"
 LENSES = VERIFY.parent / "references/review-lenses.md"
+SKILL_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 REVIEW_ROLES = ("architecture", "correctness", "contract", "challenger")
 DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     "issue-delivery": {
@@ -28,9 +29,6 @@ DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "rfc-reviewer": (),
     },
 }
-SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
-BUILTIN_SLASH_COMMANDS = {"memories"}
-ROUTING_SKILLS = {"coordinate", *DISPATCH_ROLES["issue-delivery"]}
 
 
 def die(message: str, code: int = 2) -> None:
@@ -63,7 +61,29 @@ def review_lens(text: str, role: str) -> str:
     return "\n## ".join(selected)
 
 
-def context_blocks(files: list[Path], lens: str | None = None) -> list[str]:
+def declared_skills(source: Path, header: str, role: str | None) -> list[str]:
+    keys = {"  requires"}
+    if role:
+        keys.add(f"  requires-{role}")
+    names = []
+    in_metadata = False
+    for line in header.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            in_metadata = line.rstrip() == "metadata:"
+            continue
+        key, _, value = line.partition(":")
+        if not in_metadata or key not in keys:
+            continue
+        dependencies = value.split()
+        if not dependencies or any(not SKILL_NAME.fullmatch(name) for name in dependencies):
+            die(f"invalid {key.strip()} in {source}: {value.strip()!r}")
+        names.extend(dependencies)
+    return names
+
+
+def context_blocks(files: list[Path], role: str) -> list[str]:
     root = COORDINATE_ROOT.parent
     manifest = root.parent / "manifests" / "skills.json"
     external = set()
@@ -73,25 +93,35 @@ def context_blocks(files: list[Path], lens: str | None = None) -> list[str]:
 
     blocks = []
     pending = deque(files)
-    seen = ROUTING_SKILLS | BUILTIN_SLASH_COMMANDS
+    seen = set()
     while pending:
         source = pending.popleft()
+        if source in seen:
+            continue
+        seen.add(source)
         try:
             content = source.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as err:
             die(f"cannot load required instructions {source}: {err}")
-        if not content.strip():
+        header, body = "", content
+        if content.startswith("---\n"):
+            header, end, body = content[4:].partition("\n---\n")
+            if not end:
+                die(f"unterminated frontmatter: {source}")
+        if not body.strip():
             die(f"empty required instructions: {source}")
-        if source == LENSES and lens:
-            content = review_lens(content, lens)
+        lens = source == LENSES and role in REVIEW_ROLES
+        if lens:
+            content = review_lens(body.lstrip("\n"), role)
         blocks.append(f"### Source: {source}\n{content}")
+        if source == LENSES and not lens:
+            continue
         if source == VERIFY:
             pending.append(LENSES)
-        for name in SKILL_REF.findall(content):
-            if name not in seen:
-                seen.add(name)
-                directory = Path.home() / ".agents" / "skills" if name in external else root
-                pending.append(directory / name / "SKILL.md")
+        scoped = lens or source.parent == COORDINATE_ROOT / "playbooks"
+        for name in declared_skills(source, header, role if scoped else None):
+            directory = Path.home() / ".agents" / "skills" if name in external else root
+            pending.append(directory / name / "SKILL.md")
     return blocks
 
 
@@ -100,7 +130,7 @@ def main() -> None:
     parser.add_argument("command", choices=["load"])
     parser.add_argument("--role", required=True, choices=REVIEW_ROLES)
     args = parser.parse_args()
-    print(*context_blocks([LENSES], lens=args.role), sep="\n")
+    print(*context_blocks([LENSES], args.role), sep="\n")
 
 
 if __name__ == "__main__":

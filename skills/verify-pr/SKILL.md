@@ -2,6 +2,8 @@
 name: verify-pr
 description: Independent Verifier and Reviewer for a ready pull request on headRefOid. Audits architecture and layer ownership, realistic functionality, correctness, performance, contract/rule compliance, and PR accuracy without duplicating green CI, then outputs a validated verdict (or receipt under /coordinate). Run by an agent distinct from the PR author. Use for /verify-pr on a ready pull request.
 disable-model-invocation: true
+metadata:
+  requires: principle-prove-it-works
 ---
 
 # Verify PR
@@ -28,7 +30,7 @@ Carry forward a prior Verifier `PASS`/`PASS+NOTES` (`rebase_of`, `Execution: reb
 
 Check out `headRefOid`. On first review read the review contract, changed files in full and [review lenses](references/review-lenses.md). Allocate attention in this order: architecture and layer ownership → realistic end-to-end functionality → correctness and real-artifact evidence → performance and efficiency → contract, soft rules and docs. This sets review priorities, not severity or dispatch order.
 
-- **First review:** cover all three lenses yourself only for small, clearly low-risk changes. Otherwise dispatch `architecture`, `correctness` and `contract` in parallel.
+- **First review:** cover all three lenses yourself only for small, clearly low-risk changes. Otherwise dispatch `architecture`, `correctness` and `contract` in parallel. For each lens you cover yourself, run `python3 <this-skill>/../coordinate/scripts/context.py load --role <role>` and read the full output.
 - **After FAIL:** keep the original review mode even for a small fix. Review the delta and its impact. Resume only affected specialists on the new head with fresh receipts (solo: recheck those lenses yourself). Audit post-fix runs first. Keep earlier scoped results only when the diff proves their inputs and dependencies unchanged and the gate permits it. Never relabel an old run as new-head evidence.
 - **Lead:** independently judge primary workflows end-to-end in the default environment. When matching evidence covers them, issue the verdict without rerunning tests, scripts or CLI probes. For gaps, exercise the real integration and inspect outputs and diffs (`/principle-prove-it-works`, `verify-<repo>` or [runtime-surfaces.md](../create-verification-skill/references/runtime-surfaces.md)).
 - **Evidence:** distinguish your runs from audited results in `Tested`. Record unavailable real-world paths in `Not Covered (Gaps)`. Cite the contract and source location for static defects. For runtime failures, retain the command, inputs, expected vs actual result and raw artifact outside temporary review directories until resolved. Share internal paths only through private handoffs.

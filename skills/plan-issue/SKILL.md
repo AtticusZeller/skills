@@ -2,6 +2,8 @@
 name: plan-issue
 description: Investigate a feature or bug and record the scope, implementation tasks and verification criteria in a GitHub issue. Use for /plan-issue or before implementation.
 disable-model-invocation: true
+metadata:
+  requires: how why
 ---
 
 # Plan Issue

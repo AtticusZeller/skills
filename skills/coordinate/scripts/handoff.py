@@ -217,7 +217,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     if not continuing or args.reply:
         kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
-        lines.extend("\n" + block for block in context_blocks(files))
+        lines.extend("\n" + block for block in context_blocks(files, role))
         reply = reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))

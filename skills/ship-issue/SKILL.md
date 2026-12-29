@@ -2,6 +2,8 @@
 name: ship-issue
 description: Implement authorized work from an open GitHub issue in its dedicated worktree, verify the final change and prepare a PR or delivery receipt. Use for /ship-issue or Issue delivery.
 disable-model-invocation: true
+metadata:
+  requires: principle-minimize-reader-load
 ---
 
 # Ship Issue
