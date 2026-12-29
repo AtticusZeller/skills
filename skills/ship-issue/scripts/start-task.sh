@@ -107,12 +107,25 @@ NOISE_RULES = [
     (re.compile(r"(?i)(?<![A-Za-z0-9])\d[\d,]*\s*(?:bytes?(?![A-Za-z0-9])|字节)"), "raw byte count"),
     (
         re.compile(
-            r"(?i)(?<![A-Za-z0-9])\d+\s+(?:(?:unit|integration|regression)\s+)?"
-            r"(?:tests?|cases?|specs?|checks?|assertions?)?\s*passed(?![A-Za-z0-9])"
+            r"(?i)(?<![A-Za-z0-9])\d+\s+(?:(?:unit|integration|regression|e2e|smoke)\s+)?"
+            r"(?:tests?|test\s+cases?|cases?|specs?|checks?|assertions?)\s+passed(?![A-Za-z0-9])"
         ),
         "raw test pass count",
     ),
-    (re.compile(r"(?<![A-Za-z0-9])\d+\s*(?:个|条|项)?\s*(?:测试|用例|单测)\s*(?:全部)?通过"), "raw test pass count"),
+    (
+        re.compile(
+            r"(?i)(?<!HTTP\s)(?<![A-Za-z0-9])\d+\s+passed"
+            r"(?:\s+in\s+\d|(?=\s*(?:$|[,;.)\]，。；）]|\d+\s*(?:failed|skipped|errors?)\b)))"
+        ),
+        "raw test pass count",
+    ),
+    (
+        re.compile(
+            r"(?<![A-Za-z0-9])\d+\s*(?:个|条|项|组)?\s*"
+            r"(?:(?:单元|集成|回归|端到端)?测试(?:用例)?|用例|单测)\s*(?:全部|均|都)?\s*通过"
+        ),
+        "raw test pass count",
+    ),
     (re.compile(r"(?i)(?<![A-Za-z0-9])exit(?:\s+code)?\s*[=:]?\s*0(?![A-Za-z0-9])"), "raw exit 0 status"),
 ]
 HTML_LAYOUT_RE = re.compile(
@@ -127,13 +140,91 @@ PLACEHOLDER_RE = re.compile(
 MERMAID_HEADER_RE = re.compile(
     r"^(?:flowchart|graph|sequenceDiagram|stateDiagram-v2|stateDiagram|classDiagram|erDiagram|xychart-beta)(?:\s|$)"
 )
-NODE_LABEL_RE = re.compile(r"\b[A-Za-z0-9_-]+(\[\[[^\]]*\]\]|\[[^\]]*\])")
 MERMAID_HTML_RE = re.compile(r"(?i)</?(?:p|br|ul|ol|li|strong|em|b|i|div|span|table|tr|td|th|h[1-6])\b")
 VERIFY_LABEL_RE = re.compile(r"^(?:verification|验证|独立验证|实测|怎么试的|怎么测的|测试)\b", re.IGNORECASE)
 BULLET_START_RE = re.compile(r"^\s*-\s+")
 BLOCK_BREAK_RE = re.compile(
     r"^(?:#{1,6}\s+|\s*(?:---+|\*\*\*+|___+)\s*$|\s*>|\s*\||\s*(?:[-*+]|\d+\.)\s+|\*\*[^*]+\*\*\s*[:：])"
 )
+
+MERMAID_SKIP_KW = {"subgraph", "end", "direction", "style", "classdef", "class", "click", "linkstyle"}
+MERMAID_SHAPES = (
+    ("[[", "]]"),
+    ("([", "])"),
+    ("[(", ")]"),
+    ("[/", "/]"),
+    ("[\\", "\\]"),
+    ("(((", ")))"),
+    ("((", "))"),
+    ("{{", "}}"),
+    ("[", "]"),
+    ("(", ")"),
+    ("{", "}"),
+)
+
+def has_unquoted_mermaid_node(line: str) -> bool:
+    s = line.split("%%", 1)[0].strip()
+    if not s:
+        return False
+    first = s.split(None, 1)[0].lower()
+    if first in ("classdef", "style", "linkstyle", "click", "direction", "class", "end"):
+        return False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == '"':
+            i += 1
+            while i < n:
+                if s[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if s[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch.isalnum() or ch in "_-":
+            start = i
+            while i < n and (s[i].isalnum() or s[i] in "_-"):
+                i += 1
+            ident = s[start:i]
+            if ident.lower() in MERMAID_SKIP_KW:
+                continue
+            matched = None
+            for op, cl in MERMAID_SHAPES:
+                if s.startswith(op, i):
+                    matched = (op, cl)
+                    break
+            if not matched:
+                continue
+            op, cl = matched
+            i += len(op)
+            while i < n and s[i].isspace():
+                i += 1
+            if i >= n or s[i] != '"':
+                return True
+            i += 1
+            closed_quote = False
+            while i < n:
+                if s[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if s[i] == '"':
+                    i += 1
+                    closed_quote = True
+                    break
+                i += 1
+            if not closed_quote:
+                return True
+            while i < n and s[i].isspace():
+                i += 1
+            if not s.startswith(cl, i):
+                return True
+            i += len(cl)
+            continue
+        i += 1
+    return False
 
 def join_wrapped(chunks: list[str]) -> str:
     out = chunks[0]
@@ -155,12 +246,14 @@ def check_noise(lineno: int, text: str, errors: list[str]) -> None:
 def strip_bullet_body(line: str) -> tuple[str, bool]:
     body = re.sub(r"^\s*-\s+", "", line)
     is_verify = False
-    m = re.match(r"^\*\*([^*]+)\*\*\s*[:：]?\s*(.*)$", body)
+    m = re.match(r"^\*\*([^*]{1,30}?)\s*[:：]\*\*\s*(.+)$", body) or re.match(
+        r"^\*\*([^*]{1,30}?)\*\*\s*[:：]\s*(.+)$", body
+    )
     if m:
         is_verify = bool(VERIFY_LABEL_RE.search(m.group(1).strip()))
         body = m.group(2)
     else:
-        m2 = re.match(r"^([A-Za-z\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff /_-]{0,20})\s*[:：]\s*(.*)$", body)
+        m2 = re.match(r"^([A-Za-z\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff /_-]{0,20})\s*[:：]\s*(.+)$", body)
         if m2 and VERIFY_LABEL_RE.search(m2.group(1).strip()):
             is_verify = True
             body = m2.group(2)
@@ -199,16 +292,8 @@ def check_mermaid(blocks: list[tuple[int, list[str]]], errors: list[str]) -> Non
         for offset, raw in enumerate(lines, start=1):
             if MERMAID_HTML_RE.search(raw):
                 errors.append(f"line {start_line + offset}: HTML tag inside mermaid block")
-            if not is_graph:
-                continue
-            for nm in NODE_LABEL_RE.finditer(raw):
-                tok = nm.group(1)
-                inner = tok[2:-2].strip() if tok.startswith("[[") and tok.endswith("]]") else tok[1:-1].strip()
-                if (inner.startswith("(") and inner.endswith(")")) or (inner.startswith("/") and inner.endswith("/")):
-                    inner = inner[1:-1].strip()
-                if not (len(inner) >= 2 and inner[0] == '"' and inner[-1] == '"'):
-                    errors.append(f"line {start_line + offset}: quote mermaid node labels")
-                    break
+            if is_graph and has_unquoted_mermaid_node(raw):
+                errors.append(f"line {start_line + offset}: quote mermaid node labels")
 
 path = Path(sys.argv[1])
 lines = path.read_text(encoding="utf-8").splitlines()

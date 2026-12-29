@@ -578,12 +578,25 @@ def check_relay(path_str: str, *, local_only: bool = False) -> int:
         (re.compile(r"(?i)(?<![A-Za-z0-9])\d[\d,]*\s*(?:bytes?(?![A-Za-z0-9])|字节)"), "raw byte count"),
         (
             re.compile(
-                r"(?i)(?<![A-Za-z0-9])\d+\s+(?:(?:unit|integration|regression)\s+)?"
-                r"(?:tests?|cases?|specs?|checks?|assertions?)?\s*passed(?![A-Za-z0-9])"
+                r"(?i)(?<![A-Za-z0-9])\d+\s+(?:(?:unit|integration|regression|e2e|smoke)\s+)?"
+                r"(?:tests?|test\s+cases?|cases?|specs?|checks?|assertions?)\s+passed(?![A-Za-z0-9])"
             ),
             "raw test pass count",
         ),
-        (re.compile(r"(?<![A-Za-z0-9])\d+\s*(?:个|条|项)?\s*(?:测试|用例|单测)\s*(?:全部)?通过"), "raw test pass count"),
+        (
+            re.compile(
+                r"(?i)(?<!HTTP\s)(?<![A-Za-z0-9])\d+\s+passed"
+                r"(?:\s+in\s+\d|(?=\s*(?:$|[,;.)\]，。；）]|\d+\s*(?:failed|skipped|errors?)\b)))"
+            ),
+            "raw test pass count",
+        ),
+        (
+            re.compile(
+                r"(?<![A-Za-z0-9])\d+\s*(?:个|条|项|组)?\s*"
+                r"(?:(?:单元|集成|回归|端到端)?测试(?:用例)?|用例|单测)\s*(?:全部|均|都)?\s*通过"
+            ),
+            "raw test pass count",
+        ),
         (re.compile(r"(?i)(?<![A-Za-z0-9])exit(?:\s+code)?\s*[=:]?\s*0(?![A-Za-z0-9])"), "raw exit 0 status"),
     ]
     html_layout_re = re.compile(
@@ -593,6 +606,68 @@ def check_relay(path_str: str, *, local_only: bool = False) -> int:
     block_break_re = re.compile(
         r"^(?:#{1,6}\s+|\s*(?:---+|\*\*\*+|___+)\s*$|\s*>|\s*\||\s*(?:[-*+]|\d+\.)\s+|\*\*[^*]+\*\*\s*[:：])"
     )
+    mermaid_skip_kw = {"subgraph", "end", "direction", "style", "classdef", "class", "click", "linkstyle"}
+    mermaid_shapes = (
+        ("[[", "]]"), ("([", "])"), ("[(", ")]"), ("[/", "/]"), ("[\\", "\\]"),
+        ("(((", ")))"), ("((", "))"), ("{{", "}}"), ("[", "]"), ("(", ")"), ("{", "}"),
+    )
+
+    def has_unquoted_mermaid_node(line: str) -> bool:
+        s = line.split("%%", 1)[0].strip()
+        if not s:
+            return False
+        if s.split(None, 1)[0].lower() in ("classdef", "style", "linkstyle", "click", "direction", "class", "end"):
+            return False
+        i, n = 0, len(s)
+        while i < n:
+            ch = s[i]
+            if ch == '"':
+                i += 1
+                while i < n:
+                    if s[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    if s[i] == '"':
+                        i += 1
+                        break
+                    i += 1
+                continue
+            if ch.isalnum() or ch in "_-":
+                start = i
+                while i < n and (s[i].isalnum() or s[i] in "_-"):
+                    i += 1
+                if s[start:i].lower() in mermaid_skip_kw:
+                    continue
+                matched = next(((op, cl) for op, cl in mermaid_shapes if s.startswith(op, i)), None)
+                if not matched:
+                    continue
+                op, cl = matched
+                i += len(op)
+                while i < n and s[i].isspace():
+                    i += 1
+                if i >= n or s[i] != '"':
+                    return True
+                i += 1
+                closed_quote = False
+                while i < n:
+                    if s[i] == "\\" and i + 1 < n:
+                        i += 2
+                        continue
+                    if s[i] == '"':
+                        i += 1
+                        closed_quote = True
+                        break
+                    i += 1
+                if not closed_quote:
+                    return True
+                while i < n and s[i].isspace():
+                    i += 1
+                if not s.startswith(cl, i):
+                    return True
+                i += len(cl)
+                continue
+            i += 1
+        return False
 
     def join_wrapped(chunks: list[str]) -> str:
         out = chunks[0]
@@ -625,12 +700,14 @@ def check_relay(path_str: str, *, local_only: bool = False) -> int:
         check_noise(lineno, joined)
         body = re.sub(r"^\s*-\s+", "", joined)
         is_verify = False
-        m = re.match(r"^\*\*([^*]+)\*\*\s*[:：]?\s*(.*)$", body)
+        m = re.match(r"^\*\*([^*]{1,30}?)\s*[:：]\*\*\s*(.+)$", body) or re.match(
+            r"^\*\*([^*]{1,30}?)\*\*\s*[:：]\s*(.+)$", body
+        )
         if m:
             is_verify = bool(verify_label.search(m.group(1).strip()))
             body = m.group(2)
         else:
-            m2 = re.match(r"^([A-Za-z\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff /_-]{0,20})\s*[:：]\s*(.*)$", body)
+            m2 = re.match(r"^([A-Za-z\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff /_-]{0,20})\s*[:：]\s*(.+)$", body)
             if m2 and verify_label.search(m2.group(1).strip()):
                 is_verify = True
                 body = m2.group(2)
@@ -695,7 +772,6 @@ def check_relay(path_str: str, *, local_only: bool = False) -> int:
     mtype_re = re.compile(
         r"^(?:flowchart|graph|sequenceDiagram|stateDiagram-v2|stateDiagram|classDiagram|erDiagram|xychart-beta)(?:\s|$)"
     )
-    node_label_re = re.compile(r"\b[A-Za-z0-9_-]+(\[\[[^\]]*\]\]|\[[^\]]*\])")
     mermaid_html_re = re.compile(r"(?i)</?(?:p|br|ul|ol|li|strong|em|b|i|div|span|table|tr|td|th|h[1-6])\b")
     for start_line, mlines in mermaid_blocks:
         m_non_empty = [l.strip() for l in mlines if l.strip()]
@@ -708,16 +784,8 @@ def check_relay(path_str: str, *, local_only: bool = False) -> int:
         for offset, mraw in enumerate(mlines, start=1):
             if mermaid_html_re.search(mraw):
                 errors.append(f"line {start_line + offset}: HTML tag inside mermaid block")
-            if not is_graph:
-                continue
-            for nm in node_label_re.finditer(mraw):
-                tok = nm.group(1)
-                inner = tok[2:-2].strip() if tok.startswith("[[") and tok.endswith("]]") else tok[1:-1].strip()
-                if (inner.startswith("(") and inner.endswith(")")) or (inner.startswith("/") and inner.endswith("/")):
-                    inner = inner[1:-1].strip()
-                if not (len(inner) >= 2 and inner[0] == '"' and inner[-1] == '"'):
-                    errors.append(f"line {start_line + offset}: quote mermaid node labels")
-                    break
+            if is_graph and has_unquoted_mermaid_node(mraw):
+                errors.append(f"line {start_line + offset}: quote mermaid node labels")
     if errors:
         for err in errors:
             print(f"[FAIL] {err}", file=sys.stderr)

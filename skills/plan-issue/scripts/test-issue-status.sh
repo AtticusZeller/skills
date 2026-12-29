@@ -659,4 +659,33 @@ for bad_args in "--check '' --template" "--check '' 42" "--check '   ' 42"; do
   grep -q "non-empty file path" "$tmp_dir/err" || fail "unexpected error for $bad_args: $(cat "$tmp_dir/err")"
 done
 
+
+issue_real_ok="$tmp_dir/issue-real-ok.md"
+cat >"$issue_real_ok" <<'EOF'
+## Goal
+- **Bug**: 代理改写了上游 404 状态码。
+## Boundaries
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+## Verification
+- HTTP 404 passed through the proxy unchanged.
+## Task: 保持代理透传 404
+- [ ] 移除 `proxy.py` 中的 404 重写分支。
+EOF
+bash "$script" --check "$issue_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass issue check"
+
+for bad_issue in \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n## Verification\n- 行为一致。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n## Verification\n- 行为一致。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- 42 个单元测试通过。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- 42 个测试用例全部通过。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。**\n## Task: 修复\n- [ ] 修改。\n'; do
+  printf '%s' "$bad_issue" >"$tmp_dir/iss-case.md"
+  if bash "$script" --check "$tmp_dir/iss-case.md" >/dev/null 2>"$tmp_dir/iss-case.err"; then
+    fail "expected issue-status --check failure for case"
+  fi
+done
+
 echo "[OK] issue-status.sh"

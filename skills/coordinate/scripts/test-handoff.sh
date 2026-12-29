@@ -915,4 +915,29 @@ for pat in "verification bullet too long" "raw test pass count" "raw byte count"
   grep -qF -- "$pat" "$tmp/relay-edge.err" || fail "check-relay edge missing /$pat/: $(cat "$tmp/relay-edge.err")"
 done
 
+
+relay_real_ok="$tmp/relay-real-ok.md"
+cat >"$relay_real_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #51](https://github.com/demo/app/pull/51)｜是否合入？
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+- **思路**：代理透传上游状态码，不做改写。
+- **验证**：HTTP 404 passed through the proxy unchanged.
+EOF
+python3 "$handoff" check-relay "$relay_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass"
+
+for bad_case in \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n- **思路**：短说明。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n- **思路**：短说明。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **验证**：42 个单元测试通过。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **验证**：42 个测试用例全部通过。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次导致超时。**\n'; do
+  printf '%s' "$bad_case" >"$tmp/relay-case.md"
+  if python3 "$handoff" check-relay "$tmp/relay-case.md" >/dev/null 2>"$tmp/relay-case.err"; then
+    fail "expected check-relay failure for case: $(head -n 2 "$tmp/relay-case.md")"
+  fi
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

@@ -363,4 +363,34 @@ expect_fail "--check empty with --template" "non-empty file path" --check "" --t
 expect_fail "--check empty with issue number" "non-empty file path" --check "" 42
 expect_fail "--check whitespace path" "non-empty file path" --check "   " 42
 
+
+pr_real_ok="$tmp_dir/pr-real-ok.md"
+cat >"$pr_real_ok" <<'EOF'
+## Summary
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+- **Idea**: 代理透传上游状态码，不做改写。
+- **Verification**: HTTP 404 passed through the proxy unchanged.
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+bash "$script" --check "$pr_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass PR check"
+
+for bad_body in \
+  $'## Summary\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n- **Idea**: 短说明。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n- **Idea**: 短说明。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **Verification**: 42 个单元测试通过。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **Verification**: 42 个测试用例全部通过。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次导致超时。**\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n'; do
+  printf '%s' "$bad_body" >"$tmp_dir/pr-case.md"
+  if bash "$script" --check "$tmp_dir/pr-case.md" >/dev/null 2>"$tmp_dir/pr-case.err"; then
+    fail "expected start-task --check failure for case"
+  fi
+done
+
 echo "[OK] start-task.sh"
