@@ -2,7 +2,7 @@
 
 Markdown message templates used by [playbooks/refactoring.md](../playbooks/refactoring.md).
 
-On kickoff or `--reply`, the script attaches the worker contract, playbook, verifier Skill when applicable and a `Reply` command for receipt roles. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+On kickoff or `--reply`, the script supplies a context command and the applicable `Reply` command. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Worker (Dispatch Brief)
 
