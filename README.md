@@ -57,7 +57,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | Skill | Use it to |
 |---|---|
 | [remote-machines](skills/remote-machines/SKILL.md) | Connect to registered hosts and run jobs. |
-| [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md) or [issue-free](skills/coordinate/playbooks/issue-free.md) workflows. See [experiments](docs/experiments.md). |
+| [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md), [issue-free](skills/coordinate/playbooks/issue-free.md), [design-first](skills/coordinate/playbooks/design-first.md), or [refactoring](skills/coordinate/playbooks/refactoring.md) workflows. See [experiments](docs/experiments.md). |
 | [design-rfc](skills/design-rfc/SKILL.md) | Align goals, module interfaces, and expected verification evidence in a design RFC before planning. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Investigate a request and write scope, tasks, and acceptance criteria. |
 | [ship-issue](skills/ship-issue/SKILL.md) | Implement an authorized task in a dedicated worktree, verify it, and prepare a PR. |

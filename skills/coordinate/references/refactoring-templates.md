@@ -2,7 +2,9 @@
 
 Markdown message templates used by [playbooks/refactoring.md](../playbooks/refactoring.md).
 
-On kickoff or `--reply`, the script attaches the worker contract, playbook, verifier Skill when applicable and a `Reply` command for receipt roles. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+On kickoff or `--reply`, `handoff.py` attaches the worker contract, the playbook and any applicable `Reply` command. Verifiers also receive the `verify-pr` skill. `handoff.py` recursively attaches skills declared by `metadata.requires` and applicable `metadata.requires-<role>` keys. Missing or invalid dependencies stop dispatch before output or send.
+
+`dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Worker (Dispatch Brief)
 

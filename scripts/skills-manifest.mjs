@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Reads manifests/skills.json for the install scripts and prints tab-separated rows.
 // Empty fields print as "-" because bash `read` collapses consecutive tabs.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,11 +113,6 @@ const POSIX_ROOT_DIRS = new Set([
   "var",
 ]);
 
-function frontmatterFromText(text) {
-  const match = text.match(/^---\n([\s\S]*?)\n---/);
-  return match ? match[1] : "";
-}
-
 function countLines(text) {
   const normalized = text.replace(/\r\n/g, "\n");
   if (normalized.length === 0) return 0;
@@ -189,6 +185,47 @@ function check(root) {
     }
   }
 
+  const lenses = "skills/verify-pr/references/review-lenses.md";
+  function checkFrontmatter(file, text, roles = []) {
+    const content = text.replace(/\r\n?/g, "\n");
+    if (!content.startsWith("---\n")) return "";
+    const match = content.match(/^---\n([\s\S]*?)\n---\n/);
+    if (!match) {
+      errors.push(`${file}: unterminated frontmatter`);
+      return "";
+    }
+    const header = match[1];
+    let inMetadata = false;
+    let previousKey;
+    for (const line of header.split("\n")) {
+      if (!line.trim() || line.trimStart().startsWith("#")) continue;
+      if (!line.startsWith(" ")) inMetadata = line.trimEnd() === "metadata:";
+      if (previousKey && /^  \s/.test(line)) errors.push(`${file}: invalid ${previousKey}: expected a single line`);
+      previousKey = undefined;
+      if (!/^\s*requires(?:-|\s*:|$)/.test(line)) continue;
+      const declaration = line.match(/^  (requires(?:-([a-z0-9-]+))?):(.*)$/);
+      if (!inMetadata || !declaration) {
+        errors.push(`${file}: invalid requires declaration: ${line.trim()}`);
+        continue;
+      }
+      const [, key, role, value] = declaration;
+      previousKey = key;
+      if (role && !roles.includes(role)) {
+        errors.push(`${file}: invalid ${key} for this source`);
+      } else if (role && file === lenses) {
+        const title = role[0].toUpperCase() + role.slice(1);
+        const body = content.slice(match[0].length).replace(/^\n+/, "");
+        const section = body.split("\n## ").slice(1).findLast((s) => s.startsWith(`${title}\n`));
+        if (!section?.slice(title.length).trim()) errors.push(`${file}: ${key} needs a nonempty ## ${title} section`);
+      }
+      for (const name of value.trim().split(/\s+/)) {
+        if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) errors.push(`${file}: invalid ${key} value: ${value.trim()}`);
+        else if (!seen.has(name)) errors.push(`${file}: ${key} references unknown skill: ${name}`);
+      }
+    }
+    return header;
+  }
+
   const personalDir = join(root, "skills");
   const dirs = readdirSync(personalDir).filter((d) => statSync(join(personalDir, d)).isDirectory());
   for (const name of Object.keys(LEGACY_SKILL_MAX_LINES)) {
@@ -229,13 +266,30 @@ function check(root) {
     for (const ref of findDanglingSlashRefs(content, seen)) {
       errors.push(`${relSkillFile}:${ref.line}: dangling slash-skill reference '/${ref.name}'`);
     }
+    const header = checkFrontmatter(relSkillFile, content);
     // Manual-only needs both switches: Claude Code and Pi read the frontmatter, Codex reads openai.yaml.
-    const claudeManual = /^disable-model-invocation:\s*true\s*$/m.test(frontmatterFromText(content));
+    const claudeManual = /^disable-model-invocation:\s*true\s*$/m.test(header);
     const yaml = join(dir, "agents", "openai.yaml");
     const codexManual = existsSync(yaml) && /^\s+allow_implicit_invocation:\s*false\s*$/m.test(readFileSync(yaml, "utf8"));
     if (claudeManual !== codexManual) {
       errors.push(`${s.name}: disable-model-invocation (${claudeManual}) and allow_implicit_invocation: false (${codexManual}) disagree`);
     }
+  }
+
+  const playbooks = join(personalDir, "coordinate/playbooks");
+  const files = existsSync(playbooks) ? readdirSync(playbooks).filter((file) => file.endsWith(".md")) : [];
+  const lensFile = join(root, lenses);
+  if (files.length || existsSync(lensFile)) {
+    const roleQuery = "import context, json; print(json.dumps([context.DISPATCH_ROLES, context.REVIEW_ROLES]))";
+    const [dispatch, review] = JSON.parse(execFileSync("python3", ["-B", "-c", roleQuery], {
+      cwd: join(repoRoot, "skills/coordinate/scripts"),
+      encoding: "utf8",
+    }));
+    for (const file of files) {
+      const roles = Object.keys(dispatch[basename(file, ".md")] ?? {});
+      checkFrontmatter(`skills/coordinate/playbooks/${file}`, readFileSync(join(playbooks, file), "utf8"), roles);
+    }
+    if (existsSync(lensFile)) checkFrontmatter(lenses, readFileSync(lensFile, "utf8"), review);
   }
 
   for (const w of warnings) console.warn(`[WARN] ${w}`);

@@ -142,6 +142,57 @@ grep -qF "/missing-skill" <<<"$out" || fail "missing dangling ref name in error:
 grep -qF "/missing-tick" <<<"$out" || fail "missing inline-code dangling ref in error: $out"
 grep -qF "/missing-dot" <<<"$out" || fail "missing sentence-final dangling ref in error: $out"
 
+f_deps="$tmp_dir/dependencies"
+make_fixture "$f_deps" \
+  '{ "name": "coordinate", "source": "personal", "scope": "global" }' \
+  '{ "name": "verify-pr", "source": "personal", "scope": "global" }' \
+  '{ "name": "external-2", "source": "external-managed" }'
+skill=coordinate/SKILL.md
+playbook=coordinate/playbooks/issue-free.md
+lenses=verify-pr/references/review-lenses.md
+mkdir -p "$f_deps/skills/coordinate/playbooks" "$f_deps/skills/verify-pr/references"
+make_skill_body verify-pr 5 >"$f_deps/skills/verify-pr/SKILL.md"
+
+declare_requirements() {
+  printf '%s\n' '---' 'metadata:' "$2" '---' '# Instructions' '## Contract' 'Check the contract.' >"$f_deps/skills/$1"
+}
+
+declare_requirements "$skill" '  requires: remote-machines external-2'
+declare_requirements "$playbook" $'  requires: external-2\n  requires-owner: coordinate'
+declare_requirements "$lenses" $'  requires: coordinate\n  requires-contract: external-2'
+printf '%s\n' 'metadata:' '  requires: body-only' >>"$f_deps/skills/$skill"
+run_check "$f_deps" >/dev/null || fail "valid skill, playbook and review dependencies should pass"
+
+reject_requirements() {
+  local file="$1" declaration="$2" expected="$3" out
+  declare_requirements "$file" "$declaration"
+  if out="$(run_check "$f_deps" 2>&1)"; then
+    fail "accepted $file: $declaration"
+  fi
+  [[ "$out" == *"skills/$file"*"$expected"* ]] || fail "unexpected dependency error for $declaration: $out"
+}
+
+for value in '' '[coordinate]' '"coordinate"' "'coordinate'" 'bad--name' 'BadName' $'\n    - coordinate' $'coordinate\n    verify-pr'; do
+  reject_requirements "$skill" "  requires: $value" 'invalid requires'
+done
+reject_requirements "$skill" '    requires: coordinate' 'invalid requires'
+reject_requirements "$skill" $'other:\n  requires: coordinate' 'invalid requires'
+reject_requirements "$skill" '  requires: external-2 missing-skill' 'missing-skill'
+reject_requirements "$skill" '  requires-owner: coordinate' 'invalid requires-owner'
+declare_requirements "$skill" '  requires: external-2'
+reject_requirements "$playbook" '  requires-owenr: coordinate' 'invalid requires-owenr'
+reject_requirements "$playbook" '  requires-scout: coordinate' 'invalid requires-scout'
+reject_requirements "$playbook" '  requires-verify-pr: missing-skill' 'missing-skill'
+declare_requirements "$playbook" '  requires-verifier: verify-pr'
+reject_requirements "$lenses" '  requires-conract: coordinate' 'invalid requires-conract'
+reject_requirements "$lenses" '  requires-architecture: coordinate' '## Architecture'
+reject_requirements "$lenses" '  requires-contract: missing-skill' 'missing-skill'
+printf '%s\n' '---' 'metadata:' '  requires: coordinate' >"$f_deps/skills/$lenses"
+if out="$(run_check "$f_deps" 2>&1)"; then
+  fail "accepted unterminated frontmatter"
+fi
+[[ "$out" == *"skills/$lenses"*'unterminated frontmatter'* ]] || fail "unexpected frontmatter error: $out"
+
 f_readme="$tmp_dir/readme-in-skill"
 make_fixture "$f_readme" "$new_skill"
 mkdir -p "$f_readme/skills/new-skill/assets"
@@ -184,4 +235,4 @@ if SKILLS_MANIFEST="$f_resolve/manifests/skills.json" node "$manifest_cli" resol
   fail "bundle skill must fail resolve"
 fi
 
-printf '[PASS] skills-manifest.mjs Layer-2 ratchet, README, reference, and resolve checks\n'
+printf '[PASS] skills-manifest.mjs Layer-2 ratchet, README, reference, dependency, and resolve checks\n'
