@@ -3,7 +3,7 @@
 // Empty fields print as "-" because bash `read` collapses consecutive tabs.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -196,13 +196,18 @@ function check(root) {
     }
     const header = match[1];
     let inMetadata = false;
+    let inBlockScalar = false;
     let previousKey;
     for (const line of header.split("\n")) {
       if (!line.trim() || line.trimStart().startsWith("#")) continue;
-      if (!line.startsWith(" ")) inMetadata = line.trimEnd() === "metadata:";
+      if (!line.startsWith(" ")) {
+        inMetadata = line.trimEnd() === "metadata:";
+        inBlockScalar = /^[^:]+:\s*[>|][+\d-]*\s*(?:#.*)?$/.test(line);
+      } else if (inBlockScalar) continue;
       if (previousKey && /^  \s/.test(line)) errors.push(`${file}: invalid ${previousKey}: expected a single line`);
       previousKey = undefined;
-      if (!/^\s*requires(?:-|\s*:|$)/.test(line)) continue;
+      const keyPattern = inMetadata ? /^\s*requires(?:-|\s*:|$)/ : /^\s*requires(?:-[^:\s]*)?\s*:/;
+      if (!keyPattern.test(line)) continue;
       const declaration = line.match(/^  (requires(?:-([a-z0-9-]+))?):(.*)$/);
       if (!inMetadata || !declaration) {
         errors.push(`${file}: invalid requires declaration: ${line.trim()}`);
@@ -210,7 +215,9 @@ function check(root) {
       }
       const [, key, role, value] = declaration;
       previousKey = key;
-      if (role && !roles.includes(role)) {
+      if (roles === null) {
+        errors.push(`${file}: ${key} on an unattached playbook`);
+      } else if (role && !roles.includes(role)) {
         errors.push(`${file}: invalid ${key} for this source`);
       } else if (role && file === lenses) {
         const title = role[0].toUpperCase() + role.slice(1);
@@ -276,18 +283,34 @@ function check(root) {
     }
   }
 
+  const worker = "skills/coordinate/references/worker.md";
+  if (existsSync(join(root, worker))) checkFrontmatter(worker, readFileSync(join(root, worker), "utf8"));
+
   const playbooks = join(personalDir, "coordinate/playbooks");
   const files = existsSync(playbooks) ? readdirSync(playbooks).filter((file) => file.endsWith(".md")) : [];
   const lensFile = join(root, lenses);
   if (files.length || existsSync(lensFile)) {
-    const roleQuery = "import context, json; print(json.dumps([context.DISPATCH_ROLES, context.REVIEW_ROLES]))";
-    const [dispatch, review] = JSON.parse(execFileSync("python3", ["-B", "-c", roleQuery], {
-      cwd: join(repoRoot, "skills/coordinate/scripts"),
+    const scripts = "skills/coordinate/scripts";
+    const local = join(root, scripts);
+    const roleQuery = `
+import context, json
+from pathlib import Path
+
+root = Path.cwd().parents[2]
+sources = {}
+for playbook, roles in context.DISPATCH_ROLES.items():
+    for role in roles:
+        for source in context.worker_sources(playbook, role):
+            sources.setdefault(source.relative_to(root).as_posix(), []).append(role)
+print(json.dumps([sources, context.REVIEW_ROLES]))
+`;
+    const [sources, review] = JSON.parse(execFileSync("python3", ["-B", "-c", roleQuery], {
+      cwd: existsSync(join(local, "context.py")) ? local : join(repoRoot, scripts),
       encoding: "utf8",
     }));
     for (const file of files) {
-      const roles = Object.keys(dispatch[basename(file, ".md")] ?? {});
-      checkFrontmatter(`skills/coordinate/playbooks/${file}`, readFileSync(join(playbooks, file), "utf8"), roles);
+      const path = `skills/coordinate/playbooks/${file}`;
+      checkFrontmatter(path, readFileSync(join(root, path), "utf8"), sources[path] ?? null);
     }
     if (existsSync(lensFile)) checkFrontmatter(lenses, readFileSync(lensFile, "utf8"), review);
   }

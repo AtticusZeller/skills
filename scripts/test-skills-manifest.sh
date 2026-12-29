@@ -193,6 +193,51 @@ if out="$(run_check "$f_deps" 2>&1)"; then
 fi
 [[ "$out" == *"skills/$lenses"*'unterminated frontmatter'* ]] || fail "unexpected frontmatter error: $out"
 
+declare_requirements "$lenses" '  requires-contract: external-2'
+for file in coordinate/playbooks/{issue-delivery,unlisted}.md; do
+  reject_requirements "$file" '  requires: coordinate' 'unattached'
+  reject_requirements "$file" '  requires-plan-issue: coordinate' 'unattached'
+  printf '# Routing notes\n' >"$f_deps/skills/$file"
+done
+
+worker=coordinate/references/worker.md
+mkdir -p "$f_deps/skills/coordinate/references"
+reject_requirements "$worker" '  requires: [coordinate]' 'invalid requires'
+reject_requirements "$worker" '  requires: missing-skill' 'missing-skill'
+reject_requirements "$worker" '  requires-owner: coordinate' 'invalid requires-owner'
+declare_requirements "$worker" '  requires: external-2'
+run_check "$f_deps" >/dev/null || fail "valid worker dependency should pass"
+
+for style in '>' '|' '>-' '|+'; do
+  printf '%s\n' '---' 'name: coordinate' "description: $style" '  This task' '  requires' '  requires-approval flag.' \
+    '  requires: prose, not a dependency' 'metadata:' '  requires: external-2' '---' '# Instructions' >"$f_deps/skills/$skill"
+  run_check "$f_deps" >/dev/null || fail "description block $style should not declare dependencies"
+done
+
+reject_requirements "$skill" $'description: >\n  requires: prose\nmetadata:\n  requires: after-scalar' 'after-scalar'
+printf '%s\n' '---' 'name: coordinate' 'description: This task' '  requires' '  requires-approval flag.' \
+  '---' '# Instructions' >"$f_deps/skills/$skill"
+run_check "$f_deps" >/dev/null || fail "wrapped description prose is not a dependency key"
+
+mkdir -p "$f_deps/skills/coordinate/scripts"
+cat >"$f_deps/skills/coordinate/scripts/context.py" <<'PY'
+from pathlib import Path
+
+DISPATCH_ROLES = {"custom": {"writer": (), "reader": ()}}
+REVIEW_ROLES = ("contract",)
+
+
+def worker_sources(playbook, role):
+    root = Path(__file__).resolve().parents[1]
+    sources = [root / "references/worker.md"]
+    if role == "writer":
+        sources.append(root / "playbooks/issue-free.md")
+    return sources
+PY
+declare_requirements "$playbook" '  requires-writer: coordinate'
+run_check "$f_deps" >/dev/null || fail "local dispatch sources should determine playbook roles"
+reject_requirements "$playbook" '  requires-reader: coordinate' 'invalid requires-reader'
+
 f_readme="$tmp_dir/readme-in-skill"
 make_fixture "$f_readme" "$new_skill"
 mkdir -p "$f_readme/skills/new-skill/assets"
