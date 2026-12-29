@@ -613,4 +613,50 @@ if bash "$script" --template --check "$issue_ok" >/dev/null 2>"$tmp_dir/err"; th
   fail "--template combined with --check must fail"
 fi
 
+
+issue_code_ok="$tmp_dir/issue-code-ok.md"
+cat >"$issue_code_ok" <<'EOF'
+## Goal
+- **Bug**: 搜索结果不再高亮匹配词，`results.css` 缺少高亮颜色规则。
+## Boundaries
+- 仅修改 `results.css`，保留 `results.html` 匹配标签。
+## Verification
+- 输入搜索词后，匹配文本所在 `<span>` 显示为红色。
+## Task: 恢复搜索高亮
+- [ ] 为 `results.css` 补上匹配词红色前景色。
+EOF
+bash "$script" --check "$issue_code_ok" >/dev/null || fail "valid issue draft with inline <span> code must pass"
+
+issue_edge="$tmp_dir/issue-edge.md"
+cat >"$issue_edge" <<'EOF'
+## Goal
+- **Bug**: 运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+## Boundaries
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+## Verification
+- 环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+## Task: <feature slice or bug fix goal>
+- [ ] 补上规则 (`<module/file>`)
+EOF
+rc=0
+bash "$script" --check "$issue_edge" >"$tmp_dir/iss-edge.out" 2>"$tmp_dir/iss-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case issue draft must exit 1, got $rc"
+for pat in "unfilled template placeholder" "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels"; do
+  grep -qF -- "$pat" "$tmp_dir/iss-edge.err" || fail "issue-status --check edge missing /$pat/: $(cat "$tmp_dir/iss-edge.err")"
+done
+for bad_args in "--check '' --template" "--check '' 42" "--check '   ' 42"; do
+  if eval "bash \"\$script\" $bad_args" >/dev/null 2>"$tmp_dir/err"; then
+    fail "empty --check ($bad_args) must fail"
+  fi
+  grep -q "non-empty file path" "$tmp_dir/err" || fail "unexpected error for $bad_args: $(cat "$tmp_dir/err")"
+done
+
 echo "[OK] issue-status.sh"

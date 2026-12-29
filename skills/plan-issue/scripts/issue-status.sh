@@ -48,6 +48,7 @@ issue=""
 repo=""
 opt_pr=""
 opt_template=false
+has_check=false
 opt_check=""
 
 while (($#)); do
@@ -66,6 +67,8 @@ while (($#)); do
       ;;
     --check)
       (($# >= 2)) || die "--check requires a file path"
+      [[ -n "${2//[[:space:]]/}" ]] || die "--check requires a non-empty file path"
+      has_check=true
       opt_check="$2"
       shift 2
       ;;
@@ -86,14 +89,14 @@ while (($#)); do
 done
 
 if [[ "$opt_template" == true ]]; then
-  [[ -z "$opt_check" && -z "$issue" && -z "$repo" && -z "$opt_pr" ]] ||
+  [[ "$has_check" == false && -z "$issue" && -z "$repo" && -z "$opt_pr" ]] ||
     die "--template cannot be combined with other arguments"
   [[ -f "$template_file" ]] || die "missing template: $template_file"
   cat "$template_file"
   exit 0
 fi
 
-if [[ -n "$opt_check" ]]; then
+if [[ "$has_check" == true ]]; then
   [[ -z "$issue" && -z "$repo" && -z "$opt_pr" ]] ||
     die "--check cannot be combined with other arguments"
   [[ -f "$opt_check" ]] || die "issue draft file not found: $opt_check"
@@ -104,24 +107,55 @@ from pathlib import Path
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+INLINE_CODE_RE = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 NOISE_RULES = [
-    (re.compile(r"(?i)\b\d[\d,]*\s*(?:bytes?|字节)\b"), "raw byte count"),
-    (re.compile(r"(?i)\b\d+\s+(?:tests?\s+)?passed\s+in\s+\d"), "raw test pass timing"),
-    (re.compile(r"(?i)\bexit(?:\s+code)?\s*[=:]?\s*0\b"), "raw exit 0 status"),
-    (re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span)\b"), "raw HTML layout tag"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9])\d[\d,]*\s*(?:bytes?(?![A-Za-z0-9])|字节)"), "raw byte count"),
+    (
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9])\d+\s+(?:(?:unit|integration|regression)\s+)?"
+            r"(?:tests?|cases?|specs?|checks?|assertions?)?\s*passed(?![A-Za-z0-9])"
+        ),
+        "raw test pass count",
+    ),
+    (re.compile(r"(?<![A-Za-z0-9])\d+\s*(?:个|条|项)?\s*(?:测试|用例|单测)\s*(?:全部)?通过"), "raw test pass count"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9])exit(?:\s+code)?\s*[=:]?\s*0(?![A-Za-z0-9])"), "raw exit 0 status"),
 ]
+HTML_LAYOUT_RE = re.compile(
+    r"(?i)</?(?:p|br|ul|ol|li|strong|em|b|i|div|span|table|tr|td|th|h[1-6]|details|summary)(?:\s[^>]*)?/?>"
+)
 PLACEHOLDER_RE = re.compile(
+    r"(?:Closes #<issue>|N/A — <reason>|<module/file>|"
     r"<(?:One short|Optional:|40-char-head-sha|Decision topic|Only uncovered|"
     r"Concrete implementation|When module|feature slice|Short reproduction|"
-    r"existing contracts|explicit non-goals|Only choices)"
+    r"existing contracts|explicit non-goals|Only choices))"
 )
-MERMAID_TYPES = (
-    "flowchart", "graph", "sequenceDiagram", "stateDiagram",
-    "stateDiagram-v2", "classDiagram", "erDiagram", "xychart-beta",
+MERMAID_HEADER_RE = re.compile(
+    r"^(?:flowchart|graph|sequenceDiagram|stateDiagram-v2|stateDiagram|classDiagram|erDiagram|xychart-beta)(?:\s|$)"
 )
-UNQUOTED_PAREN_NODE_RE = re.compile(r"\b[A-Za-z0-9_-]+\[[^\"\[\]]*[()][^\"\[\]]*\]")
-HTML_TAG_RE = re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span|b|i)\b")
+NODE_LABEL_RE = re.compile(r"\b[A-Za-z0-9_-]+(\[\[[^\]]*\]\]|\[[^\]]*\])")
+MERMAID_HTML_RE = re.compile(r"(?i)</?(?:p|br|ul|ol|li|strong|em|b|i|div|span|table|tr|td|th|h[1-6])\b")
 VERIFY_LABEL_RE = re.compile(r"^(?:verification|验证|独立验证|实测|怎么试的|怎么测的|测试)\b", re.IGNORECASE)
+BULLET_START_RE = re.compile(r"^\s*-\s+")
+BLOCK_BREAK_RE = re.compile(
+    r"^(?:#{1,6}\s+|\s*(?:---+|\*\*\*+|___+)\s*$|\s*>|\s*\||\s*(?:[-*+]|\d+\.)\s+|\*\*[^*]+\*\*\s*[:：])"
+)
+
+def join_wrapped(chunks: list[str]) -> str:
+    out = chunks[0]
+    for nxt in chunks[1:]:
+        part = nxt.strip()
+        if out and part and CJK_RE.search(out[-1]) and CJK_RE.search(part[0]):
+            out += part
+        elif part:
+            out += " " + part
+    return out
+
+def check_noise(lineno: int, text: str, errors: list[str]) -> None:
+    for pat, desc in NOISE_RULES:
+        if pat.search(text):
+            errors.append(f"line {lineno}: forbidden {desc}")
+    if HTML_LAYOUT_RE.search(INLINE_CODE_RE.sub(" ", text)):
+        errors.append(f"line {lineno}: forbidden raw HTML layout tag")
 
 def strip_bullet_body(line: str) -> tuple[str, bool]:
     body = re.sub(r"^\s*-\s+", "", line)
@@ -157,18 +191,29 @@ def check_bullet_length(lineno: int, line: str, force_verify: bool, errors: list
             errors.append(f"line {lineno}: {kind} bullet too long ({words} > {limit} words)")
 
 def check_mermaid(blocks: list[tuple[int, list[str]]], errors: list[str]) -> None:
+    if len(blocks) > 1:
+        errors.append(f"at most one mermaid diagram allowed (found {len(blocks)})")
     for start_line, lines in blocks:
         non_empty = [l.strip() for l in lines if l.strip()]
         if not non_empty:
             errors.append(f"line {start_line}: empty mermaid block")
             continue
-        if not any(non_empty[0].startswith(t) for t in MERMAID_TYPES):
+        if not MERMAID_HEADER_RE.match(non_empty[0]):
             errors.append(f"line {start_line}: unsupported mermaid diagram type: {non_empty[0]!r}")
+        is_graph = non_empty[0].split()[0] in ("flowchart", "graph")
         for offset, raw in enumerate(lines, start=1):
-            if HTML_TAG_RE.search(raw):
+            if MERMAID_HTML_RE.search(raw):
                 errors.append(f"line {start_line + offset}: HTML tag inside mermaid block")
-            if UNQUOTED_PAREN_NODE_RE.search(raw):
-                errors.append(f"line {start_line + offset}: quote mermaid node labels containing parentheses")
+            if not is_graph:
+                continue
+            for nm in NODE_LABEL_RE.finditer(raw):
+                tok = nm.group(1)
+                inner = tok[2:-2].strip() if tok.startswith("[[") and tok.endswith("]]") else tok[1:-1].strip()
+                if (inner.startswith("(") and inner.endswith(")")) or (inner.startswith("/") and inner.endswith("/")):
+                    inner = inner[1:-1].strip()
+                if not (len(inner) >= 2 and inner[0] == '"' and inner[-1] == '"'):
+                    errors.append(f"line {start_line + offset}: quote mermaid node labels")
+                    break
 
 path = Path(sys.argv[1])
 lines = path.read_text(encoding="utf-8").splitlines()
@@ -186,10 +231,25 @@ has_task_heading = False
 task_items = 0
 verify_bullets = 0
 goal_bullets = 0
+active_bullet: tuple[int, str, list[str]] | None = None
+
+def flush_bullet() -> None:
+    global active_bullet
+    if active_bullet is None:
+        return
+    lineno, sec, chunks = active_bullet
+    active_bullet = None
+    joined = join_wrapped(chunks)
+    check_noise(lineno, joined, errors)
+    if sec == "Goal":
+        check_bullet_length(lineno, joined, False, errors)
+    elif sec == "Verification":
+        check_bullet_length(lineno, joined, True, errors)
 
 for lineno, raw in enumerate(lines, start=1):
     fm = re.match(r"^[ \t]*(`{3,}|~{3,})(.*)$", raw)
     if fm:
+        flush_bullet()
         marker, info = fm.group(1), fm.group(2).strip().lower()
         if not in_fence:
             in_fence, fence_char, fence_len = True, marker[0], len(marker)
@@ -205,27 +265,38 @@ for lineno, raw in enumerate(lines, start=1):
         if in_mermaid:
             mermaid_lines.append(raw)
         continue
+    if PLACEHOLDER_RE.search(raw):
+        errors.append(f"line {lineno}: unfilled template placeholder")
     hm = re.match(r"^##\s+(.+?)\s*$", raw)
     if hm:
+        flush_bullet()
         section = hm.group(1)
         if section.startswith("Task:"):
             has_task_heading = True
         else:
             seen_sections.add(section)
         continue
-    if PLACEHOLDER_RE.search(raw):
-        errors.append(f"line {lineno}: unfilled template placeholder")
-    for pat, desc in NOISE_RULES:
-        if pat.search(raw):
-            errors.append(f"line {lineno}: forbidden {desc}")
-    if section == "Goal" and re.match(r"^\s*-\s+", raw):
-        goal_bullets += 1
-        check_bullet_length(lineno, raw, False, errors)
-    elif section == "Verification" and re.match(r"^\s*-\s+", raw):
-        verify_bullets += 1
-        check_bullet_length(lineno, raw, True, errors)
-    elif section.startswith("Task:") and re.match(r"^\s*-\s+\[[ xX]\]\s+\S", raw):
-        task_items += 1
+    if not raw.strip():
+        flush_bullet()
+        continue
+    if BULLET_START_RE.match(raw):
+        flush_bullet()
+        if section == "Goal":
+            goal_bullets += 1
+        elif section == "Verification":
+            verify_bullets += 1
+        elif section.startswith("Task:") and re.match(r"^\s*-\s+\[[ xX]\]\s+\S", raw):
+            task_items += 1
+        active_bullet = (lineno, section, [raw.rstrip()])
+        continue
+    if active_bullet is not None:
+        if BLOCK_BREAK_RE.match(raw):
+            flush_bullet()
+        else:
+            active_bullet[2].append(raw.strip())
+            continue
+    check_noise(lineno, raw, errors)
+flush_bullet()
 
 if in_fence:
     errors.append("unterminated fenced code block")

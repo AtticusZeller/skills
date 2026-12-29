@@ -53,11 +53,11 @@ On takeover read the handoff and latest delta. Refresh Git state and reconcile p
 
 Relay a completed delivery or PR verdict as a tight, conversational brief in the human's language (no raw receipt fields or file lists):
 
-- **Header**: verdict (`[VERDICT: PASS|PASS+NOTES|FAIL]`), PR link, and the exact decision needed.
+- **Header**: verdict (`[VERDICT: PASS|PASS+NOTES|FAIL]`) and PR link when reviewed (or local delivery status when no PR/verdict exists yet), plus the exact decision needed.
 - **Diagram (structural/flow changes only)**: one compact Mermaid diagram (`Before` vs `After` or flow, quoted labels) covering main boundary shifts; omit for trivial text-only or single-line fixes.
 - **Decision topics (1–4)**: group by independent human decisions. Under each topic, write two crisp one-sentence bullets anchored to key modules, scripts, or artifacts:
   - **Idea**: why this approach and what changed (before → after).
   - **Verification**: plain-spoken scenario and outcome proving it works (no logs, byte/line counts, signatures, or routine test counts; link `show-me-change` or visuals if present).
-- **Risks & gaps**: one short line for findings (`None.` if clean) and decision-relevant gaps. Validate with `python3 <coordinate>/scripts/handoff.py check-relay <file>` before relaying.
+- **Risks & gaps**: one short line for findings (`None.` if clean) and decision-relevant gaps. Validate with `python3 <coordinate>/scripts/handoff.py check-relay [--local] <file>` (`--local` when no verdict exists yet) before relaying.
 
 Kickoff-injected worker contract and playbook router pattern adapted from `pstack/skills/poteto-mode/SKILL.md`, `pstack/skills/poteto-mode/worker.md`, and `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

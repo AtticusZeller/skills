@@ -313,9 +313,54 @@ EOF
 rc=0
 bash "$script" --check "$pr_bad" >"$tmp_dir/pr-bad.out" 2>"$tmp_dir/pr-bad.err" || rc=$?
 [[ $rc -eq 1 ]] || fail "invalid PR body must exit 1, got $rc"
-for pat in "verification bullet too long" "raw test pass timing" "raw HTML" "unfilled template placeholder" "missing required section: ## Risks / Not Proven" "40-char Head SHA" "Repo checks"; do
+for pat in "verification bullet too long" "raw test pass count" "raw HTML" "unfilled template placeholder" "missing required section: ## Risks / Not Proven" "40-char Head SHA" "Repo checks"; do
   grep -qF -- "$pat" "$tmp_dir/pr-bad.err" || fail "start-task --check missing /$pat/: $(cat "$tmp_dir/pr-bad.err")"
 done
 expect_fail "--check combined with --template" "--template cannot be combined" --template --check "$pr_ok"
+
+
+pr_code_ok="$tmp_dir/pr-code-ok.md"
+cat >"$pr_code_ok" <<'EOF'
+## Summary
+- **Idea**: 为 `results.css` 补上匹配词 `<span>` 的前景色规则，不影响 `start-task.sh <issue>`。
+- **Verification**: 输入搜索词后匹配文本 `<span>` 显示为红色。
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+bash "$script" --check "$pr_code_ok" >/dev/null || fail "valid PR with inline HTML code and <issue> prose must pass"
+
+pr_edge="$tmp_dir/pr-edge.md"
+cat >"$pr_edge" <<'EOF'
+Closes #<issue>
+## Summary
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+- **Verification**: 环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+- **Idea**: 运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef012345678`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+rc=0
+bash "$script" --check "$pr_edge" >"$tmp_dir/pr-edge.out" 2>"$tmp_dir/pr-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case PR body must exit 1, got $rc"
+for pat in "unfilled template placeholder" "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels" "40-char Head SHA"; do
+  grep -qF -- "$pat" "$tmp_dir/pr-edge.err" || fail "start-task --check edge missing /$pat/: $(cat "$tmp_dir/pr-edge.err")"
+done
+expect_fail "--check empty with --template" "non-empty file path" --check "" --template
+expect_fail "--check empty with issue number" "non-empty file path" --check "" 42
+expect_fail "--check whitespace path" "non-empty file path" --check "   " 42
 
 echo "[OK] start-task.sh"

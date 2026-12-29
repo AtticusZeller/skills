@@ -872,4 +872,47 @@ for pat in "missing \[VERDICT:" "verification bullet too long" "raw byte count" 
   grep -qE -- "$pat" "$tmp/relay-bad.err" || fail "check-relay missing expected error /$pat/: $(cat "$tmp/relay-bad.err")"
 done
 
+
+relay_code_ok="$tmp/relay-code-ok.md"
+cat >"$relay_code_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #49](https://github.com/demo/app/pull/49)｜是否合入？
+- **思路**：为 `results.css` 补上匹配词 `<span>` 的前景色规则。
+- **验证**：输入搜索词后匹配文本所在 `<span>` 显示为红色。
+EOF
+python3 "$handoff" check-relay "$relay_code_ok" >/dev/null || fail "backticked inline HTML code must pass check-relay"
+
+relay_local="$tmp/relay-local.md"
+cat >"$relay_local" <<'EOF'
+本地重构完成，尚未开 PR。是否发起独立审查？
+- **思路**：`scheduler.py` 删掉三层透传包装，改为直接调用。
+- **验证**：重放相同任务快照，顺序和输出一致。
+EOF
+if python3 "$handoff" check-relay "$relay_local" >/dev/null 2>"$tmp/relay-local.err"; then
+  fail "local-only relay without --local must fail"
+fi
+grep -qF -- "--local" "$tmp/relay-local.err" || fail "missing --local hint: $(cat "$tmp/relay-local.err")"
+python3 "$handoff" check-relay --local "$relay_local" >/dev/null || fail "local-only relay with --local must pass"
+
+relay_edge="$tmp/relay-edge.md"
+cat >"$relay_edge" <<'EOF'
+**[VERDICT: PASS]** · [PR #50](https://github.com/demo/app/pull/50)｜是否合入？
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+- **独立验证**：环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+- **思路**：运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+EOF
+rc=0
+python3 "$handoff" check-relay "$relay_edge" >"$tmp/relay-edge.out" 2>"$tmp/relay-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case relay must fail, got $rc"
+for pat in "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels"; do
+  grep -qF -- "$pat" "$tmp/relay-edge.err" || fail "check-relay edge missing /$pat/: $(cat "$tmp/relay-edge.err")"
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
