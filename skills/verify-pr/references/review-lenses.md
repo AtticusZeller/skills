@@ -1,3 +1,10 @@
+---
+metadata:
+  requires-architecture: principle-boundary-discipline principle-minimize-reader-load principle-subtract-before-you-add principle-migrate-callers-then-delete-legacy-apis
+  requires-correctness: principle-test-behavior-not-implementation
+  requires-contract: repo-docs neat-freak technical-writing unslop
+---
+
 # Read-only review lenses
 
 Trace the assigned lens beyond the diff at the pinned head. Report evidence (`path:line`, expected vs actual impact) and missing probes. Work independently without delegating. The Lead owns runtime checks, severity and the verdict. Follow [publication ownership](../SKILL.md#3-validate-and-publish-verdict).
@@ -14,7 +21,7 @@ Check logic, computations and data transformations against the contract using re
 
 ## Contract
 
-Map each applicable acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change.
+Map each applicable acceptance criterion to evidence. Check scope, `AGENTS.md`, applicable soft rules, `/repo-docs`, diff-induced staleness (`/neat-freak`) and whether the PR Summary walkthrough matches the change. Check the writing with `/technical-writing` and `/unslop`.
 
 ## Challenger
 

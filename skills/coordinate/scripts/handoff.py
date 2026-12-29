@@ -9,8 +9,9 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections import deque
 from pathlib import Path
+
+from context import COORDINATE_ROOT, DISPATCH_ROLES, context_blocks, die, worker_sources
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
@@ -31,33 +32,8 @@ DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
-DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
-    "issue-delivery": {
-        "plan-issue": ("goal", "constraints"),
-        "ship-issue": ("deltas",),
-        "verify-pr": ("run", "audit"),
-    },
-    "issue-free": {role: ("goal", "constraints") for role in ("owner", "verifier", "verify-pr")},
-    "refactoring": {
-        "scout": ("contract",),
-        "owner": ("contract",),
-        "verifier": ("contract",),
-    },
-    "design-first": {
-        "rfc-reviewer": (),
-    },
-}
 DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
 SCRIPT_PATH = Path(__file__).resolve()
-COORDINATE_ROOT = SCRIPT_PATH.parent.parent
-WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
-SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
-ROUTING_SKILLS = {"coordinate", *DISPATCH_ROLES["issue-delivery"]}
-
-
-def die(message: str, code: int = 2) -> None:
-    print(f"[ERROR] {message}", file=sys.stderr)
-    sys.exit(code)
 
 
 def read_value(raw: str | None, field: str, required: bool = True, default: str = "") -> str:
@@ -147,42 +123,11 @@ def reply_template(playbook: str, role: str) -> str | None:
     return None
 
 
-def instruction_blocks(files: list[Path]) -> list[str]:
-    root = COORDINATE_ROOT.parent
-    manifest = root.parent / "manifests" / "skills.json"
-    external = set()
-    if manifest.is_file():
-        skills = json.loads(manifest.read_text(encoding="utf-8"))["skills"]
-        external = {s["name"] for s in skills if s["source"] != "personal"}
-
-    blocks = []
-    pending = deque(files)
-    seen = set(ROUTING_SKILLS)
-    while pending:
-        source = pending.popleft()
-        try:
-            content = source.read_text(encoding="utf-8")
-        except (OSError, UnicodeError) as err:
-            die(f"cannot load required instructions {source}: {err}")
-        if not content.strip():
-            die(f"empty required instructions: {source}")
-        blocks.append(f"\n### Source: {source}\n{content}")
-        for name in SKILL_REF.findall(content):
-            if name not in seen:
-                seen.add(name)
-                directory = Path.home() / ".agents" / "skills" if name in external else root
-                pending.append(directory / name / "SKILL.md")
-    return blocks
-
-
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     role = read_value(args.role, "role")
-    valid_roles = DISPATCH_ROLES[playbook]
-    if role not in valid_roles:
-        die(f"--role for {playbook} must be one of {sorted(valid_roles)}, got: {role!r}")
-
-    allowed = valid_roles[role]
+    files = worker_sources(playbook, role)
+    allowed = DISPATCH_ROLES[playbook][role]
     invalid = [
         f"--{opt}"
         for opt in DISPATCH_EXCLUSIVE_OPTIONS
@@ -223,20 +168,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
                 f"before any parenthetical PR suffix (e.g. owner/repo#123), got: {target!r}"
             )
 
-    files = [WORKER_CONTRACT]
-    if playbook != "issue-delivery":
-        files.append(COORDINATE_ROOT / "playbooks" / f"{playbook}.md")
-    if playbook == "issue-delivery":
-        files.append(COORDINATE_ROOT.parent / role / "SKILL.md")
-    elif role == "verify-pr" or (playbook, role) == ("refactoring", "verifier"):
-        files.append(COORDINATE_ROOT.parent / "verify-pr" / "SKILL.md")
-    attach = not continuing or args.reply
-    if not attach:
-        kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
-    else:
-        kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
     lines = [
-        kickoff,
         format_field("Playbook", playbook),
         format_field("Role", role),
         format_field("Target", target),
@@ -283,14 +215,17 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("deltas", "Scope Deltas")
         field("overrides", "Overrides")
 
-    if attach:
-        lines.extend(instruction_blocks(files))
+    if not continuing or args.reply:
+        kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
+        lines.extend("\n" + block for block in context_blocks(files, role))
         reply = reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
+    else:
+        kickoff = "Continue within scope. Load missing or changed instructions before work: " + ", ".join(map(str, files))
 
     subject = args.subject or f"[dispatch] {playbook}/{role} {target}"
-    return "\n".join(lines) + "\n", subject, "dispatch", None
+    return "\n".join([kickoff, *lines]) + "\n", subject, "dispatch", None
 
 
 def render_plan_receipt(args: argparse.Namespace) -> tuple[str, str, str, str | None]:

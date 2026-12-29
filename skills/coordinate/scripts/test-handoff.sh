@@ -35,7 +35,6 @@ plan_meta="$(python3 "$handoff" dispatch \
   --constraints "Preserve public API; no schema changes" \
   --evidence "/tmp/repro.log" \
   --out "$out_plan_disp")"
-grep -qxF "### Source: ${worker_md}" "$out_plan_disp" || fail "missing worker.md kickoff line in plan dispatch"
 grep -qxF -- "- Role: plan-issue" "$out_plan_disp" || fail "missing plan-issue role"
 grep -qxF -- "- Base / Worktree: main | read-only (no implementation worktree yet)" "$out_plan_disp" || fail "missing default plan worktree"
 grep -qxF -- "- Goal: Fix stale cache after reconnect" "$out_plan_disp" || fail "missing Goal"
@@ -79,7 +78,6 @@ meta="$(python3 "$handoff" dispatch \
   --run "Test invalid SHA rejection and --send failure preservation" \
   --audit "$sha1 -> /tmp/run.log" \
   --out "$out_disp")"
-grep -qxF "### Source: ${worker_md}" "$out_disp" || fail "missing worker.md kickoff line"
 grep -qxF "  - Run Clues: Test invalid SHA rejection and --send failure preservation" "$out_disp" || fail "missing Run Clues"
 grep -qxF "  - Audit: $sha1 -> /tmp/run.log" "$out_disp" || fail "missing Audit scope"
 grep -qxF "subject=[dispatch] issue-delivery/verify-pr AtticusZeller/skills#103 (PR #104)" <<<"$meta" || fail "bad dispatch subject: $meta"
@@ -379,20 +377,10 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-p
     if [[ $route == start ]]; then
       reply="$(sed -n 's/^- Reply: //p' "$tmp/mail")"
       if [[ $pair == issue-free/verify-pr ]]; then
-        grep -qF -- 'verify-pr/SKILL.md' "$tmp/mail" || fail 'missing PR verification skill'
         grep -qF -- 'Check quoting against the agreed CLI behavior' "$tmp/mail" || fail 'missing issue-free criteria'
         [[ $reply == *'verification-receipt --playbook issue-free '* ]] || fail 'missing issue-free PR receipt'
       fi
       grep -qxF 'worker-start' "$tmp/routes" || fail "$pair did not start"
-      grep -qxF "### Source: ${worker_md}" "$tmp/mail" || fail "$pair missing kickoff"
-      case "$pair" in
-        issue-delivery/plan-issue) dependency=how ;;
-        issue-delivery/ship-issue) dependency=principle-minimize-reader-load ;;
-        design-first/rfc-reviewer) dependency=technical-writing ;;
-        refactoring/*) dependency=principle-laziness-protocol ;;
-        *) dependency=principle-prove-it-works ;;
-      esac
-      grep -qxF "Instructions for $dependency." "$tmp/mail" || fail "$pair missing $dependency"
     else
       if grep -Eq '^(### Source:|- Reply:)' "$tmp/mail"; then fail "$pair repeated kickoff on continuation"; fi
       grep -qxF send "$tmp/routes" || fail "$pair did not send"
@@ -603,8 +591,7 @@ for role in owner verifier; do
   python3 "$handoff" "${issue_free_args[@]}" --role "$role" --start --effort low
   grep -qxF -- "- Playbook: issue-free" "$tmp/mail" || fail "wrong playbook for $role"
   grep -qxF -- "- Role: $role" "$tmp/mail" || fail "missing issue-free $role"
-  grep -qxF -- '### Source: '"${script_dir%/scripts}/playbooks/issue-free.md" "$tmp/mail" || fail 'missing issue-free instructions'
-  if grep -Eq '^(- Reply:|### Source: .*/(ship-issue|verify-pr)/)' "$tmp/mail"; then fail 'issue-free role used an Issue receipt'; fi
+  if grep -q '^- Reply:' "$tmp/mail"; then fail 'issue-free role used an Issue receipt'; fi
   python3 - "$tmp/routes" <<'PY'
 from pathlib import Path
 import sys
@@ -669,80 +656,178 @@ for role in ship-issue verify-pr; do
 done
 [[ ! -e $tmp/invalid-start && ! -s $tmp/routes.calls ]] || fail 'placeholder sent or wrote output'
 python3 - "$handoff" "$tmp" <<'PY'
-import os, subprocess, sys, shutil
+import os, re, shutil, subprocess, sys
 from pathlib import Path
 script, tmp = map(Path, sys.argv[1:])
 root = script.parents[1]
 resume = ['--send', '--to', 'dispatch:d1']
 worker = root / 'references/worker.md'
 verify = root.parent / 'verify-pr/SKILL.md'
+lenses = verify.parent / 'references/review-lenses.md'
+installed = Path.home() / '.agents/skills'
+(installed / 'neat-freak/SKILL.md').write_text('Optional `/not-declared` and `/memories`.\n')
 
-def check_context(playbook, role, target, instructions, *options):
+review_skills = {
+    'architecture': ['principle-boundary-discipline', 'principle-minimize-reader-load',
+                     'principle-subtract-before-you-add', 'principle-migrate-callers-then-delete-legacy-apis'],
+    'correctness': ['principle-test-behavior-not-implementation'],
+    'contract': ['repo-docs', 'neat-freak', 'technical-writing', 'unslop'],
+    'challenger': [],
+}
+
+
+def source_paths(loaded):
+    return [Path(p) for p in re.findall(r'^### Source: (.+)$', loaded, re.M)]
+
+
+def external(*names):
+    return [installed / name / 'SKILL.md' for name in names]
+
+
+def check_context(playbook, role, target, instructions, dependencies, *options):
     cmd = [sys.executable, str(script), 'dispatch', '--playbook', playbook, '--role', role,
            '--base', 'main', '--target', target, '--worktree', 'current', *options]
     for flags in [['--start'], resume, resume + ['--reply']]:
         subprocess.run(cmd + flags, check=True)
         body = Path(os.environ['ORCA_BODY_COPY']).read_text()
         assert f'- Role: {role}' in body.splitlines()
-        for path in [worker, *instructions]:
-            assert str(path) in body
-            assert body.count(path.read_text()) == int(flags != resume), (playbook, role, flags, path)
+        if flags == resume:
+            assert 'context.py' not in body and '### Source:' not in body and '- Reply:' not in body
+            assert all(str(path) in body for path in [worker, *instructions])
+            continue
+        assert 'context.py' not in body.split('### Source:', 1)[0]
+        paths = source_paths(body)
+        assert paths == [worker, *instructions, *dependencies], (playbook, role, paths)
+        for path in paths:
+            text = path.read_text()
+            assert f'### Source: {path}\n{text}' in body and body.count(text) == 1, path
 
-for role in ['plan-issue', 'ship-issue', 'verify-pr']:
-    options = ['--goal', 'find cause'] if role == 'plan-issue' else []
-    check_context('issue-delivery', role, 'demo/app#12', [root.parent / role / 'SKILL.md'], *options)
+
+plan = root.parent / 'plan-issue/SKILL.md'
+ship = root.parent / 'ship-issue/SKILL.md'
 issue_free = root / 'playbooks/issue-free.md'
+refactor = root / 'playbooks/refactoring.md'
+review = [lenses, *external('principle-prove-it-works')]
+check_context('issue-delivery', 'plan-issue', 'demo/app#12', [plan], external('how', 'why'), '--goal', 'find cause')
+check_context('issue-delivery', 'ship-issue', 'demo/app#12', [ship], external('principle-minimize-reader-load'))
+check_context('issue-delivery', 'verify-pr', 'demo/app#12', [verify], review)
 for role in ['owner', 'verifier']:
-    check_context('issue-free', role, 'demo/app', [issue_free], '--goal', 'Check quoting')
-check_context('issue-free', 'verify-pr', 'demo/app (PR #43)', [issue_free, verify], '--goal', 'Review quoting')
-check_context('design-first', 'rfc-reviewer', 'demo/app (PR #43)', [root / 'playbooks/design-first.md'])
-for role in ['scout', 'owner', 'verifier']:
-    instructions = [root / 'playbooks/refactoring.md']
-    if role == 'verifier':
-        instructions.append(verify)
-    check_context('refactoring', role, 'demo/app', instructions, '--contract', 'Preserve quoting')
+    check_context('issue-free', role, 'demo/app', [issue_free], [], '--goal', 'Check quoting')
+check_context('issue-free', 'verify-pr', 'demo/app (PR #43)', [issue_free, verify], review, '--goal', 'Review quoting')
+check_context('design-first', 'rfc-reviewer', 'demo/app (PR #43)', [root / 'playbooks/design-first.md'], external('how', 'why'))
+contract = ['--contract', 'Preserve quoting']
+check_context('refactoring', 'scout', 'demo/app', [refactor], external('how', 'why', 'blast-radius'), *contract)
+check_context('refactoring', 'owner', 'demo/app', [refactor], external(
+    'principle-test-behavior-not-implementation', 'principle-subtract-before-you-add', 'principle-laziness-protocol',
+    'principle-migrate-callers-then-delete-legacy-apis', 'principle-prove-it-works', 'principle-minimize-reader-load',
+    'principle-sequence-verifiable-units',
+), *contract)
+check_context('refactoring', 'verifier', 'demo/app', [refactor, verify],
+              [*external('principle-minimize-reader-load'), *review], *contract)
 
-installed = Path.home() / '.agents/skills'
-(installed / 'architect/SKILL.md').write_text('See `/how` and `/architect`.\n')
-expected = {
-    'design-rfc', 'show-me-your-work', 'how', 'why', 'blast-radius', 'architect', 'clean-comments',
-    'principle-model-the-domain', 'principle-test-behavior-not-implementation',
-    'principle-foundational-thinking', 'principle-redesign-from-first-principles',
-    'principle-laziness-protocol', 'principle-subtract-before-you-add',
-    'principle-migrate-callers-then-delete-legacy-apis', 'principle-minimize-reader-load',
-    'principle-prove-it-works', 'principle-sequence-verifiable-units',
-}
-owner = [sys.executable, str(script), 'dispatch', '--playbook', 'refactoring', '--role', 'owner',
-         '--base', 'main', '--target', 'demo/app', '--worktree', 'current',
-         '--contract', 'Preserve `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
-for flags in [['--start'], resume, resume + ['--reply']]:
-    subprocess.run(owner + flags, check=True)
-    body = Path(os.environ['ORCA_BODY_COPY']).read_text()
-    sources = [Path(line.removeprefix('### Source: ')) for line in body.splitlines() if line.startswith('### Source: ')]
-    names = [p.parent.name for p in sources if p.name == 'SKILL.md']
-    assert sorted(names) == (sorted(expected) if flags != resume else []), names
-    for path in sources:
-        assert body.count(path.read_text()) == 1, path
+loader = [sys.executable, str(script.with_name('context.py')), 'load']
+for role, expected in review_skills.items():
+    loaded = subprocess.check_output(loader + ['--role', role], cwd=tmp, text=True)
+    paths = source_paths(loaded)
+    assert paths[0] == lenses and [p.parent.name for p in paths[1:]] == expected, paths
+    assert all(loaded.count(p.read_text()) == 1 for p in paths[1:])
+    assert '# Read-only review lenses' in loaded and '## Internal return only' in loaded
+    assert 'requires-' not in loaded
+    assert all((f'## {name.capitalize()}\n' in loaded) == (role == name) for name in review_skills)
+    assert worker.read_text() not in loaded and verify.read_text() not in loaded
+for args in [['--role', 'owner'], ['--playbook', 'refactoring', '--role', 'owner']]:
+    assert subprocess.run(loader + args, capture_output=True).returncode == 2
+
+
+def skill(requires, body):
+    return f'---\nmetadata:\n  requires: {requires}\n---\n\n{body}\n'
+
+
+how, why, nested = external('how', 'why', 'architect')
+how.write_text(skill('why architect architect plan-issue', 'Optional `/never-load` and [notes](absent.md).'))
+nested.write_text(skill('how architect', 'paged output\n' * 5000 + 'End of large skill.'))
+planning = [sys.executable, str(script), 'dispatch', '--playbook', 'issue-delivery', '--role', 'plan-issue',
+            '--base', 'main', '--target', 'demo/app', '--goal', 'Check `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
+for flags in [[], ['--resume', '--reply']]:
+    body = subprocess.check_output(planning + flags, cwd=tmp, text=True)
+    assert source_paths(body) == [worker, plan, how, why, nested]
+    assert body.count(nested.read_text()) == 1 and body.count(how.read_text()) == 1
 log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
 before = log.read_bytes()
-nested = installed / 'architect/SKILL.md'
-nested.write_text('See `/missing-dependency`')
-for flags in [['--start'], resume + ['--reply']]:
-    result = subprocess.run(owner + flags + ['--out',str(tmp/'invalid-start')], capture_output=True)
-    assert result.returncode == 2 and b'missing-dependency/SKILL.md' in result.stderr
-    assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
-copy = tmp / 'isolated' / 'coordinate'
+invalid = tmp / 'invalid-start'
+for content, error in [
+    (skill('missing-dependency', 'Needed'), 'missing-dependency/SKILL.md'),
+    (skill('../escape', 'Invalid'), 'invalid requires'),
+    (skill('[how, why]', 'Invalid'), 'invalid requires'),
+    ('  ', str(nested)),
+]:
+    nested.write_text(content)
+    for flags in [[], ['--start'], resume + ['--reply']]:
+        result = subprocess.run(planning + flags + ['--out', invalid], capture_output=True, text=True)
+        assert result.returncode == 2 and not result.stdout and error in result.stderr, result
+        assert not invalid.exists() and log.read_bytes() == before
+    delta = subprocess.check_output(planning + ['--resume'], text=True)
+    assert not source_paths(delta) and '- Reply:' not in delta
+
+copy = tmp / "reviewer's skills" / 'coordinate'
 shutil.copytree(root, copy)
 cmd = [sys.executable, str(copy/'scripts/handoff.py'), 'dispatch', '--playbook', 'issue-delivery',
        '--role', 'verify-pr', '--base', 'main', '--target', 'demo/app#12', '--worktree', 'current']
-for value in [None, '  ']:
-    if value is not None:
-        absent = copy.parent / 'verify-pr/SKILL.md'
-        absent.parent.mkdir()
-        absent.write_text(value)
-    result = subprocess.run(cmd+['--start','--out',str(tmp/'invalid-start')], capture_output=True)
-    assert result.returncode == 2 and b'verify-pr/SKILL.md' in result.stderr
-    assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
+entry = copy.parent / 'verify-pr/SKILL.md'
+checklist = entry.parent / 'references/review-lenses.md'
+checklist.parent.mkdir(parents=True)
+for path, content, missing in [
+    (entry, None, entry),
+    (entry, '  ', entry),
+    (entry, 'Read [lenses](references/review-lenses.md)', checklist),
+]:
+    if content is not None:
+        path.write_text(content)
+    result = subprocess.run(cmd + ['--start', '--out', invalid], capture_output=True, text=True)
+    assert result.returncode == 2 and str(missing) in result.stderr, result.stderr
+    assert not invalid.exists() and log.read_bytes() == before
+
+local = copy.parent / 'how/SKILL.md'
+local.parent.mkdir()
+local.write_text('Installed sibling.\n')
+entry.write_text('''---
+description: See `/not-a-skill`
+metadata:
+  requires: how
+other:
+  requires: unrelated
+---
+Read [optional](optional.md) and [external](https://example.org).
+metadata:
+  requires: body-only
+''')
+checklist.write_text('''---
+metadata:
+  requires: shared
+  requires-contract: missing-dependency
+  requires-challenger: how
+---
+Shared
+## Contract
+Check rules
+## Challenger
+Check claims
+## Internal return only
+Return
+''')
+brief = subprocess.check_output(cmd, cwd=tmp, text=True)
+assert source_paths(brief) == [copy / 'references/worker.md', entry, checklist, local]
+assert checklist.read_text() in brief and local.read_text() in brief
+shared = copy.parent / 'shared/SKILL.md'
+shared.parent.mkdir()
+shared.write_text('Shared review instructions.\n')
+solo = [sys.executable, str(copy/'scripts/context.py'), 'load', '--role']
+challenge = subprocess.check_output(solo + ['challenger'], cwd=tmp, text=True)
+assert source_paths(challenge) == [checklist, shared, local]
+assert 'Check claims' in challenge and 'missing-dependency' not in challenge and 'Check rules' not in challenge
+for role, missing in [('contract', 'missing-dependency/SKILL.md'), ('correctness', 'Correctness')]:
+    result = subprocess.run(solo + [role], cwd=tmp, capture_output=True, text=True)
+    assert result.returncode == 2 and not result.stdout and missing in result.stderr
 PY
 
 ver_help="$(python3 "$handoff" verification-receipt --help | tr '\n' ' ' | tr -s ' ')"

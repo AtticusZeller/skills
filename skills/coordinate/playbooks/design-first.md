@@ -1,3 +1,8 @@
+---
+metadata:
+  requires-rfc-reviewer: how why
+---
+
 # Playbook: Design-first
 
 Follow [Issue Delivery](issue-delivery.md#workflow) for a docs-only PR, with the changes below. Use `--playbook issue-delivery` for Owner handoffs only.
