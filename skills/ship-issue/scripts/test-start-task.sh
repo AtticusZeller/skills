@@ -393,4 +393,21 @@ for bad_body in \
   fi
 done
 
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp_dir/pr-noise.md" <<EOF
+## Summary
+- **Verification**: $noise_line
+## Gates
+- Head SHA: \`0123456789abcdef0123456789abcdef01234567\`
+- Repo checks: \`PASS\`
+## Risks / Not Proven
+- None.
+EOF
+  rc=0
+  bash "$script" --check "$tmp_dir/pr-noise.md" >/dev/null 2>"$tmp_dir/pr-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "start-task --check must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp_dir/pr-noise.err" || fail "start-task --check wrong error for ($noise_line): $(cat "$tmp_dir/pr-noise.err")"
+done
+
 echo "[OK] start-task.sh"

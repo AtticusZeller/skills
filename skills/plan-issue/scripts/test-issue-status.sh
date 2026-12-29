@@ -688,4 +688,22 @@ for bad_issue in \
   fi
 done
 
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp_dir/iss-noise.md" <<EOF
+## Goal
+- **Bug**: 短说明。
+## Boundaries
+- 仅改单文件。
+## Verification
+- $noise_line
+## Task: 修复
+- [ ] 修改。
+EOF
+  rc=0
+  bash "$script" --check "$tmp_dir/iss-noise.md" >/dev/null 2>"$tmp_dir/iss-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "issue-status --check must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp_dir/iss-noise.err" || fail "issue-status --check wrong error for ($noise_line): $(cat "$tmp_dir/iss-noise.err")"
+done
+
 echo "[OK] issue-status.sh"

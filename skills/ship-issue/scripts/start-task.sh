@@ -114,8 +114,8 @@ NOISE_RULES = [
     ),
     (
         re.compile(
-            r"(?i)(?<!HTTP\s)(?<![A-Za-z0-9])\d+\s+passed"
-            r"(?:\s+in\s+\d|(?=\s*(?:$|[,;.)\]，。；）]|\d+\s*(?:failed|skipped|errors?)\b)))"
+            r"(?i)(?<!HTTP\s)(?<!status\s)(?<!code\s)(?<!error\s)(?<![A-Za-z0-9])\d+\s+passed"
+            r"(?![A-Za-z0-9]|\s+(?:through|to|into|as|down|back|along|by|over|on|from|out|up|off|around|the|an?|its|their|our|this|that)\b|\s+in\s+(?!\d))"
         ),
         "raw test pass count",
     ),
@@ -237,8 +237,9 @@ def join_wrapped(chunks: list[str]) -> str:
     return out
 
 def check_noise(lineno: int, text: str, errors: list[str]) -> None:
+    plain = re.sub(r"[`*_]", "", text)
     for pat, desc in NOISE_RULES:
-        if pat.search(text):
+        if pat.search(plain):
             errors.append(f"line {lineno}: forbidden {desc}")
     if HTML_LAYOUT_RE.search(INLINE_CODE_RE.sub(" ", text)):
         errors.append(f"line {lineno}: forbidden raw HTML layout tag")

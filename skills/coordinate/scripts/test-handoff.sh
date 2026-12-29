@@ -940,4 +940,16 @@ for bad_case in \
   fi
 done
 
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp/relay-noise.md" <<EOF
+**[VERDICT: PASS]** · [PR #53](https://github.com/demo/app/pull/53)
+- **验证**：$noise_line
+EOF
+  rc=0
+  python3 "$handoff" check-relay "$tmp/relay-noise.md" >/dev/null 2>"$tmp/relay-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "check-relay must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp/relay-noise.err" || fail "check-relay wrong error for ($noise_line): $(cat "$tmp/relay-noise.err")"
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'
