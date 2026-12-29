@@ -2,7 +2,9 @@
 
 Markdown message templates rendered by `scripts/handoff.py` and used by [playbooks/issue-delivery.md](../playbooks/issue-delivery.md) (and [playbooks/issue-free.md](../playbooks/issue-free.md) for `verification-receipt`).
 
-On kickoff or `--reply` the script attaches the current worker and role instructions plus the applicable `Reply` command. Missing instructions stop dispatch. `dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
+On kickoff or `--reply`, `handoff.py` attaches the worker contract and role instructions, plus the applicable `Reply` command. It recursively attaches skills declared by `metadata.requires` and applicable `metadata.requires-<role>` keys. Missing or invalid dependencies stop dispatch before output or send. The `verify-pr` lead receives the full lens reference. Specialists load their assigned section and dependencies separately with `context.py load --role <role>`.
+
+`dispatch --resume` renders the same delta as sending to an existing dispatch. Delivery and verification receipts with `--since <prior-head-sha>` omit unchanged details. Earlier evidence keeps its original revision.
 
 ## 1. Coordinator -> Owner (`plan-issue` Dispatch Brief)
 
