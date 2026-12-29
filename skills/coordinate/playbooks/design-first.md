@@ -1,5 +1,6 @@
 ---
 metadata:
+  sources: .
   requires-rfc-reviewer: how why
 ---
 

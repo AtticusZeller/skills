@@ -2,7 +2,7 @@
 // Reads manifests/skills.json for the install scripts and prints tab-separated rows.
 // Empty fields print as "-" because bash `read` collapses consecutive tabs.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -185,16 +185,41 @@ function check(root) {
     }
   }
 
+  const skillName = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+  const worker = "skills/coordinate/references/worker.md";
   const lenses = "skills/verify-pr/references/review-lenses.md";
-  function checkFrontmatter(file, text, roles = []) {
+  function splitDocument(file, text) {
     const content = text.replace(/\r\n?/g, "\n");
-    if (!content.startsWith("---\n")) return "";
+    if (!content.startsWith("---\n")) return ["", content];
     const match = content.match(/^---\n([\s\S]*?)\n---\n/);
     if (!match) {
       errors.push(`${file}: unterminated frontmatter`);
-      return "";
+      return ["", ""];
     }
-    const header = match[1];
+    return [match[1], content.slice(match[0].length)];
+  }
+
+  function checkAttachment(file, name) {
+    const path = join(dirname(file), name);
+    const full = join(root, path);
+    if (!/^references\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md$/.test(name)) {
+      errors.push(`${file}: invalid sources value: ${name}`);
+    } else if (!existsSync(full) || !statSync(full).isFile()) {
+      errors.push(`${file}: missing source: ${path}`);
+    } else if (dirname(realpathSync(full)) !== join(realpathSync(join(root, dirname(file))), "references")) {
+      errors.push(`${file}: source outside references: ${path}`);
+    } else if (!splitDocument(path, readFileSync(full, "utf8"))[1].trim()) {
+      errors.push(`${file}: empty source: ${path}`);
+    }
+  }
+
+  function checkFrontmatter(file, text, { playbook, review } = {}) {
+    const [header, body] = splitDocument(file, text);
+    if (!body.trim() && (file.endsWith("/SKILL.md") || file === worker || playbook?.length)) {
+      errors.push(`${file}: empty required instructions`);
+    }
+    const roles = playbook ?? review ?? [];
+    const declarations = new Map();
     let inMetadata = false;
     let inBlockScalar = false;
     let previousKey;
@@ -206,28 +231,50 @@ function check(root) {
       } else if (inBlockScalar) continue;
       if (previousKey && /^  \s/.test(line)) errors.push(`${file}: invalid ${previousKey}: expected a single line`);
       previousKey = undefined;
-      const keyPattern = inMetadata ? /^\s*requires(?:-|\s*:|$)/ : /^\s*requires(?:-[^:\s]*)?\s*:/;
-      if (!keyPattern.test(line)) continue;
-      const declaration = line.match(/^  (requires(?:-([a-z0-9-]+))?):(.*)$/);
+      const keyPattern = inMetadata ? /^\s*(requires|sources)(?:-|\s*:|$)/ : /^\s*(requires|sources)(?:-[^:\s]*)?\s*:/;
+      const candidate = line.match(keyPattern);
+      if (!candidate) continue;
+      const declaration = line.match(/^  ((requires|sources)(?:-([a-z0-9-]+))?):(.*)$/);
       if (!inMetadata || !declaration) {
-        errors.push(`${file}: invalid requires declaration: ${line.trim()}`);
+        errors.push(`${file}: invalid ${candidate[1]} declaration: ${line.trim()}`);
         continue;
       }
-      const [, key, role, value] = declaration;
+      const [, key, type, role, value] = declaration;
       previousKey = key;
-      if (roles === null) {
+      if (playbook && !roles.length) {
         errors.push(`${file}: ${key} on an unattached playbook`);
-      } else if (role && !roles.includes(role)) {
+      } else if ((role && !roles.includes(role)) || declarations.has(key) ||
+                 (type === "sources" && !playbook && !file.endsWith("/SKILL.md"))) {
         errors.push(`${file}: invalid ${key} for this source`);
-      } else if (role && file === lenses) {
-        const title = role[0].toUpperCase() + role.slice(1);
-        const body = content.slice(match[0].length).replace(/^\n+/, "");
-        const section = body.split("\n## ").slice(1).findLast((s) => s.startsWith(`${title}\n`));
-        if (!section?.slice(title.length).trim()) errors.push(`${file}: ${key} needs a nonempty ## ${title} section`);
       }
-      for (const name of value.trim().split(/\s+/)) {
-        if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) errors.push(`${file}: invalid ${key} value: ${value.trim()}`);
+      const names = value.trim().split(/\s+/);
+      declarations.set(key, names);
+      for (const name of names) {
+        if (type === "sources" && !playbook) checkAttachment(file, name);
+        else if (type === "sources" && name === ".") continue;
+        else if (!skillName.test(name)) errors.push(`${file}: invalid ${key} value: ${value.trim()}`);
         else if (!seen.has(name)) errors.push(`${file}: ${key} references unknown skill: ${name}`);
+        else if (type === "sources" && !existsSync(join(root, "skills", name, "SKILL.md"))) {
+          errors.push(`${file}: ${key} needs a sibling skill: ${name}`);
+        }
+      }
+    }
+    if (playbook) {
+      const attached = [];
+      for (const role of roles) {
+        const sources = [...(declarations.get("sources") ?? []), ...(declarations.get(`sources-${role}`) ?? [])];
+        if (!sources.length) errors.push(`${file}: missing sources for ${role}`);
+        if (sources.includes(".")) attached.push(role);
+        else if (declarations.has(`requires-${role}`)) errors.push(`${file}: invalid requires-${role} on an unattached playbook`);
+      }
+      if (!attached.length && declarations.has("requires")) errors.push(`${file}: requires on an unattached playbook`);
+    }
+    if (review) {
+      const sections = body.replace(/^\n+/, "").split("\n## ").slice(1);
+      const titles = review.map((role) => role[0].toUpperCase() + role.slice(1));
+      for (const title of [...titles, "Internal return only"]) {
+        const section = sections.findLast((s) => s.split("\n", 1)[0] === title);
+        if (!section?.slice(title.length).trim()) errors.push(`${file}: needs a nonempty ## ${title} section`);
       }
     }
     return header;
@@ -283,36 +330,37 @@ function check(root) {
     }
   }
 
-  const worker = "skills/coordinate/references/worker.md";
   if (existsSync(join(root, worker))) checkFrontmatter(worker, readFileSync(join(root, worker), "utf8"));
+
+  function readRoles(skill, module, key) {
+    const scripts = `skills/${skill}/scripts`;
+    const local = join(root, scripts);
+    const cwd = existsSync(join(local, `${module}.py`)) ? local : join(repoRoot, scripts);
+    const query = `import json, ${module}; print(json.dumps(${module}.${key}))`;
+    return JSON.parse(execFileSync("python3", ["-B", "-c", query], { cwd, encoding: "utf8" }));
+  }
 
   const playbooks = join(personalDir, "coordinate/playbooks");
   const files = existsSync(playbooks) ? readdirSync(playbooks).filter((file) => file.endsWith(".md")) : [];
-  const lensFile = join(root, lenses);
-  if (files.length || existsSync(lensFile)) {
-    const scripts = "skills/coordinate/scripts";
-    const local = join(root, scripts);
-    const roleQuery = `
-import context, json
-from pathlib import Path
-
-root = Path.cwd().parents[2]
-sources = {}
-for playbook, roles in context.DISPATCH_ROLES.items():
-    for role in roles:
-        for source in context.worker_sources(playbook, role):
-            sources.setdefault(source.relative_to(root).as_posix(), []).append(role)
-print(json.dumps([sources, context.REVIEW_ROLES]))
-`;
-    const [sources, review] = JSON.parse(execFileSync("python3", ["-B", "-c", roleQuery], {
-      cwd: existsSync(join(local, "context.py")) ? local : join(repoRoot, scripts),
-      encoding: "utf8",
-    }));
+  const hasDispatch = existsSync(join(personalDir, "coordinate/scripts/handoff.py"));
+  if (files.length || hasDispatch) {
+    const dispatch = readRoles("coordinate", "handoff", "DISPATCH_ROLES");
+    if (hasDispatch && !existsSync(join(root, worker))) errors.push(`missing worker contract: ${worker}`);
+    for (const name of Object.keys(dispatch)) {
+      if (hasDispatch && !files.includes(`${name}.md`)) errors.push(`missing playbook: ${name}.md`);
+    }
     for (const file of files) {
       const path = `skills/coordinate/playbooks/${file}`;
-      checkFrontmatter(path, readFileSync(join(root, path), "utf8"), sources[path] ?? null);
+      const playbook = Object.keys(dispatch[file.slice(0, -3)] ?? {});
+      checkFrontmatter(path, readFileSync(join(root, path), "utf8"), { playbook });
     }
-    if (existsSync(lensFile)) checkFrontmatter(lenses, readFileSync(lensFile, "utf8"), review);
+  }
+  const lensFile = join(root, lenses);
+  if (existsSync(lensFile)) {
+    const review = readRoles("verify-pr", "review_context", "REVIEW_ROLES");
+    checkFrontmatter(lenses, readFileSync(lensFile, "utf8"), { review });
+  } else if (existsSync(join(personalDir, "verify-pr/scripts/review_context.py"))) {
+    errors.push(`missing review lenses: ${lenses}`);
   }
 
   for (const w of warnings) console.warn(`[WARN] ${w}`);

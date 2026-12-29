@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from context import COORDINATE_ROOT, DISPATCH_ROLES, context_blocks, die, worker_sources
+from context import COORDINATE_ROOT, context_blocks, die, worker_sources
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
@@ -32,6 +32,22 @@ DEFAULT_PLAN_WORKTREE = "read-only (no implementation worktree yet)"
 DEFAULT_VERIFY_RUN_CLUES = (
     "Verifier decides independently after auditing the issue, diff, and Owner artifacts."
 )
+DISPATCH_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
+    "issue-delivery": {
+        "plan-issue": ("goal", "constraints"),
+        "ship-issue": ("deltas",),
+        "verify-pr": ("run", "audit"),
+    },
+    "issue-free": {role: ("goal", "constraints") for role in ("owner", "verifier", "verify-pr")},
+    "refactoring": {
+        "scout": ("contract",),
+        "owner": ("contract",),
+        "verifier": ("contract",),
+    },
+    "design-first": {
+        "rfc-reviewer": (),
+    },
+}
 DISPATCH_EXCLUSIVE_OPTIONS = sorted({opt for roles in DISPATCH_ROLES.values() for opts in roles.values() for opt in opts})
 SCRIPT_PATH = Path(__file__).resolve()
 
@@ -126,7 +142,8 @@ def reply_template(playbook: str, role: str) -> str | None:
 def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None]:
     playbook = args.playbook
     role = read_value(args.role, "role")
-    files = worker_sources(playbook, role)
+    if role not in DISPATCH_ROLES[playbook]:
+        die(f"--role for {playbook} must be one of {sorted(DISPATCH_ROLES[playbook])}, got: {role!r}")
     allowed = DISPATCH_ROLES[playbook][role]
     invalid = [
         f"--{opt}"
@@ -215,6 +232,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
             field("deltas", "Scope Deltas")
         field("overrides", "Overrides")
 
+    files = worker_sources(playbook, role)
     if not continuing or args.reply:
         kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
         lines.extend("\n" + block for block in context_blocks(files, role))
@@ -567,7 +585,7 @@ def delivery_status(proc: subprocess.CompletedProcess, args: argparse.Namespace)
 
 def catalog(orca: str, command: str, flags: list[str], field: str) -> list[dict]:
     try:
-        proc = subprocess.run([orca, "agent", command, *flags, "--json"], capture_output=True, text=True)
+        proc = subprocess.run([orca, "agent", command, *flags, "--json"], check=False, capture_output=True, text=True)
     except OSError as err:
         die(f"cannot query Orca agent {command}: {err}")
     if proc.returncode:

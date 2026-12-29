@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Coordinate
 
-The Coordinator alone communicates with the human and publishes externally when authorized. Read only the selected playbook and current handoff for routine dispatch. Use the inline `issue-delivery` dispatch syntax below for routine sends; run `python3 scripts/handoff.py dispatch --help` only for unfamiliar playbooks, errors, or missing syntax. Reserve source, tests, templates and previews for troubleshooting or requested dry runs.
+The Coordinator alone communicates with the human and publishes externally when authorized. Read only the selected playbook and current handoff for routine dispatch. Use the inline `issue-delivery` dispatch syntax below for routine sends; run `python3 scripts/handoff.py dispatch --help` only for unfamiliar playbooks, errors, or missing syntax. Reserve source, tests and previews for troubleshooting or requested dry runs.
 
 ## 1. Pick a playbook
 
