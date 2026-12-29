@@ -667,13 +667,10 @@ lenses = verify.parent / 'references/review-lenses.md'
 installed = Path.home() / '.agents/skills'
 (installed / 'neat-freak/SKILL.md').write_text('Optional `/not-declared` and `/memories`.\n')
 
-review_skills = {
-    'architecture': ['principle-boundary-discipline', 'principle-minimize-reader-load',
-                     'principle-subtract-before-you-add', 'principle-migrate-callers-then-delete-legacy-apis'],
-    'correctness': ['principle-test-behavior-not-implementation'],
-    'contract': ['repo-docs', 'neat-freak', 'technical-writing', 'unslop'],
-    'challenger': [],
-}
+
+def source_body(path):
+    text = path.read_text()
+    return text.split('\n---\n', 1)[1] if text.startswith('---\n') else text
 
 
 def source_paths(loaded):
@@ -693,13 +690,13 @@ def check_context(playbook, role, target, instructions, dependencies, *options):
         assert f'- Role: {role}' in body.splitlines()
         if flags == resume:
             assert 'context.py' not in body and '### Source:' not in body and '- Reply:' not in body
-            assert all(str(path) in body for path in [worker, *instructions])
+            assert body.splitlines()[0].endswith(', '.join(map(str, [worker, *instructions])))
             continue
         assert 'context.py' not in body.split('### Source:', 1)[0]
         paths = source_paths(body)
         assert paths == [worker, *instructions, *dependencies], (playbook, role, paths)
         for path in paths:
-            text = path.read_text()
+            text = source_body(path)
             assert f'### Source: {path}\n{text}' in body and body.count(text) == 1, path
 
 
@@ -725,19 +722,6 @@ check_context('refactoring', 'owner', 'demo/app', [refactor], external(
 check_context('refactoring', 'verifier', 'demo/app', [refactor, verify],
               [*external('principle-minimize-reader-load'), *review], *contract)
 
-loader = [sys.executable, str(script.with_name('context.py')), 'load']
-for role, expected in review_skills.items():
-    loaded = subprocess.check_output(loader + ['--role', role], cwd=tmp, text=True)
-    paths = source_paths(loaded)
-    assert paths[0] == lenses and [p.parent.name for p in paths[1:]] == expected, paths
-    assert all(loaded.count(p.read_text()) == 1 for p in paths[1:])
-    assert '# Read-only review lenses' in loaded and '## Internal return only' in loaded
-    assert 'requires-' not in loaded
-    assert all((f'## {name.capitalize()}\n' in loaded) == (role == name) for name in review_skills)
-    assert worker.read_text() not in loaded and verify.read_text() not in loaded
-for args in [['--role', 'owner'], ['--playbook', 'refactoring', '--role', 'owner']]:
-    assert subprocess.run(loader + args, capture_output=True).returncode == 2
-
 
 def skill(requires, body):
     return f'---\nmetadata:\n  requires: {requires}\n---\n\n{body}\n'
@@ -751,7 +735,7 @@ planning = [sys.executable, str(script), 'dispatch', '--playbook', 'issue-delive
 for flags in [[], ['--resume', '--reply']]:
     body = subprocess.check_output(planning + flags, cwd=tmp, text=True)
     assert source_paths(body) == [worker, plan, how, why, nested]
-    assert body.count(nested.read_text()) == 1 and body.count(how.read_text()) == 1
+    assert body.count(source_body(nested)) == 1 and body.count(source_body(how)) == 1
 log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
 before = log.read_bytes()
 invalid = tmp / 'invalid-start'
@@ -776,17 +760,30 @@ cmd = [sys.executable, str(copy/'scripts/handoff.py'), 'dispatch', '--playbook',
 entry = copy.parent / 'verify-pr/SKILL.md'
 checklist = entry.parent / 'references/review-lenses.md'
 checklist.parent.mkdir(parents=True)
-for path, content, missing in [
-    (entry, None, entry),
-    (entry, '  ', entry),
-    (entry, 'Read [lenses](references/review-lenses.md)', checklist),
-]:
+
+
+def reject_dispatch(path, content, error):
     if content is not None:
         path.write_text(content)
-    result = subprocess.run(cmd + ['--start', '--out', invalid], capture_output=True, text=True)
-    assert result.returncode == 2 and str(missing) in result.stderr, result.stderr
-    assert not invalid.exists() and log.read_bytes() == before
+    for flags in [[], ['--start'], resume + ['--reply']]:
+        result = subprocess.run(cmd + flags + ['--out', invalid], capture_output=True, text=True)
+        assert result.returncode == 2 and not result.stdout and str(error) in result.stderr, result
+        assert not invalid.exists() and log.read_bytes() == before
 
+
+route = copy / 'playbooks/issue-delivery.md'
+original = route.read_text()
+for value in ['', '../escape', '[verify-pr]', 'references/notes.md', 'missing-skill']:
+    reject_dispatch(route, original.replace('sources-verify-pr: verify-pr', f'sources-verify-pr: {value}'),
+                    'missing-skill/SKILL.md' if value == 'missing-skill' else 'invalid sources')
+reject_dispatch(route, '# No roots', 'missing sources')
+route.write_text(original)
+reject_dispatch(entry, None, entry)
+reject_dispatch(entry, '  ', entry)
+(checklist.parent / 'escape.md').symlink_to(entry)
+for value in ['', 'verify-pr', '.', 'references/../secret.md', 'references/a/b.md', 'references/a.txt', '/etc/passwd',
+              'references/escape.md', 'references/a.md\n    references/b.md', 'references/a.md\n  sources: references/b.md']:
+    reject_dispatch(entry, f'---\nmetadata:\n  sources: {value}\n---\nBody', 'invalid sources')
 local = copy.parent / 'how/SKILL.md'
 local.parent.mkdir()
 local.write_text('Installed sibling.\n')
@@ -794,13 +791,23 @@ entry.write_text('''---
 description: See `/not-a-skill`
 metadata:
   requires: how
+  sources: references/review-lenses.md
 other:
   requires: unrelated
 ---
 Read [optional](optional.md) and [external](https://example.org).
 metadata:
   requires: body-only
+```yaml
+---
+metadata:
+  sources: not-an-attachment
+---
+```
 ''')
+reject_dispatch(checklist, None, checklist)
+reject_dispatch(checklist, '---\nmetadata:\n---\n ', 'empty')
+reject_dispatch(checklist, '---\nmetadata:', 'unterminated')
 checklist.write_text('''---
 metadata:
   requires: shared
@@ -817,17 +824,13 @@ Return
 ''')
 brief = subprocess.check_output(cmd, cwd=tmp, text=True)
 assert source_paths(brief) == [copy / 'references/worker.md', entry, checklist, local]
-assert checklist.read_text() in brief and local.read_text() in brief
-shared = copy.parent / 'shared/SKILL.md'
-shared.parent.mkdir()
-shared.write_text('Shared review instructions.\n')
-solo = [sys.executable, str(copy/'scripts/context.py'), 'load', '--role']
-challenge = subprocess.check_output(solo + ['challenger'], cwd=tmp, text=True)
-assert source_paths(challenge) == [checklist, shared, local]
-assert 'Check claims' in challenge and 'missing-dependency' not in challenge and 'Check rules' not in challenge
-for role, missing in [('contract', 'missing-dependency/SKILL.md'), ('correctness', 'Correctness')]:
-    result = subprocess.run(solo + [role], cwd=tmp, capture_output=True, text=True)
-    assert result.returncode == 2 and not result.stdout and missing in result.stderr
+assert all(source_body(p) in brief for p in [entry, checklist, local])
+assert 'requires-contract:' not in brief and 'sources: references/' not in brief
+assert 'Check rules' in brief and 'Check claims' in brief
+route.write_text(original.replace('sources-verify-pr: verify-pr', 'sources-verify-pr: . how'))
+for flags in [[], ['--resume', '--reply']]:
+    body = subprocess.check_output(cmd + flags, cwd=tmp, text=True)
+    assert source_paths(body) == [copy / 'references/worker.md', route, local]
 PY
 
 ver_help="$(python3 "$handoff" verification-receipt --help | tr '\n' ' ' | tr -s ' ')"

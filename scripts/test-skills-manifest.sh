@@ -92,7 +92,7 @@ mv "$f_legacy/skills/remote-machines" "$tmp_dir/remote-machines"
 if out="$(run_check "$f_legacy" 2>&1)"; then
   fail "a deleted legacy skill directory must fail"
 fi
-printf '%s\n' "$out" | grep -qFx '[FAIL] orphan legacy ratchet: remote-machines has no skill directory under skills/' ||
+grep -qFx '[FAIL] orphan legacy ratchet: remote-machines has no skill directory under skills/' <<<"$out" ||
   fail "missing orphan ratchet error for remote-machines: $out"
 mv "$tmp_dir/remote-machines" "$f_legacy/skills/remote-machines"
 make_skill_body "bootstrap-dev-machine" 86 >"$f_legacy/skills/bootstrap-dev-machine/SKILL.md"
@@ -150,18 +150,21 @@ make_fixture "$f_deps" \
 skill=coordinate/SKILL.md
 playbook=coordinate/playbooks/issue-free.md
 lenses=verify-pr/references/review-lenses.md
-mkdir -p "$f_deps/skills/coordinate/playbooks" "$f_deps/skills/verify-pr/references"
+mkdir -p "$f_deps/skills/coordinate/"{playbooks,references} "$f_deps/skills/verify-pr/references"
 make_skill_body verify-pr 5 >"$f_deps/skills/verify-pr/SKILL.md"
 
 declare_requirements() {
-  printf '%s\n' '---' 'metadata:' "$2" '---' '# Instructions' '## Contract' 'Check the contract.' >"$f_deps/skills/$1"
+  printf '%s\n' '---' 'metadata:' "$2" '---' '# Instructions' >"$f_deps/skills/$1"
+  if [[ $1 == "$lenses" ]]; then
+    printf '## %s\nCheck.\n' Architecture Correctness Contract Challenger 'Internal return only' >>"$f_deps/skills/$1"
+  fi
 }
 
 declare_requirements "$skill" '  requires: remote-machines external-2'
-declare_requirements "$playbook" $'  requires: external-2\n  requires-owner: coordinate'
+declare_requirements "$playbook" $'  sources: .\n  sources-verify-pr: verify-pr\n  requires: external-2\n  requires-owner: coordinate'
 declare_requirements "$lenses" $'  requires: coordinate\n  requires-contract: external-2'
 printf '%s\n' 'metadata:' '  requires: body-only' >>"$f_deps/skills/$skill"
-run_check "$f_deps" >/dev/null || fail "valid skill, playbook and review dependencies should pass"
+run_check "$f_deps" >/dev/null || fail "valid skill, playbook and review sources and dependencies should pass"
 
 reject_requirements() {
   local file="$1" declaration="$2" expected="$3" out
@@ -179,29 +182,53 @@ reject_requirements "$skill" '    requires: coordinate' 'invalid requires'
 reject_requirements "$skill" $'other:\n  requires: coordinate' 'invalid requires'
 reject_requirements "$skill" '  requires: external-2 missing-skill' 'missing-skill'
 reject_requirements "$skill" '  requires-owner: coordinate' 'invalid requires-owner'
-declare_requirements "$skill" '  requires: external-2'
+for value in '' '.' 'coordinate' '[references/guide.md]' 'references/../secret.md' '/etc/passwd' 'references/a/b.md' 'references/a.txt' $'references/guide.md\n    references/b.md'; do
+  reject_requirements "$skill" "  sources: $value" 'invalid sources'
+done
+reject_requirements "$skill" '  sources-owner: references/guide.md' 'invalid sources-owner'
+reject_requirements "$skill" '  sources: references/guide.md' 'missing source'
+guide="$f_deps/skills/coordinate/references/guide.md"
+printf '%s\n' '---' 'metadata:' '---' ' ' >"$guide"
+reject_requirements "$skill" '  sources: references/guide.md' 'empty source'
+ln -s ../SKILL.md "${guide%/*}/escape.md"
+reject_requirements "$skill" '  sources: references/escape.md' 'outside references'
+printf '# Guide\n' >"$guide"
+declare_requirements "$skill" $'  sources: references/guide.md\n  requires: external-2'
+run_check "$f_deps" >/dev/null || fail 'valid local attachment should pass'
 reject_requirements "$playbook" '  requires-owenr: coordinate' 'invalid requires-owenr'
 reject_requirements "$playbook" '  requires-scout: coordinate' 'invalid requires-scout'
 reject_requirements "$playbook" '  requires-verify-pr: missing-skill' 'missing-skill'
-declare_requirements "$playbook" '  requires-verifier: verify-pr'
+reject_requirements "$playbook" '  sources-verify-pr: verify-pr' 'missing sources for owner'
+reject_requirements "$playbook" '  sources-owenr: .' 'invalid sources-owenr'
+reject_requirements "$playbook" '  sources: missing-skill' 'unknown skill'
+reject_requirements "$playbook" '  sources: external-2' 'sibling skill'
+reject_requirements "$playbook" '  sources: ../verify-pr' 'invalid sources'
+reject_requirements "$playbook" $'  sources: .\n  sources: verify-pr' 'invalid sources'
+declare_requirements "$playbook" $'  sources: .\n  requires-verifier: verify-pr'
 reject_requirements "$lenses" '  requires-conract: coordinate' 'invalid requires-conract'
-reject_requirements "$lenses" '  requires-architecture: coordinate' '## Architecture'
+reject_requirements "$lenses" '  sources: .' 'invalid sources'
 reject_requirements "$lenses" '  requires-contract: missing-skill' 'missing-skill'
+for title in 'Architecture' 'Challenger' 'Internal return only'; do
+  declare_requirements "$lenses" '  requires-contract: external-2'
+  sed -i.bak "/^## $title\$/d" "$f_deps/skills/$lenses"
+  if out="$(run_check "$f_deps" 2>&1)"; then fail "accepted missing section: $title"; fi
+  [[ "$out" == *"skills/$lenses"*"## $title"* ]] || fail "unexpected missing section error: $out"
+done
 printf '%s\n' '---' 'metadata:' '  requires: coordinate' >"$f_deps/skills/$lenses"
-if out="$(run_check "$f_deps" 2>&1)"; then
-  fail "accepted unterminated frontmatter"
-fi
+if out="$(run_check "$f_deps" 2>&1)"; then fail 'accepted unterminated frontmatter'; fi
 [[ "$out" == *"skills/$lenses"*'unterminated frontmatter'* ]] || fail "unexpected frontmatter error: $out"
 
 declare_requirements "$lenses" '  requires-contract: external-2'
-for file in coordinate/playbooks/{issue-delivery,unlisted}.md; do
-  reject_requirements "$file" '  requires: coordinate' 'unattached'
-  reject_requirements "$file" '  requires-plan-issue: coordinate' 'unattached'
-  printf '# Routing notes\n' >"$f_deps/skills/$file"
-done
+route=coordinate/playbooks/issue-delivery.md
+roots=$'  sources-plan-issue: remote-machines\n  sources-ship-issue: coordinate\n  sources-verify-pr: verify-pr'
+reject_requirements "$route" "$roots"$'\n  requires: coordinate' 'unattached'
+reject_requirements "$route" "$roots"$'\n  requires-plan-issue: coordinate' 'unattached'
+declare_requirements "$route" "$roots"
+reject_requirements coordinate/playbooks/unlisted.md '  sources: .' 'unattached'
+printf '# Routing notes\n' >"$f_deps/skills/coordinate/playbooks/unlisted.md"
 
 worker=coordinate/references/worker.md
-mkdir -p "$f_deps/skills/coordinate/references"
+reject_requirements "$worker" '  sources: .' 'invalid sources'
 reject_requirements "$worker" '  requires: [coordinate]' 'invalid requires'
 reject_requirements "$worker" '  requires: missing-skill' 'missing-skill'
 reject_requirements "$worker" '  requires-owner: coordinate' 'invalid requires-owner'
@@ -210,7 +237,7 @@ run_check "$f_deps" >/dev/null || fail "valid worker dependency should pass"
 
 for style in '>' '|' '>-' '|+'; do
   printf '%s\n' '---' 'name: coordinate' "description: $style" '  This task' '  requires' '  requires-approval flag.' \
-    '  requires: prose, not a dependency' 'metadata:' '  requires: external-2' '---' '# Instructions' >"$f_deps/skills/$skill"
+    '  requires: prose, not a dependency' '  sources: prose' 'metadata:' '  requires: external-2' '---' '# Instructions' >"$f_deps/skills/$skill"
   run_check "$f_deps" >/dev/null || fail "description block $style should not declare dependencies"
 done
 
@@ -219,24 +246,21 @@ printf '%s\n' '---' 'name: coordinate' 'description: This task' '  requires' '  
   '---' '# Instructions' >"$f_deps/skills/$skill"
 run_check "$f_deps" >/dev/null || fail "wrapped description prose is not a dependency key"
 
-mkdir -p "$f_deps/skills/coordinate/scripts"
-cat >"$f_deps/skills/coordinate/scripts/context.py" <<'PY'
-from pathlib import Path
-
-DISPATCH_ROLES = {"custom": {"writer": (), "reader": ()}}
-REVIEW_ROLES = ("contract",)
-
-
-def worker_sources(playbook, role):
-    root = Path(__file__).resolve().parents[1]
-    sources = [root / "references/worker.md"]
-    if role == "writer":
-        sources.append(root / "playbooks/issue-free.md")
-    return sources
-PY
-declare_requirements "$playbook" '  requires-writer: coordinate'
-run_check "$f_deps" >/dev/null || fail "local dispatch sources should determine playbook roles"
-reject_requirements "$playbook" '  requires-reader: coordinate' 'invalid requires-reader'
+mkdir -p "$f_deps/skills/coordinate/scripts" "$f_deps/skills/verify-pr/scripts"
+printf '# Routing notes\n' >"$f_deps/skills/$route"
+printf '%s\n' 'DISPATCH_ROLES = {"issue-free": {"writer": (), "reader": ()}}' >"$f_deps/skills/coordinate/scripts/handoff.py"
+custom=$'  sources-writer: .\n  sources-reader: verify-pr'
+declare_requirements "$playbook" "$custom"$'\n  requires-writer: coordinate'
+run_check "$f_deps" >/dev/null || fail 'local dispatch roles and fallback review roles should pass'
+reject_requirements "$playbook" "$custom"$'\n  requires-reader: coordinate' 'invalid requires-reader'
+declare_requirements "$playbook" "$custom"
+printf '%s\n' 'REVIEW_ROLES = ("contract",)' >"$f_deps/skills/verify-pr/scripts/review_context.py"
+reject_requirements "$lenses" '  requires-architecture: external-2' 'invalid requires-architecture'
+printf '# Lenses\n## Contract\nCheck.\n## Internal return only\nReturn.\n' >"$f_deps/skills/$lenses"
+run_check "$f_deps" >/dev/null || fail 'local review roles should override repository fallback'
+printf '%s\n' 'DISPATCH_ROLES = {"missing": {"writer": ()}}' >"$f_deps/skills/coordinate/scripts/handoff.py"
+if out="$(run_check "$f_deps" 2>&1)"; then fail 'accepted missing registered playbook'; fi
+[[ "$out" == *'missing playbook: missing.md'* ]] || fail "unexpected missing playbook error: $out"
 
 f_readme="$tmp_dir/readme-in-skill"
 make_fixture "$f_readme" "$new_skill"

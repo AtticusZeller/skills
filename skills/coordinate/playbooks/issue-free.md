@@ -1,3 +1,9 @@
+---
+metadata:
+  sources: .
+  sources-verify-pr: verify-pr
+---
+
 # Issue-free implementation and review
 
 Use when the user authorizes work without a GitHub Issue. Route read-only planning to `issue-delivery/plan-issue`.

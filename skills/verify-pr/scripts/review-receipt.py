@@ -5,7 +5,8 @@ import re
 import tempfile
 from pathlib import Path
 
-ROLES = ("architecture", "correctness", "contract")
+from review_context import SPECIALISTS
+
 CONCLUSIONS = ("confirmed", "disproved", "out-of-scope", "unresolved")
 REVIEW = ("role", "coverage", "evidence", "findings", "gaps")
 CHALLENGE = ("finding_id", "finding", "conclusion", "evidence")
@@ -77,7 +78,7 @@ def main():
             name, parents=[shared], help=f"Save one {name} receipt"
         )
         for field in fields:
-            choices = {"role": ROLES, "conclusion": CONCLUSIONS}.get(field)
+            choices = {"role": SPECIALISTS, "conclusion": CONCLUSIONS}.get(field)
             command.add_argument(
                 "--" + field.replace("_", "-"),
                 required=True,
@@ -90,7 +91,7 @@ def main():
         help="Print the requested receipts together as JSON",
     )
     group = read.add_mutually_exclusive_group(required=True)
-    group.add_argument("--roles", nargs="+", choices=ROLES, default=[])
+    group.add_argument("--roles", nargs="+", choices=SPECIALISTS, default=[])
     group.add_argument("--finding-ids", nargs="+", type=finding_id, default=[])
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-fA-F]{40}", args.head_sha):
