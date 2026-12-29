@@ -656,7 +656,7 @@ for role in ship-issue verify-pr; do
 done
 [[ ! -e $tmp/invalid-start && ! -s $tmp/routes.calls ]] || fail 'placeholder sent or wrote output'
 python3 - "$handoff" "$tmp" <<'PY'
-import os, re, shlex, shutil, subprocess, sys
+import os, re, shutil, subprocess, sys
 from pathlib import Path
 script, tmp = map(Path, sys.argv[1:])
 root = script.parents[1]
@@ -676,13 +676,6 @@ review_skills = {
 }
 
 
-def load_command(body):
-    assert '### Source:' not in body and worker.read_text() not in body
-    command, = re.findall(r'`(python3 [^`]+context\.py[^`]*)`', body)
-    assert command in body.splitlines()[0]
-    return shlex.split(command)
-
-
 def source_paths(loaded):
     return [Path(p) for p in re.findall(r'^### Source: (.+)$', loaded, re.M)]
 
@@ -698,20 +691,22 @@ def check_context(playbook, role, target, instructions, *options):
             assert 'context.py' not in body and '### Source:' not in body and '- Reply:' not in body
             assert all(str(path) in body for path in [worker, *instructions])
             continue
-        loaded = subprocess.check_output(load_command(body), cwd=tmp, text=True)
-        paths = source_paths(loaded)
+        assert 'context.py' not in body.split('### Source:', 1)[0]
+        paths = source_paths(body)
         assert paths[:1 + len(instructions)] == [worker, *instructions], paths
         assert len(paths) == len(set(paths))
-        assert all(loaded.count(p.read_text()) == 1 and p.read_text() not in body for p in paths)
+        for path in paths:
+            text = path.read_text()
+            assert f'### Source: {path}\n{text}' in body and body.count(text) == 1, path
         if verify in instructions:
             assert lenses in paths
             assert set().union(*review_skills.values()) <= {p.parent.name for p in paths}
         else:
             assert lenses not in paths and verify not in paths
         if flags == ['--start']:
-            initial = loaded
+            initial = paths
         else:
-            assert loaded == initial
+            assert paths == initial
     return paths
 
 
@@ -745,7 +740,7 @@ for role, expected in review_skills.items():
     assert '# Read-only review lenses' in loaded and '## Internal return only' in loaded
     assert all((f'## {name.capitalize()}\n' in loaded) == (role == name) for name in review_skills)
     assert worker.read_text() not in loaded and verify.read_text() not in loaded
-for args in [['--role', 'owner'], ['--role', 'architecture', '--playbook', 'refactoring']]:
+for args in [['--role', 'owner'], ['--playbook', 'refactoring', '--role', 'owner']]:
     assert subprocess.run(loader + args, capture_output=True).returncode == 2
 
 nested = installed / 'architect/SKILL.md'
@@ -760,19 +755,16 @@ expected = [
 owner = [sys.executable, str(script), 'dispatch', '--playbook', 'refactoring', '--role', 'owner',
          '--base', 'main', '--target', 'demo/app', '--worktree', 'current',
          '--contract', 'Preserve `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
-command = load_command(subprocess.check_output(owner, text=True))
-loaded = subprocess.check_output(command, cwd=tmp, text=True)
-sources = source_paths(loaded)
-assert [p.parent.name for p in sources if p.name == 'SKILL.md'] == expected
-assert loaded.count(nested.read_text()) == 1 and loaded.count('Instructions for how.') == 1
+for flags in [[], ['--resume', '--reply']]:
+    body = subprocess.check_output(owner + flags, cwd=tmp, text=True)
+    assert [p.parent.name for p in source_paths(body) if p.name == 'SKILL.md'] == expected
+    assert body.count(nested.read_text()) == 1 and body.count('Instructions for how.') == 1
 log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
 before = log.read_bytes()
 nested.write_text('See `/missing-dependency`')
-result = subprocess.run(command, cwd=tmp, capture_output=True)
-assert result.returncode == 2 and not result.stdout and b'missing-dependency/SKILL.md' in result.stderr
-for flags in [['--start'], resume + ['--reply']]:
+for flags in [[], ['--start'], resume + ['--reply']]:
     result = subprocess.run(owner + flags + ['--out',str(tmp/'invalid-start')], capture_output=True)
-    assert result.returncode == 2 and b'missing-dependency/SKILL.md' in result.stderr
+    assert result.returncode == 2 and not result.stdout and b'missing-dependency/SKILL.md' in result.stderr
     assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
 copy = tmp / "reviewer's skills" / 'coordinate'
 shutil.copytree(root, copy)
@@ -793,9 +785,8 @@ for path, content, missing in [
     assert result.returncode == 2 and str(missing).encode() in result.stderr, result.stderr
     assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
 checklist.write_text('Read [optional](optional.md) and [external](https://example.org).\n')
-brief = subprocess.check_output(cmd, text=True)
-loaded = subprocess.check_output(load_command(brief), cwd=tmp, text=True)
-assert checklist.read_text() in loaded and str(checklist) in loaded
+brief = subprocess.check_output(cmd, cwd=tmp, text=True)
+assert checklist.read_text() in brief and str(checklist) in brief
 solo = [sys.executable, str(copy/'scripts/context.py'), 'load', '--role']
 checklist.write_text('Shared\n## Contract\nUse `/missing-dependency`\n## Challenger\nCheck\n## Internal return only\nReturn\n')
 assert 'Check' in subprocess.check_output(solo + ['challenger'], cwd=tmp, text=True)

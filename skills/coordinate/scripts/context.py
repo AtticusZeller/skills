@@ -63,7 +63,7 @@ def review_lens(text: str, role: str) -> str:
     return "\n## ".join(selected)
 
 
-def resolve(files: list[Path], lens: str | None = None) -> dict[Path, str]:
+def context_blocks(files: list[Path], lens: str | None = None) -> list[str]:
     root = COORDINATE_ROOT.parent
     manifest = root.parent / "manifests" / "skills.json"
     external = set()
@@ -71,7 +71,7 @@ def resolve(files: list[Path], lens: str | None = None) -> dict[Path, str]:
         skills = json.loads(manifest.read_text(encoding="utf-8"))["skills"]
         external = {s["name"] for s in skills if s["source"] != "personal"}
 
-    sources = {}
+    blocks = []
     pending = deque(files)
     seen = ROUTING_SKILLS | BUILTIN_SLASH_COMMANDS
     while pending:
@@ -84,7 +84,7 @@ def resolve(files: list[Path], lens: str | None = None) -> dict[Path, str]:
             die(f"empty required instructions: {source}")
         if source == LENSES and lens:
             content = review_lens(content, lens)
-        sources[source] = content
+        blocks.append(f"### Source: {source}\n{content}")
         if source == VERIFY:
             pending.append(LENSES)
         for name in SKILL_REF.findall(content):
@@ -92,23 +92,15 @@ def resolve(files: list[Path], lens: str | None = None) -> dict[Path, str]:
                 seen.add(name)
                 directory = Path.home() / ".agents" / "skills" if name in external else root
                 pending.append(directory / name / "SKILL.md")
-    return sources
+    return blocks
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Print complete role instructions in source order.")
+    parser = argparse.ArgumentParser(description="Print the assigned review lens and its dependencies.")
     parser.add_argument("command", choices=["load"])
-    parser.add_argument("--playbook", choices=DISPATCH_ROLES, help="Required for coordinated workers")
-    parser.add_argument("--role", required=True, help=f"Worker role or standalone review role: {', '.join(REVIEW_ROLES)}")
+    parser.add_argument("--role", required=True, choices=REVIEW_ROLES)
     args = parser.parse_args()
-    if args.playbook:
-        sources = resolve(worker_sources(args.playbook, args.role))
-    elif args.role in REVIEW_ROLES:
-        sources = resolve([LENSES], lens=args.role)
-    else:
-        parser.error(f"without --playbook, --role must be one of {', '.join(REVIEW_ROLES)}")
-    for path, text in sources.items():
-        print(f"### Source: {path}\n{text}")
+    print(*context_blocks([LENSES], lens=args.role), sep="\n")
 
 
 if __name__ == "__main__":

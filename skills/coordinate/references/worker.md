@@ -1,6 +1,6 @@
 # Worker Base Contract (Coordinated Mode)
 
-Apply the loaded role instructions before work. Load missing or updated instructions from their named source, or stop and report the gap. Only the Coordinator communicates with the human or publishes externally. Leave private handoffs to the Coordinator.
+Apply the attached role instructions before work. Load missing or updated instructions from their named source, or stop and report the gap. Only the Coordinator communicates with the human or publishes externally. Leave private handoffs to the Coordinator.
 
 - Audit evidence by scope, inputs, revision and environment. Reuse matching checks, follow pending jobs and run only gaps and required independent reproductions. Cite changed checks once with results and raw artifacts. Keep unresolved failures and gaps explicit.
 - For structured replies use `Reply`, selecting one value per `|`. Use `--since PRIOR_SHA` for delivery or review updates and `--rebase-of SHA` for `rebase-carry-forward`. In an Issue delivery receipt, replace `--runtime-evidence VALUE` with `--runtime-in-checks` when checks contain the runtime evidence. Keep review judgments independent. Escalate blockers with `stop-the-line`.

@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from context import COORDINATE_ROOT, DISPATCH_ROLES, die, resolve, worker_sources
+from context import COORDINATE_ROOT, DISPATCH_ROLES, context_blocks, die, worker_sources
 
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 ISSUE_REF_RE = re.compile(r"(?:#|/issues/)[1-9][0-9]*\b")
@@ -216,15 +216,8 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         field("overrides", "Overrides")
 
     if not continuing or args.reply:
-        resolve(files)
-        command = shlex.join([
-            "python3", str(SCRIPT_PATH.with_name("context.py")), "load", "--playbook", playbook, "--role", role,
-        ])
-        kickoff = (
-            f"First run `{command}` and read the full output before work. "
-            "If truncated, page through the rest with sed. Stop and report any load failure. "
-            "Apply only relevant skills and resolve links from each source."
-        )
+        kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
+        lines.extend("\n" + block for block in context_blocks(files))
         reply = reply_template(playbook, role)
         if reply:
             lines.append(format_field("Reply", reply))
@@ -459,7 +452,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
     p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
-    p_disp.add_argument("--reply", action="store_true", help="Resend the loading command and reply template on role change or context loss")
+    p_disp.add_argument("--reply", action="store_true", help="Reattach required instructions and the reply template on role change or context loss")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
