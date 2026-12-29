@@ -1,23 +1,18 @@
 ## Goal
 
-- **Feature**: <What to accomplish and why now; link the upstream design RFC issue or `docs/<topic>-spec.md` instead of restating it.>
-- **Bug**: <Reproduction steps, observed vs expected behavior, and verified root cause with evidence.>
+- **Feature**: <One short sentence on the real situation, before -> after outcome, and why now; link upstream RFC/spec instead of restating it.>
+- **Bug**: <Short reproduction scenario, observed vs expected outcome, and verified root cause.>
 
 ## Boundaries
 
-```text
-<repo>/
-├── <owning-module>/        # modify: <interface or behavior change>
-│   └── <file-or-submodule> # add|edit: <role>
-└── <other-module>/         # untouched / preserve: <boundary>
-```
+<When module dependencies or multi-step flow change, use one compact Mermaid diagram (quoted labels); otherwise use a short tree of owned vs untouched modules.>
 
-- Preserve: <existing contracts, invariants, submodule split, and config-injection boundaries>
+- Preserve: <existing contracts, invariants, and boundaries not changing>
 - Out of scope: <explicit non-goals>
 
 ## Verification
 
-- <Runtime scenario(s), expected metrics or visual evidence, and pass criteria; or `N/A — <reason>`>
+- <One short plain-spoken sentence per scenario: realistic check and observable pass outcome; or `N/A — <reason>`.>
 
 ## Task: <feature slice or bug fix goal>
 
@@ -25,4 +20,4 @@
 
 ## Open questions
 
-- <Only choices repo evidence cannot settle, with options. Delete when empty.>
+- <Only choices repo evidence cannot settle, with concrete options. Delete when empty.>

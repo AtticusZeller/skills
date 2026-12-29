@@ -29,6 +29,7 @@ For a new implementation draft, load the template once. Revise existing drafts i
 
 ```bash
 bash <this-skill>/scripts/issue-status.sh --template
+bash <this-skill>/scripts/issue-status.sh --check <draft-file>
 ```
 
 - Under `/coordinate`, return a `plan-receipt` and stop. For `OPEN-ISSUE`, include the template-ready `--draft`. A populated `## Verification` supplies `--acceptance` directly.

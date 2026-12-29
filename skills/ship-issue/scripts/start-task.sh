@@ -5,6 +5,7 @@ usage() {
   cat <<'EOF'
 Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
        start-task.sh --template
+       start-task.sh --check <pr-body-file>
 
 Run inside a checkout of the repository the issue belongs to (main checkout or any of
 its worktrees). Checks for an OPEN non-[RFC] issue without an unresolved [STOP-THE-LINE]
@@ -19,6 +20,7 @@ Options:
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
   --dir <path>         Worktree path (default: ~/worktrees/<repo>/issue-<N>)
   --template           Print the pull request body template verbatim and exit
+  --check <file>       Validate a PR body draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
 EOF
 }
@@ -40,6 +42,7 @@ repo=""
 opt_base=""
 opt_dir=""
 opt_template=false
+opt_check=""
 
 while (($#)); do
   case "$1" in
@@ -55,6 +58,11 @@ while (($#)); do
     --template)
       opt_template=true
       shift
+      ;;
+    --check)
+      (($# >= 2)) || die "--check requires a file path"
+      opt_check="$2"
+      shift 2
       ;;
     -h | --help)
       usage
@@ -73,10 +81,162 @@ while (($#)); do
 done
 
 if [[ "$opt_template" == true ]]; then
-  [[ -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
+  [[ -z "$opt_check" && -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
     die "--template cannot be combined with other arguments"
   [[ -f "$template_file" ]] || die "missing template: $template_file"
   cat "$template_file"
+  exit 0
+fi
+
+if [[ -n "$opt_check" ]]; then
+  [[ -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
+    die "--check cannot be combined with other arguments"
+  [[ -f "$opt_check" ]] || die "PR body file not found: $opt_check"
+  python3 - "$opt_check" <<'PY'
+
+import re, sys
+from pathlib import Path
+
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+NOISE_RULES = [
+    (re.compile(r"(?i)\b\d[\d,]*\s*(?:bytes?|字节)\b"), "raw byte count"),
+    (re.compile(r"(?i)\b\d+\s+(?:tests?\s+)?passed\s+in\s+\d"), "raw test pass timing"),
+    (re.compile(r"(?i)\bexit(?:\s+code)?\s*[=:]?\s*0\b"), "raw exit 0 status"),
+    (re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span)\b"), "raw HTML layout tag"),
+]
+PLACEHOLDER_RE = re.compile(
+    r"<(?:One short|Optional:|40-char-head-sha|Decision topic|Only uncovered|"
+    r"Concrete implementation|When module|feature slice|Short reproduction|"
+    r"existing contracts|explicit non-goals|Only choices)"
+)
+MERMAID_TYPES = (
+    "flowchart", "graph", "sequenceDiagram", "stateDiagram",
+    "stateDiagram-v2", "classDiagram", "erDiagram", "xychart-beta",
+)
+UNQUOTED_PAREN_NODE_RE = re.compile(r"\b[A-Za-z0-9_-]+\[[^\"\[\]]*[()][^\"\[\]]*\]")
+HTML_TAG_RE = re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span|b|i)\b")
+VERIFY_LABEL_RE = re.compile(r"^(?:verification|验证|独立验证|实测|怎么试的|怎么测的|测试)\b", re.IGNORECASE)
+
+def strip_bullet_body(line: str) -> tuple[str, bool]:
+    body = re.sub(r"^\s*-\s+", "", line)
+    is_verify = False
+    m = re.match(r"^\*\*([^*]+)\*\*\s*[:：]?\s*(.*)$", body)
+    if m:
+        is_verify = bool(VERIFY_LABEL_RE.search(m.group(1).strip()))
+        body = m.group(2)
+    else:
+        m2 = re.match(r"^([A-Za-z\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff /_-]{0,20})\s*[:：]\s*(.*)$", body)
+        if m2 and VERIFY_LABEL_RE.search(m2.group(1).strip()):
+            is_verify = True
+            body = m2.group(2)
+    body = LINK_RE.sub(r"\1", body)
+    body = re.sub(r"[`*_]", "", body).strip()
+    return body, is_verify
+
+def check_bullet_length(lineno: int, line: str, force_verify: bool, errors: list[str]) -> None:
+    body, is_verify = strip_bullet_body(line)
+    verify = force_verify or is_verify
+    if not body:
+        return
+    if CJK_RE.search(body):
+        limit = 75 if verify else 80
+        if len(body) > limit:
+            kind = "verification" if verify else "summary"
+            errors.append(f"line {lineno}: {kind} bullet too long ({len(body)} > {limit} chars)")
+    else:
+        words = len(body.split())
+        limit = 35 if verify else 40
+        if words > limit:
+            kind = "verification" if verify else "summary"
+            errors.append(f"line {lineno}: {kind} bullet too long ({words} > {limit} words)")
+
+def check_mermaid(blocks: list[tuple[int, list[str]]], errors: list[str]) -> None:
+    for start_line, lines in blocks:
+        non_empty = [l.strip() for l in lines if l.strip()]
+        if not non_empty:
+            errors.append(f"line {start_line}: empty mermaid block")
+            continue
+        if not any(non_empty[0].startswith(t) for t in MERMAID_TYPES):
+            errors.append(f"line {start_line}: unsupported mermaid diagram type: {non_empty[0]!r}")
+        for offset, raw in enumerate(lines, start=1):
+            if HTML_TAG_RE.search(raw):
+                errors.append(f"line {start_line + offset}: HTML tag inside mermaid block")
+            if UNQUOTED_PAREN_NODE_RE.search(raw):
+                errors.append(f"line {start_line + offset}: quote mermaid node labels containing parentheses")
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+errors: list[str] = []
+section = ""
+in_fence = False
+fence_char = ""
+fence_len = 0
+in_mermaid = False
+mermaid_start = 0
+mermaid_lines: list[str] = []
+mermaid_blocks: list[tuple[int, list[str]]] = []
+seen_sections: set[str] = set()
+summary_bullets = 0
+has_sha = False
+has_checks = False
+
+for lineno, raw in enumerate(lines, start=1):
+    fm = re.match(r"^[ \t]*(`{3,}|~{3,})(.*)$", raw)
+    if fm:
+        marker, info = fm.group(1), fm.group(2).strip().lower()
+        if not in_fence:
+            in_fence, fence_char, fence_len = True, marker[0], len(marker)
+            if info == "mermaid":
+                in_mermaid, mermaid_start, mermaid_lines = True, lineno, []
+        elif marker[0] == fence_char and len(marker) >= fence_len and not info:
+            if in_mermaid:
+                mermaid_blocks.append((mermaid_start, mermaid_lines))
+                in_mermaid = False
+            in_fence = False
+        continue
+    if in_fence:
+        if in_mermaid:
+            mermaid_lines.append(raw)
+        continue
+    hm = re.match(r"^##\s+(.+?)\s*$", raw)
+    if hm:
+        section = hm.group(1)
+        seen_sections.add(section)
+        continue
+    if PLACEHOLDER_RE.search(raw):
+        errors.append(f"line {lineno}: unfilled template placeholder")
+    for pat, desc in NOISE_RULES:
+        if pat.search(raw):
+            errors.append(f"line {lineno}: forbidden {desc}")
+    if section == "Gates":
+        if re.search(r"Head SHA:\s*`?[0-9a-fA-F]{40}`?", raw):
+            has_sha = True
+        if re.search(r"Repo checks:\s*\S+", raw):
+            has_checks = True
+    elif section == "Summary" and re.match(r"^\s*-\s+", raw):
+        summary_bullets += 1
+        check_bullet_length(lineno, raw, False, errors)
+
+if in_fence:
+    errors.append("unterminated fenced code block")
+for req in ("Summary", "Gates", "Risks / Not Proven"):
+    if req not in seen_sections:
+        errors.append(f"missing required section: ## {req}")
+if "Summary" in seen_sections and summary_bullets == 0:
+    errors.append("## Summary must include at least one decision bullet")
+if "Gates" in seen_sections:
+    if not has_sha:
+        errors.append("## Gates missing 40-char Head SHA")
+    if not has_checks:
+        errors.append("## Gates missing Repo checks status")
+check_mermaid(mermaid_blocks, errors)
+if errors:
+    for err in errors:
+        print(f"[FAIL] {err}", file=sys.stderr)
+    sys.exit(1)
+print(f"[OK] PR body check passed: {path}")
+PY
   exit 0
 fi
 

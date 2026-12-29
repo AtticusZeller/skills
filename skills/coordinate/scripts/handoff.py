@@ -539,7 +539,105 @@ def build_parser() -> argparse.ArgumentParser:
     p_stop.add_argument("--need", required=True)
     add_common_output_args(p_stop)
 
+    p_relay = sub.add_parser("check-relay", help="Validate a Human Decision Relay Markdown file")
+    p_relay.add_argument("file", help="Path to the rendered decision relay Markdown file")
+
     return parser
+
+
+def check_relay(path_str: str) -> int:
+    path = Path(path_str)
+    if not path.is_file():
+        die(f"relay file not found: {path}")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    errors: list[str] = []
+    non_empty = [l.strip() for l in lines if l.strip()]
+    if not any(re.search(r"\[VERDICT:\s*(?:PASS\+NOTES|PASS|FAIL)\]", l) for l in non_empty[:3]):
+        errors.append("missing [VERDICT: PASS|PASS+NOTES|FAIL] in header (first 3 non-empty lines)")
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    in_mermaid = False
+    mermaid_start = 0
+    mermaid_lines: list[str] = []
+    mermaid_blocks: list[tuple[int, list[str]]] = []
+    bullet_count = 0
+    cjk_re = re.compile(r"[\u4e00-\u9fff]")
+    link_re = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+    verify_label = re.compile(r"^(?:verification|验证|独立验证|实测|怎么试的|怎么测的|测试)\b", re.IGNORECASE)
+    noise_rules = [
+        (re.compile(r"(?i)\b\d[\d,]*\s*(?:bytes?|字节)\b"), "raw byte count"),
+        (re.compile(r"(?i)\b\d+\s+(?:tests?\s+)?passed\s+in\s+\d"), "raw test pass timing"),
+        (re.compile(r"(?i)\bexit(?:\s+code)?\s*[=:]?\s*0\b"), "raw exit 0 status"),
+        (re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span)\b"), "raw HTML layout tag"),
+    ]
+    for lineno, raw in enumerate(lines, start=1):
+        fm = re.match(r"^[ \t]*(`{3,}|~{3,})(.*)$", raw)
+        if fm:
+            marker, info = fm.group(1), fm.group(2).strip().lower()
+            if not in_fence:
+                in_fence, fence_char, fence_len = True, marker[0], len(marker)
+                if info == "mermaid":
+                    in_mermaid, mermaid_start, mermaid_lines = True, lineno, []
+            elif marker[0] == fence_char and len(marker) >= fence_len and not info:
+                if in_mermaid:
+                    mermaid_blocks.append((mermaid_start, mermaid_lines))
+                    in_mermaid = False
+                in_fence = False
+            continue
+        if in_fence:
+            if in_mermaid:
+                mermaid_lines.append(raw)
+            continue
+        for pat, desc in noise_rules:
+            if pat.search(raw):
+                errors.append(f"line {lineno}: forbidden {desc}")
+        if re.match(r"^\s*-\s+", raw):
+            bullet_count += 1
+            body = re.sub(r"^\s*-\s+", "", raw)
+            is_verify = False
+            m = re.match(r"^\*\*([^*]+)\*\*\s*[:：]?\s*(.*)$", body)
+            if m:
+                is_verify = bool(verify_label.search(m.group(1).strip()))
+                body = m.group(2)
+            body = re.sub(r"[`*_]", "", link_re.sub(r"\1", body)).strip()
+            if body:
+                if cjk_re.search(body):
+                    limit = 75 if is_verify else 80
+                    if len(body) > limit:
+                        kind = "verification" if is_verify else "summary"
+                        errors.append(f"line {lineno}: {kind} bullet too long ({len(body)} > {limit} chars)")
+                else:
+                    words = len(body.split())
+                    limit = 35 if is_verify else 40
+                    if words > limit:
+                        kind = "verification" if is_verify else "summary"
+                        errors.append(f"line {lineno}: {kind} bullet too long ({words} > {limit} words)")
+    if in_fence:
+        errors.append("unterminated fenced code block")
+    if bullet_count == 0:
+        errors.append("relay must contain at least one topic or summary bullet")
+    mtypes = ("flowchart", "graph", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "xychart-beta")
+    unq_paren = re.compile(r"\b[A-Za-z0-9_-]+\[[^\"\[\]]*[()][^\"\[\]]*\]")
+    html_re = re.compile(r"(?i)<(?:br|ul|ol|li|strong|div|span|b|i)\b")
+    for start_line, mlines in mermaid_blocks:
+        m_non_empty = [l.strip() for l in mlines if l.strip()]
+        if not m_non_empty:
+            errors.append(f"line {start_line}: empty mermaid block")
+            continue
+        if not any(m_non_empty[0].startswith(t) for t in mtypes):
+            errors.append(f"line {start_line}: unsupported mermaid diagram type: {m_non_empty[0]!r}")
+        for offset, mraw in enumerate(mlines, start=1):
+            if html_re.search(mraw):
+                errors.append(f"line {start_line + offset}: HTML tag inside mermaid block")
+            if unq_paren.search(mraw):
+                errors.append(f"line {start_line + offset}: quote mermaid node labels containing parentheses")
+    if errors:
+        for err in errors:
+            print(f"[FAIL] {err}", file=sys.stderr)
+        return 1
+    print(f"[OK] decision relay check passed: {path}")
+    return 0
 
 
 def delivery_status(proc: subprocess.CompletedProcess, args: argparse.Namespace) -> dict:
@@ -671,6 +769,10 @@ def main(argv: list[str]) -> int:
         parsed_argv, extra_orca = argv, []
 
     args = build_parser().parse_args(parsed_argv)
+    if args.command == "check-relay":
+        if extra_orca:
+            die("check-relay does not accept Orca passthrough flags")
+        return check_relay(args.file)
     start_worker = bool(getattr(args, "start", False))
     if start_worker and args.send:
         die("--start and --send are mutually exclusive")

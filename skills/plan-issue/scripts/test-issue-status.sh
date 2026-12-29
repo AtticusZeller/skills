@@ -567,4 +567,50 @@ EOF
 run_case "implementation issue mentioning [RFC] mid-title" 8
 expect_kv "implementation issue mentioning [RFC] mid-title" "next_role=owner"
 
+
+issue_ok="$tmp_dir/issue-ok.md"
+cat >"$issue_ok" <<'EOF'
+## Goal
+
+- **Bug**: `executor.py` reads `JOB_MAX_RETRIES` directly, ignoring explicit `--retries 2`.
+
+## Boundaries
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["retry_policy.py"] --> C["executor.py (pure)"]
+```
+
+- Preserve: existing `--retries` flag and default 3 retries.
+- Out of scope: Redis cluster tuning.
+
+## Verification
+
+- 设 `JOB_MAX_RETRIES=99` 并传 `--retries 2`，持续失败任务仅重试 2 次。
+
+## Task: Extract retry policy
+
+- [ ] Move policy object to `retry_policy.py` and pass it from `cli.py`.
+EOF
+bash "$script" --check "$issue_ok" >/dev/null || fail "valid issue draft should pass --check"
+
+issue_bad="$tmp_dir/issue-bad.md"
+cat >"$issue_bad" <<'EOF'
+## Goal
+- **Bug**: 这是一段刻意超过八十个字符上限的超长问题背景描述，故意把所有历史细节、内部实现、堆栈线索、无关配置和排查经过全都堆成一段冗长文字来触发脚本字数拦截，同时夹带 14,320 bytes。
+## Boundaries
+<When module dependencies change>
+## Verification
+- 这也是一段明显超过七十五个字符上限的超长验证步骤描述，故意把测试环境、命令参数、中间输出、预期字段与清理流程全部写进同一句，用来确保脚本严格拦截验证要点超长并报出准确行号，附带 exit 0。
+EOF
+rc=0
+bash "$script" --check "$issue_bad" >"$tmp_dir/iss-bad.out" 2>"$tmp_dir/iss-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid issue draft must exit 1, got $rc"
+for pat in "summary bullet too long" "verification bullet too long" "raw byte count" "raw exit 0" "unfilled template placeholder" "missing required section: ## Task:"; do
+  grep -qF -- "$pat" "$tmp_dir/iss-bad.err" || fail "issue-status --check missing /$pat/: $(cat "$tmp_dir/iss-bad.err")"
+done
+if bash "$script" --template --check "$issue_ok" >/dev/null 2>"$tmp_dir/err"; then
+  fail "--template combined with --check must fail"
+fi
+
 echo "[OK] issue-status.sh"

@@ -838,4 +838,38 @@ for mode in independent rebase-carry-forward 'not-applicable (<reason>)' 'blocke
   grep -qF -- "$mode" <<<"$ver_help" || fail "verification-receipt --help missing execution mode: $mode"
 done
 
+
+relay_ok="$tmp/relay-ok.md"
+cat >"$relay_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #48](https://github.com/demo/app/pull/48)｜是否合入 `main`？
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["executor.py (纯逻辑)"]
+```
+
+### 1. 重试策略收口
+- **思路**：改由 `cli.py` 解析配置并传入 `retry_policy.py`，执行器不再读环境变量。
+- **验证**：环境变量设为 99 时指定 `--retries 2` 仍只重试 2 次。
+
+- **风险与缺口**：无发现；未在预发布 Redis 集群实测。
+EOF
+python3 "$handoff" check-relay "$relay_ok" >/dev/null || fail "valid decision relay should pass check-relay"
+
+relay_bad="$tmp/relay-bad.md"
+cat >"$relay_bad" <<'EOF'
+### Missing verdict header
+```mermaid
+flowchart LR
+  A[bad (unquoted)] --> B
+```
+- **验证**：这是一段明显超过七十五个字符上限的超长验证流水账，把所有命令步骤和细节全部堆在一行里用来测试脚本是否能够准确识别超限长度并报错，还夹带 14,320 bytes 和 exit 0 以及 <br> 标签。
+EOF
+rc=0
+python3 "$handoff" check-relay "$relay_bad" >"$tmp/relay-bad.out" 2>"$tmp/relay-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid relay must exit 1, got $rc"
+for pat in "missing \[VERDICT:" "verification bullet too long" "raw byte count" "raw exit 0" "raw HTML" "quote mermaid node labels"; do
+  grep -qE -- "$pat" "$tmp/relay-bad.err" || fail "check-relay missing expected error /$pat/: $(cat "$tmp/relay-bad.err")"
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

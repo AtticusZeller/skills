@@ -278,4 +278,44 @@ run 34 --repo acme/demo || fail "injected metadata issue should pass: $(cat "$tm
 ! grep -qxF -- "branch=evil" "$tmp_dir/out" || fail "injected metadata: unindented branch line"
 grep -qxF -- "  worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: expected indented worktree line"
 
+
+pr_ok="$tmp_dir/pr-ok.md"
+cat >"$pr_ok" <<'EOF'
+## Summary
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["executor.py (pure)"]
+```
+
+### 1. Decouple retry config
+- **Idea**: Parse retry flags in `cli.py` and pass `RetryPolicy` instead of reading env inside `executor.py`.
+- **Verification**: With `JOB_MAX_RETRIES=99`, passing `--retries 2` retried twice instead of 99 times.
+
+## Gates
+
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+
+## Risks / Not Proven
+
+- Staging Redis cluster not exercised.
+EOF
+bash "$script" --check "$pr_ok" >/dev/null || fail "valid PR body should pass --check"
+
+pr_bad="$tmp_dir/pr-bad.md"
+cat >"$pr_bad" <<'EOF'
+## Summary
+- **Verification**: 这是一段刻意拉长超过七十五个字符上限的验证流水账，把所有命令过程和细节全塞在一行里验证硬拦截，同时塞入 42 passed in 3.4s 和 <strong>HTML</strong> 以及 <One short sentence> 占位符。
+## Gates
+- Head SHA: `short`
+EOF
+rc=0
+bash "$script" --check "$pr_bad" >"$tmp_dir/pr-bad.out" 2>"$tmp_dir/pr-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid PR body must exit 1, got $rc"
+for pat in "verification bullet too long" "raw test pass timing" "raw HTML" "unfilled template placeholder" "missing required section: ## Risks / Not Proven" "40-char Head SHA" "Repo checks"; do
+  grep -qF -- "$pat" "$tmp_dir/pr-bad.err" || fail "start-task --check missing /$pat/: $(cat "$tmp_dir/pr-bad.err")"
+done
+expect_fail "--check combined with --template" "--template cannot be combined" --template --check "$pr_ok"
+
 echo "[OK] start-task.sh"

@@ -82,6 +82,7 @@
 
 ### Signal and Reporting
 
-- Report for human decisions: lead with intent, outcome, risks, and unknowns, and omit routine step narration.
+- Report for human decisions (chat relays, PRs, Issues): lead with intent, outcome, risks, and unknowns; omit routine step narration, raw logs, byte/line counts, function signatures, and routine test counts.
+- Group changes into 1–4 independent decision topics with key module/script anchors, adding one compact Mermaid diagram (quoted labels) only when structure or flow changes. Keep each rationale and plain-spoken verification bullet to one short sentence, and validate with the skill's check script before publishing or relaying.
 - Keep passing repository gates silent by default: state the pass status without pasting passing logs, and expand details only on failure, deviation, or coverage gaps.
 - Link to an issue, PR, or doc instead of restating its content across channels.
