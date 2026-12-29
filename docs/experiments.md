@@ -26,7 +26,7 @@
 
 两轮接力的平均总输入从 281,989.5 降至 240,256.5 token；扣除缓存命中后，从 37,727 增至 38,123.5，一轮增加、一轮减少。主审平均未缓存输入从 18,072 降至 16,649，契约审查员则从 12,421.5 增至 14,043.5。Solo 的未缓存输入增加 3,731。
 
-Agent 推断：[按声明选源](../skills/coordinate/scripts/context.py#L64-L124)限制的是自动附带的正文，不限制主审主动查阅。[Solo 补读要求](../skills/verify-pr/SKILL.md#L33)让同一人承担三个审查面时仍能取得完整规则。样本不足以判断审查质量是否提高。
+Agent 推断：[按声明选源](https://github.com/AtticusZeller/skills/blob/8cca4f769650bbb533e11a65a39ebf8d145ff6d2/skills/coordinate/scripts/context.py#L64-L124)限制的是自动附带的正文，不限制主审主动查阅。[Solo 补读要求](https://github.com/AtticusZeller/skills/blob/8cca4f769650bbb533e11a65a39ebf8d145ff6d2/skills/verify-pr/SKILL.md#L33)让同一人承担三个审查面时仍能取得完整规则。样本不足以判断审查质量是否提高。
 
 ### 证据缺口
 
@@ -56,7 +56,7 @@ Agent 推断：[按声明选源](../skills/coordinate/scripts/context.py#L64-L12
 
 #### 补齐了间接依赖，同一兼容性问题两版都能发现
 
-Agent 推断：差异来自[派发时展开必读清单](../skills/coordinate/scripts/context.py#L66-L95)和[专项审查前的加载要求](../skills/verify-pr/SKILL.md#L38)。基线也能按链接找到直接依赖，不能据此认定旧版漏报了缺陷。
+Agent 推断：差异来自[派发时展开必读清单](https://github.com/AtticusZeller/skills/blob/3d205137a84f249b1c11640fe0116cd666069d02/skills/coordinate/scripts/context.py#L66-L95)和[专项审查前的加载要求](https://github.com/AtticusZeller/skills/blob/3d205137a84f249b1c11640fe0116cd666069d02/skills/verify-pr/SKILL.md#L38)。基线也能按链接找到直接依赖，不能据此认定旧版漏报了缺陷。
 
 #### 混合版在两对任务中都用了更多输入
 
