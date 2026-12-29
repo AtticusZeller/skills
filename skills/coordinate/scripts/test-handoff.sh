@@ -676,6 +676,16 @@ root = script.parents[1]
 resume = ['--send', '--to', 'dispatch:d1']
 worker = root / 'references/worker.md'
 verify = root.parent / 'verify-pr/SKILL.md'
+lenses = verify.parent / 'references/review-lenses.md'
+installed = Path.home() / '.agents/skills'
+(installed / 'neat-freak/SKILL.md').write_text('Use `/memories` for platform settings.\n')
+
+review_sources = [lenses, root.parent / 'repo-docs/SKILL.md']
+review_sources.extend(installed / name / 'SKILL.md' for name in [
+    'neat-freak', 'principle-boundary-discipline', 'principle-minimize-reader-load',
+    'principle-subtract-before-you-add', 'principle-migrate-callers-then-delete-legacy-apis',
+    'principle-test-behavior-not-implementation', 'technical-writing', 'unslop',
+])
 
 def check_context(playbook, role, target, instructions, *options):
     cmd = [sys.executable, str(script), 'dispatch', '--playbook', playbook, '--role', role,
@@ -684,6 +694,11 @@ def check_context(playbook, role, target, instructions, *options):
         subprocess.run(cmd + flags, check=True)
         body = Path(os.environ['ORCA_BODY_COPY']).read_text()
         assert f'- Role: {role}' in body.splitlines()
+        if verify in instructions:
+            for path in review_sources:
+                assert body.count(path.read_text()) == int(flags != resume), (playbook, role, flags, path)
+        else:
+            assert lenses.read_text() not in body
         for path in [worker, *instructions]:
             assert str(path) in body
             assert body.count(path.read_text()) == int(flags != resume), (playbook, role, flags, path)
@@ -702,7 +717,6 @@ for role in ['scout', 'owner', 'verifier']:
         instructions.append(verify)
     check_context('refactoring', role, 'demo/app', instructions, '--contract', 'Preserve quoting')
 
-installed = Path.home() / '.agents/skills'
 (installed / 'architect/SKILL.md').write_text('See `/how` and `/architect`.\n')
 expected = {
     'design-rfc', 'show-me-your-work', 'how', 'why', 'blast-radius', 'architect', 'clean-comments',
@@ -735,13 +749,19 @@ copy = tmp / 'isolated' / 'coordinate'
 shutil.copytree(root, copy)
 cmd = [sys.executable, str(copy/'scripts/handoff.py'), 'dispatch', '--playbook', 'issue-delivery',
        '--role', 'verify-pr', '--base', 'main', '--target', 'demo/app#12', '--worktree', 'current']
-for value in [None, '  ']:
-    if value is not None:
-        absent = copy.parent / 'verify-pr/SKILL.md'
-        absent.parent.mkdir()
-        absent.write_text(value)
+entry = copy.parent / 'verify-pr/SKILL.md'
+checklist = entry.parent / 'references/review-lenses.md'
+checklist.parent.mkdir(parents=True)
+for path, content, missing in [
+    (entry, None, entry),
+    (entry, '  ', entry),
+    (entry, 'Read [lenses](references/review-lenses.md)', checklist),
+    (checklist, 'Apply `/missing-dependency`', copy.parent / 'missing-dependency/SKILL.md'),
+]:
+    if content is not None:
+        path.write_text(content)
     result = subprocess.run(cmd+['--start','--out',str(tmp/'invalid-start')], capture_output=True)
-    assert result.returncode == 2 and b'verify-pr/SKILL.md' in result.stderr
+    assert result.returncode == 2 and str(missing).encode() in result.stderr, result.stderr
     assert not (tmp/'invalid-start').exists() and log.read_bytes() == before
 PY
 

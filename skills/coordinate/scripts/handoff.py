@@ -52,6 +52,7 @@ SCRIPT_PATH = Path(__file__).resolve()
 COORDINATE_ROOT = SCRIPT_PATH.parent.parent
 WORKER_CONTRACT = COORDINATE_ROOT / "references" / "worker.md"
 SKILL_REF = re.compile(r"`/([a-z][a-z0-9-]*)`")
+BUILTIN_SLASH_COMMANDS = {"memories"}
 ROUTING_SKILLS = {"coordinate", *DISPATCH_ROLES["issue-delivery"]}
 
 
@@ -157,7 +158,7 @@ def instruction_blocks(files: list[Path]) -> list[str]:
 
     blocks = []
     pending = deque(files)
-    seen = set(ROUTING_SKILLS)
+    seen = ROUTING_SKILLS | BUILTIN_SLASH_COMMANDS
     while pending:
         source = pending.popleft()
         try:
@@ -167,6 +168,8 @@ def instruction_blocks(files: list[Path]) -> list[str]:
         if not content.strip():
             die(f"empty required instructions: {source}")
         blocks.append(f"\n### Source: {source}\n{content}")
+        if source == root / "verify-pr/SKILL.md":
+            pending.append(source.parent / "references/review-lenses.md")
         for name in SKILL_REF.findall(content):
             if name not in seen:
                 seen.add(name)
