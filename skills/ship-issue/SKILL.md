@@ -19,7 +19,7 @@ Default to issue-free delivery when no governing Issue is specified. Resolve mis
 
 ## 2. Prepare the checkout
 
-Use the assigned worktree when provided. Otherwise run `start-task.sh` once to create or reuse a dedicated checkout:
+Run `start-task.sh` once to create or verify the dedicated checkout. Pass `--dir` for an assigned worktree. Reuse matching verification evidence from the Coordinator when available.
 
 ```bash
 bash <this-skill>/scripts/start-task.sh <issue> [--repo owner/repo] [--dir path] [--base branch]

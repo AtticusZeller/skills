@@ -19,7 +19,8 @@ Options:
   --branch <topic>     Topic branch for work without an Issue (issue-<N> is reserved)
   --repo <owner/name>  Target repository (default: resolved by gh here)
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
-  --dir <path>         Worktree path (default: ~/worktrees/<repo>/<branch>)
+  --dir <path>         Worktree under ~/worktrees/<repo>/ by default, named
+                       <title>-<N> for Issues or <topic> for issue-free work
   --template           Print the pull request body template verbatim and exit
   --check <file>       Validate a PR body draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
@@ -479,40 +480,38 @@ if [[ -z "$remote" ]]; then
 $remotes_list"
 fi
 
-git fetch --quiet "$remote" || die "git fetch $remote failed"
+refs="$(git ls-remote --symref "$remote" HEAD "refs/heads/$branch")" ||
+  die "cannot read remote refs from $remote"
+default_base=""
 tracking="refs/remotes/$remote"
-
-default_base="$(git symbolic-ref --quiet "$tracking/HEAD" 2>/dev/null || true)"
-default_base="${default_base#"$tracking"/}"
-if [[ -z "$default_base" && ( -z "$opt_base" || -z "$issue" ) ]]; then
+remote_branch=""
+while read -r object ref symref; do
+  if [[ "$object" == ref: && "$symref" == HEAD ]]; then
+    default_base="${ref#refs/heads/}"
+  elif [[ "$ref" == "refs/heads/$branch" ]]; then
+    remote_branch="$tracking/$branch"
+  fi
+done <<<"$refs"
+if [[ -z "$default_base" ]]; then
   default_base="$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)" ||
     die "cannot resolve the default branch of $repo"
 fi
 base="${opt_base:-$default_base}"
+git check-ref-format "refs/heads/$base" || die "invalid base branch: $base"
 [[ "$branch" != "$base" && "$branch" != "$default_base" && "$branch" != main ]] ||
   die "'$branch' is not a topic branch"
 
-base_commit="$(git rev-parse --quiet --verify "$tracking/$base^{commit}")" ||
-  die "base branch '$remote/$base' does not exist locally after fetch; check --base"
-
-tilde='~'
-worktree_input="${opt_dir:-$tilde/worktrees/$repo_name/$branch}"
-if [[ "$worktree_input" =~ [[:cntrl:]] ]]; then
-  die "worktree path contains a control character"
+refspecs=("+refs/heads/$base:$tracking/$base")
+if [[ -n "$remote_branch" ]]; then
+  refspecs+=("+refs/heads/$branch:$remote_branch")
 fi
-case "$worktree_input" in
-  "$tilde") worktree="$HOME" ;;
-  "$tilde"/*) worktree="$HOME/${worktree_input#"$tilde"/}" ;;
-  /*) worktree="$worktree_input" ;;
-  *) worktree="$PWD/$worktree_input" ;;
-esac
+git fetch --quiet --no-tags "$remote" "${refspecs[@]}" || die "cannot fetch $base and task refs from $remote"
+base_commit="$(git rev-parse --verify "$tracking/$base^{commit}")"
 
-remote_branch=""
-if git show-ref --verify --quiet "$tracking/$branch"; then
-  remote_branch="$tracking/$branch"
-fi
+checked_out_at=""
 if git show-ref --verify --quiet "refs/heads/$branch"; then
   branch_ref="refs/heads/$branch"
+  checked_out_at="$(git for-each-ref --format='%(worktreepath)' "$branch_ref")"
 else
   branch_ref="$remote_branch"
 fi
@@ -523,47 +522,39 @@ if [[ "$branch_ref" == refs/heads/* && -n "$remote_branch" ]] &&
   die "local branch '$branch' is $ahead ahead and $behind behind ${remote_branch#refs/remotes/}; integrate the remote commits yourself, then rerun"
 fi
 
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
-
-git worktree list --porcelain | awk '
-  /^worktree / { path = substr($0, 10); branch = "" }
-  /^branch / { sub("refs/heads/", "", $2); branch = $2 }
-  /^$/ { if (path != "") print path "\t" branch; path = ""; branch = "" }
-  END { if (path != "") print path "\t" branch }
-' >"$tmp_dir/worktrees"
-
-canonical() {
-  (cd "$1" 2>/dev/null && pwd -P)
-}
+worktree_root="$HOME/worktrees/$repo_name"
+if [[ -n "$opt_dir" ]]; then
+  tilde='~'
+  case "$opt_dir" in
+    "$tilde") worktree="$HOME" ;;
+    "$tilde"/*) worktree="$HOME/${opt_dir#"$tilde"/}" ;;
+    /*) worktree="$opt_dir" ;;
+    *) worktree="$PWD/$opt_dir" ;;
+  esac
+elif [[ -z "$issue" ]]; then
+  worktree="$worktree_root/$branch"
+elif [[ "$checked_out_at" == "$worktree_root/"* ]]; then
+  worktree="$checked_out_at"
+else
+  slug="$(jq -r '
+    .title | ascii_downcase | gsub("[^\\p{L}\\p{N}]+"; "-") | ltrimstr("-") | .[:48] | rtrimstr("-")
+  ' <<<"$issue_json")"
+  worktree="$worktree_root/${slug:-issue}-$issue"
+fi
+[[ ! "$worktree" =~ [[:cntrl:]] ]] || die "worktree path contains a control character"
 
 if [[ -e "$worktree" ]]; then
-  target_real="$(canonical "$worktree")" || die "$worktree exists and is not a directory"
-  matched=false
-  existing_branch=""
-  while IFS=$'\t' read -r path checked_out; do
-    if [[ "$(canonical "$path" || true)" == "$target_real" ]]; then
-      matched=true
-      existing_branch="$checked_out"
-      break
-    fi
-  done <"$tmp_dir/worktrees"
-  [[ "$matched" == true ]] || die "$worktree exists but is not a worktree of this repository"
-  [[ "$existing_branch" == "$branch" ]] ||
-    die "$worktree has branch '${existing_branch:-detached HEAD}' checked out, expected '$branch'"
+  git -C "$worktree" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$worktree is not a worktree"
+  [[ "$worktree" -ef "$checked_out_at" ]] || die "$worktree is not the expected '$branch' worktree of this repository"
   info "reusing worktree: $worktree"
 else
-  while IFS=$'\t' read -r path checked_out; do
-    [[ "$checked_out" != "$branch" ]] ||
-      die "branch '$branch' is already checked out at $path; pass --dir $path"
-  done <"$tmp_dir/worktrees"
-
+  [[ -z "$checked_out_at" ]] || die "branch '$branch' is already checked out at $checked_out_at; pass --dir $checked_out_at"
   mkdir -p "$(dirname "$worktree")"
   if [[ "$branch_ref" == refs/heads/* ]]; then
     git worktree add --quiet "$worktree" "$branch"
     info "checked out existing branch $branch at $worktree"
   elif [[ -n "$branch_ref" ]]; then
-    git worktree add --quiet --track -b "$branch" "$worktree" "$branch_ref"
+    git -c branch.autoSetupMerge=true worktree add --quiet -b "$branch" "$worktree" "$branch_ref"
     info "checked out ${branch_ref#refs/remotes/} at $worktree"
   else
     git worktree add --quiet --no-track -b "$branch" "$worktree" "$base_commit"
