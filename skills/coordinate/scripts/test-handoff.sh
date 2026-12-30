@@ -665,7 +665,6 @@ worker = root / 'references/worker.md'
 verify = root.parent / 'verify-pr/SKILL.md'
 lenses = verify.parent / 'references/review-lenses.md'
 installed = Path.home() / '.agents/skills'
-(installed / 'neat-freak/SKILL.md').write_text('Optional `/not-declared` and `/memories`.\n')
 
 
 def source_body(path):
