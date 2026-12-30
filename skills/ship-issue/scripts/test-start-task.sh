@@ -99,6 +99,34 @@ c2="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" push --quiet origin main release
 git -C "$repo" remote set-head origin --auto >/dev/null
 
+topic=fix/archive-cleanup
+topic_wt="$HOME/worktrees/demo/$topic"
+run --branch "$topic" --base release || fail "topic: $(cat "$tmp_dir/err")"
+expect_kv topic "branch=$topic"
+expect_kv topic "worktree=$topic_wt"
+expect_kv topic "merge_base=$c1"
+[[ "$(git -C "$topic_wt" branch --show-current)" == "$topic" ]] || fail "topic: wrong branch"
+[[ "$(git -C "$topic_wt" rev-parse HEAD)" == "$c1" ]] || fail "topic: wrong base"
+if grep -q '^issue_' "$tmp_dir/out"; then fail "topic: unexpected Issue metadata"; fi
+printf 'pending' >"$topic_wt/local.txt"
+run --branch "$topic" --base release || fail "topic reuse: $(cat "$tmp_dir/err")"
+[[ "$(cat "$topic_wt/local.txt")" == pending ]] || fail "topic: lost local work"
+expect_fail "topic elsewhere" "already checked out" --branch "$topic" --dir "$tmp_dir/elsewhere/topic"
+git -C "$repo" push --quiet origin "main:refs/heads/$topic"
+expect_fail "topic behind remote" "0 ahead and 1 behind" --branch "$topic"
+[[ "$(git -C "$topic_wt" rev-parse HEAD)" == "$c1" ]] || fail "topic: local branch moved"
+expect_fail "missing topic" "requires a value" --branch
+expect_fail "empty topic" "requires a value" --branch ''
+expect_fail "duplicate topic" "only once" --branch fix/a --branch fix/b
+expect_fail "mixed mode" "cannot be combined" 7 --branch fix/a
+expect_fail "template with topic" "cannot be combined" --template --branch fix/a
+expect_fail "check with topic" "cannot be combined" --branch fix/a --check "$script"
+expect_fail "reserved Issue branch" "issue number" --branch issue-7
+expect_fail "invalid topic" "invalid branch" --branch ../outside
+expect_fail "default branch" "not a topic" --branch main --base release
+expect_fail "base branch" "not a topic" --branch release --base release
+if grep -q '^issue ' "$FAKE_GH/calls"; then fail "topic: unexpected GitHub Issue access"; fi
+
 touch_issue 7
 run 7 || fail "create: $(cat "$tmp_dir/err")"
 wt="$HOME/worktrees/demo/issue-7"

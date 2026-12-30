@@ -4,21 +4,22 @@ set -Eeuo pipefail
 usage() {
   cat <<'EOF'
 Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
+       start-task.sh --branch <topic> [--repo owner/repo] [--base branch] [--dir path]
        start-task.sh --template
        start-task.sh --check <pr-body-file>
 
-Run inside a checkout of the repository the issue belongs to (main checkout or any of
-its worktrees). Checks for an OPEN non-[RFC] issue without an unresolved [STOP-THE-LINE]
-before fetching or mutating git state. Matches the remote for <owner/repo>, fetches it,
-refuses to overwrite a behind or diverged local branch, creates or reuses fixed branch
-issue-<N> and worktree ~/worktrees/<repo>/issue-<N> (or --dir), prints resolved metadata
-(repo, remote, base, merge_base, branch, worktree, issue_title) and the issue body, and
-never modifies the GitHub issue body. Safe to rerun.
+Run from a checkout of the target repository. An issue number selects issue-<N>
+and requires an OPEN, non-[RFC] issue with no unresolved [STOP-THE-LINE] before
+fetching. Use --branch for issue-free work. Both modes fetch the matching remote,
+create or reuse a worktree and refuse to overwrite a behind or diverged branch.
+Prints repo, remote, base, merge_base, branch, worktree and, for Issue delivery,
+issue_title and the issue body. Never edits an Issue.
 
 Options:
-  --repo <owner/name>  Repository of the issue and code (default: resolved by gh here)
+  --branch <topic>     Topic branch for work without an Issue (issue-<N> is reserved)
+  --repo <owner/name>  Target repository (default: resolved by gh here)
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
-  --dir <path>         Worktree path (default: ~/worktrees/<repo>/issue-<N>)
+  --dir <path>         Worktree path (default: ~/worktrees/<repo>/<branch>)
   --template           Print the pull request body template verbatim and exit
   --check <file>       Validate a PR body draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
@@ -38,6 +39,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 template_file="$script_dir/../assets/pr.template.md"
 
 issue=""
+branch=""
 repo=""
 opt_base=""
 opt_dir=""
@@ -47,6 +49,12 @@ opt_check=""
 
 while (($#)); do
   case "$1" in
+    --branch)
+      [[ -z "$branch" ]] || die "--branch may be specified only once"
+      [[ -n "${2:-}" ]] || die "--branch requires a value"
+      branch="$2"
+      shift 2
+      ;;
     --repo | --base | --dir)
       (($# >= 2)) || die "$1 requires a value"
       case "$1" in
@@ -84,7 +92,7 @@ while (($#)); do
 done
 
 if [[ "$opt_template" == true ]]; then
-  [[ "$has_check" == false && -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
+  [[ "$has_check" == false && -z "$issue" && -z "$branch" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
     die "--template cannot be combined with other arguments"
   [[ -f "$template_file" ]] || die "missing template: $template_file"
   cat "$template_file"
@@ -92,7 +100,7 @@ if [[ "$opt_template" == true ]]; then
 fi
 
 if [[ "$has_check" == true ]]; then
-  [[ -z "$issue" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
+  [[ -z "$issue" && -z "$branch" && -z "$repo" && -z "$opt_base" && -z "$opt_dir" ]] ||
     die "--check cannot be combined with other arguments"
   [[ -f "$opt_check" ]] || die "PR body file not found: $opt_check"
   python3 - "$opt_check" <<'PY'
@@ -399,14 +407,16 @@ PY
   exit 0
 fi
 
-[[ "$issue" =~ ^[0-9]+$ ]] || {
-  usage >&2
-  die "an issue number is required"
-}
+if [[ -n "$branch" ]]; then
+  [[ -z "$issue" ]] || die "--branch cannot be combined with an issue number"
+  [[ ! "$branch" =~ ^issue-[0-9]+$ ]] || die "pass the issue number instead of --branch $branch"
+  [[ "$(git check-ref-format --branch "$branch" 2>/dev/null)" == "$branch" ]] || die "invalid branch name: $branch"
+else
+  [[ "$issue" =~ ^[0-9]+$ ]] || die "an issue number is required unless --branch is supplied"
+  branch="issue-$issue"
+fi
 
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
-command -v gh >/dev/null 2>&1 || die "gh CLI is required"
-command -v jq >/dev/null 2>&1 || die "jq is required"
 
 if [[ -z "$repo" ]]; then
   repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)" ||
@@ -414,10 +424,11 @@ if [[ -z "$repo" ]]; then
 fi
 repo_name="${repo##*/}"
 
-issue_json="$(gh issue view "$issue" -R "$repo" --json number,title,state,body,comments)" ||
-  die "cannot read issue #$issue in $repo"
+if [[ -n "$issue" ]]; then
+  issue_json="$(gh issue view "$issue" -R "$repo" --json number,title,state,body,comments)" ||
+    die "cannot read issue #$issue in $repo"
 
-issue_payload="$(jq -er --arg issue "$issue" --arg repo "$repo" '
+  issue_payload="$(jq -er --arg issue "$issue" --arg repo "$repo" '
   (.title // "" | gsub("[\r\n]+"; " ")) as $title
   | (.state // "") as $state
   | if ($title | gsub("^\\s+"; "") | test("^\\[RFC(?:\\s*/\\s*[^\\]]+)?\\](?:\\s|$)"; "i")) then
@@ -442,6 +453,7 @@ issue_payload="$(jq -er --arg issue "$issue" --arg repo "$repo" '
         end
     end
 ' <<<"$issue_json")" || exit 1
+fi
 
 repo_of_url() {
   local url="${1%/}"
@@ -470,21 +482,18 @@ fi
 git fetch --quiet "$remote" || die "git fetch $remote failed"
 tracking="refs/remotes/$remote"
 
-base="$opt_base"
-if [[ -z "$base" ]]; then
-  base="$(git symbolic-ref --quiet "$tracking/HEAD" 2>/dev/null || true)"
-  base="${base#"$tracking"/}"
+default_base="$(git symbolic-ref --quiet "$tracking/HEAD" 2>/dev/null || true)"
+default_base="${default_base#"$tracking"/}"
+if [[ -z "$default_base" && ( -z "$opt_base" || -z "$issue" ) ]]; then
+  default_base="$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)" ||
+    die "cannot resolve the default branch of $repo"
 fi
-if [[ -z "$base" ]]; then
-  base="$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)" ||
-    die "cannot resolve the default branch of $repo; pass --base"
-fi
+base="${opt_base:-$default_base}"
+[[ "$branch" != "$base" && "$branch" != "$default_base" && "$branch" != main ]] ||
+  die "'$branch' is not a topic branch"
 
 base_commit="$(git rev-parse --quiet --verify "$tracking/$base^{commit}")" ||
   die "base branch '$remote/$base' does not exist locally after fetch; check --base"
-
-branch="issue-$issue"
-git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "invalid branch name: $branch"
 
 tilde='~'
 worktree_input="${opt_dir:-$tilde/worktrees/$repo_name/$branch}"
@@ -565,5 +574,8 @@ fi
 merge_base="$(git -C "$worktree" merge-base "$tracking/$base" HEAD)" ||
   die "branch '$branch' shares no common ancestor with $remote/$base"
 
-printf 'repo=%s\nremote=%s\nbase=%s\nmerge_base=%s\nbranch=%s\nworktree=%s\n%s\n' \
-  "$repo" "$remote" "$base" "$merge_base" "$branch" "$worktree" "$issue_payload"
+printf 'repo=%s\nremote=%s\nbase=%s\nmerge_base=%s\nbranch=%s\nworktree=%s\n' \
+  "$repo" "$remote" "$base" "$merge_base" "$branch" "$worktree"
+if [[ -n "$issue" ]]; then
+  printf '%s\n' "$issue_payload"
+fi

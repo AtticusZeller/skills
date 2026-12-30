@@ -707,8 +707,9 @@ review = [lenses, *external('principle-prove-it-works')]
 check_context('issue-delivery', 'plan-issue', 'demo/app#12', [plan], external('how', 'why'), '--goal', 'find cause')
 check_context('issue-delivery', 'ship-issue', 'demo/app#12', [ship], external('principle-minimize-reader-load'))
 check_context('issue-delivery', 'verify-pr', 'demo/app#12', [verify], review)
-for role in ['owner', 'verifier']:
-    check_context('issue-free', role, 'demo/app', [issue_free], [], '--goal', 'Check quoting')
+check_context('issue-free', 'owner', 'demo/app', [issue_free, ship], external('principle-minimize-reader-load'),
+              '--goal', 'Check quoting')
+check_context('issue-free', 'verifier', 'demo/app', [issue_free], [], '--goal', 'Check quoting')
 check_context('issue-free', 'verify-pr', 'demo/app (PR #43)', [issue_free, verify], review, '--goal', 'Review quoting')
 check_context('design-first', 'rfc-reviewer', 'demo/app (PR #43)', [root / 'playbooks/design-first.md'], external('how', 'why'))
 contract = ['--contract', 'Preserve quoting']
