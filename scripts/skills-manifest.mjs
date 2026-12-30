@@ -147,6 +147,37 @@ function updateSkillFrontmatter(raw, allow, file) {
   return `---${eol}${kept.join(eol)}${eol}---${raw.slice(match[0].length)}`;
 }
 
+function splitFlowEntries(inner) {
+  const parts = [];
+  let start = 0;
+  let quote = null;
+  let depth = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (quote) {
+      if (quote === '"' && ch === "\\" && i + 1 < inner.length) {
+        i += 1;
+        continue;
+      }
+      if (quote === "'" && ch === "'" && inner[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "{" || ch === "[") depth += 1;
+    else if ((ch === "}" || ch === "]") && depth > 0) depth -= 1;
+    else if (ch === "," && depth === 0) {
+      parts.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(inner.slice(start));
+  return parts;
+}
+
 function updateOpenAiYaml(metadata, allow) {
   const setting = `allow_implicit_invocation: ${allow}`;
   if (!metadata.trim()) {
@@ -157,6 +188,7 @@ function updateOpenAiYaml(metadata, allow) {
   let inBlockScalar = false;
   let blockIndent = 0;
   let policyLineIdx = -1;
+  let policyKeyToken = "policy";
   let policyEndIdx = lines.length;
   let policyRest = "";
 
@@ -173,9 +205,10 @@ function updateOpenAiYaml(metadata, allow) {
       if (policyLineIdx !== -1 && policyEndIdx === lines.length) {
         policyEndIdx = i;
       }
-      const topMatch = line.match(/^([A-Za-z0-9_-]+)[ \t]*:(.*)$/);
-      if (topMatch && topMatch[1] === "policy") {
+      const topMatch = line.match(/^("policy"|'policy'|policy)[ \t]*:(.*)$/);
+      if (topMatch) {
         policyLineIdx = i;
+        policyKeyToken = topMatch[1];
         policyRest = topMatch[2];
       }
     }
@@ -194,24 +227,33 @@ function updateOpenAiYaml(metadata, allow) {
   const inlineMatch = policyRest.match(/^([ \t]*)\{([\s\S]*)\}([ \t]*(?:#.*)?)$/);
   if (inlineMatch) {
     const [, lead, inner, tail] = inlineMatch;
-    const keyRe = /(^|,)([ \t]*allow_implicit_invocation[ \t]*:[ \t]*)([^,}#]+)/;
+    const entryRe = /^([ \t]*)("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)([ \t]*:[ \t]*)([\s\S]*?)([ \t]*)$/;
+    const entries = inner.trim() ? splitFlowEntries(inner) : [];
+    let found = false;
+    const updatedEntries = entries.map((entry) => {
+      const m = entry.match(entryRe);
+      if (!m) return entry;
+      found = true;
+      return `${m[1]}${m[2]}${m[3]}${allow}${m[5]}`;
+    });
     let nextInner = inner;
-    if (keyRe.test(inner)) {
-      nextInner = inner.replace(keyRe, `$1$2${allow}`);
+    if (found) {
+      nextInner = updatedEntries.join(",");
     } else if (!allow) {
-      nextInner = inner.trim() ? `${inner.trimEnd()}, ${setting}` : setting;
+      nextInner = entries.length ? `${inner.trimEnd()}, ${setting}` : setting;
     }
     if (nextInner === inner) return metadata;
-    lines[policyLineIdx] = `policy:${lead}{${nextInner}}${tail}`;
+    lines[policyLineIdx] = `${policyKeyToken}:${lead}{${nextInner}}${tail}`;
     return lines.join("\n") + (hasTrailingNewline ? "\n" : "");
   }
 
   if (policyRest.trim() && !policyRest.trim().startsWith("#")) {
-    throw new Error(`Unsupported policy syntax in openai.yaml: policy:${policyRest}`);
+    throw new Error(`Unsupported policy syntax in openai.yaml: ${policyKeyToken}:${policyRest}`);
   }
 
   let firstChildIndent = null;
   let flagIdx = -1;
+  let flagKeyToken = "allow_implicit_invocation";
   let subBlock = false;
   let subIndent = 0;
   for (let i = policyLineIdx + 1; i < policyEndIdx; i += 1) {
@@ -224,8 +266,10 @@ function updateOpenAiYaml(metadata, allow) {
       subBlock = false;
     }
     if (firstChildIndent === null) firstChildIndent = indent;
-    if (indent === firstChildIndent && /^allow_implicit_invocation[ \t]*:/.test(trimmed)) {
+    const childMatch = trimmed.match(/^("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)[ \t]*:/);
+    if (indent === firstChildIndent && childMatch) {
       flagIdx = i;
+      flagKeyToken = childMatch[1];
       break;
     }
     if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
@@ -236,7 +280,7 @@ function updateOpenAiYaml(metadata, allow) {
 
   const pad = " ".repeat(firstChildIndent ?? 2);
   if (flagIdx !== -1) {
-    lines[flagIdx] = `${pad}${setting}`;
+    lines[flagIdx] = `${pad}${flagKeyToken}: ${allow}`;
   } else if (!allow) {
     lines.splice(policyLineIdx + 1, 0, `${pad}${setting}`);
   } else {
@@ -247,27 +291,33 @@ function updateOpenAiYaml(metadata, allow) {
 
 function applyInvocation(names, dryRun) {
   const selected = new Set(names.split(","));
-  for (const skill of managed) {
-    if (!selected.has(skill.name) || skill.allow_implicit === undefined) continue;
-    assertValidAllowImplicit(skill);
+  const targets = managed.filter((skill) => selected.has(skill.name) && skill.allow_implicit !== undefined);
+  for (const skill of targets) assertValidAllowImplicit(skill);
+  if (dryRun) {
+    for (const skill of targets) {
+      const dir = join(process.env.HOME, ".agents", "skills", skill.name);
+      console.log(`+ allow_implicit=${skill.allow_implicit} ${dir}`);
+    }
+    return;
+  }
+
+  const plans = targets.map((skill) => {
     const allow = skill.allow_implicit;
     const dir = join(process.env.HOME, ".agents", "skills", skill.name);
-    if (dryRun) {
-      console.log(`+ allow_implicit=${allow} ${dir}`);
-      continue;
-    }
-
     const file = join(dir, "SKILL.md");
     const raw = readFileSync(file, "utf8");
     const next = updateSkillFrontmatter(raw, allow, file);
-    if (next !== raw) writeFileSync(file, next);
-
     const yaml = join(dir, "agents", "openai.yaml");
     const metadata = existsSync(yaml) ? readFileSync(yaml, "utf8") : "";
     const updated = updateOpenAiYaml(metadata, allow);
-    if (updated !== metadata) {
-      mkdirSync(dirname(yaml), { recursive: true });
-      writeFileSync(yaml, updated);
+    return { file, raw, next, yaml, metadata, updated };
+  });
+
+  for (const plan of plans) {
+    if (plan.next !== plan.raw) writeFileSync(plan.file, plan.next);
+    if (plan.updated !== plan.metadata) {
+      mkdirSync(dirname(plan.yaml), { recursive: true });
+      writeFileSync(plan.yaml, plan.updated);
     }
   }
 }

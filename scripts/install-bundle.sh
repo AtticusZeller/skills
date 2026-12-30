@@ -36,10 +36,12 @@ while (($#)); do
       ;;
     --dry-run) dry_run=true ;;
     --list)
+      bundle_list="$("${manifest_cli[@]}" bundles)"
       printf '%-12s %-40s %s\n' BUNDLE SKILLS DESCRIPTION
       while IFS=$'\t' read -r name description names; do
+        [[ -n "$name" ]] || continue
         printf '%-12s %-40s %s\n' "$name" "${names//,/ }" "$description"
-      done < <("${manifest_cli[@]}" bundles)
+      done <<<"$bundle_list"
       exit 0
       ;;
     -h|--help) usage; exit 0 ;;
@@ -55,12 +57,14 @@ for bundle in "${bundles[@]}"; do
   grep -qxF "$bundle" <<<"$known" || { echo "Unknown bundle: $bundle (see --list)" >&2; exit 2; }
 done
 
+bundle_rows="$("${manifest_cli[@]}" installs bundle "${bundles[@]}")"
 if [[ "$dry_run" != true ]]; then
   mkdir -p "$target"
 fi
 target="$(cd "$target" 2>/dev/null && pwd || printf '%s' "$target")"
 
 while IFS=$'\t' read -r _ source names; do
+  [[ -n "$source" ]] || continue
   args=()
   if [[ "$source" == personal ]]; then
     args=(AtticusZeller/skills --full-depth)
@@ -78,4 +82,4 @@ while IFS=$'\t' read -r _ source names; do
   else
     (cd "$target" && npx -y skills add "${args[@]}" "${agent_args[@]}" -y </dev/null)
   fi
-done < <("${manifest_cli[@]}" installs bundle "${bundles[@]}")
+done <<<"$bundle_rows"
