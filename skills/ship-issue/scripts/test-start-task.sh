@@ -179,12 +179,32 @@ wt9="$HOME/worktrees/demo/修复归档-zip-文件名-重复后缀-9"
 expect_kv unicode "worktree=$wt9"
 run 9 --dir "$wt9" || fail "unicode assigned: $(cat "$tmp_dir/err")"
 expect_kv assigned "worktree=$wt9"
+(cd "$wt9" && bash "$script" 9 --dir .) >"$tmp_dir/out" 2>"$tmp_dir/err" ||
+  fail "assigned current directory: $(cat "$tmp_dir/err")"
+expect_kv "assigned current directory" "worktree=$wt9"
 
 touch_issue 11 acme_demo 'Resume previous fix'
 legacy="$HOME/worktrees/demo/issue-11"
 git -C "$repo" worktree add -q -b issue-11 "$legacy" HEAD
 run 11 || fail "legacy checkout: $(cat "$tmp_dir/err")"
 expect_kv legacy "worktree=$legacy"
+
+touch_issue 42 acme_demo 'Release'
+run 42 || fail "release: $(cat "$tmp_dir/err")"
+release_wt="$HOME/worktrees/demo/release-42"
+expect_fail "nested topic" "inside a Git checkout" --branch release-42/hotfix
+expect_fail "nested assigned" "inside a Git checkout" --branch fix/nested --dir "$release_wt/subdir/nested"
+expect_fail "indirect nesting" "inside a Git checkout" --branch fix/other --dir "$HOME/worktrees/demo/missing/../release-42/other"
+[[ ! -e "$release_wt/subdir" && -z "$(git -C "$release_wt" status --porcelain)" ]] || fail "nested topic changed parent"
+run --branch release-42/hotfix --dir "$tmp_dir/release-hotfix" || fail "separate topic: $(cat "$tmp_dir/err")"
+
+mv "$release_wt" "$tmp_dir/moved"
+git clone -q "$remotes/acme/demo.git" "$release_wt"
+expect_fail "replaced checkout" "expected 'issue-42'" 42
+expect_fail "replaced assigned checkout" "expected 'issue-42'" 42 --dir "$release_wt"
+[[ "$(git -C "$release_wt" branch --show-current)" == main ]] || fail "replacement branch moved"
+git -C "$release_wt" switch -qc issue-42
+expect_fail "same branch in another clone" "expected 'issue-42'" 42
 
 touch_issue 8 acme_demo "custom dir"
 custom="$tmp_dir/elsewhere/custom-8"

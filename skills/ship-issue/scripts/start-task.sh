@@ -524,13 +524,8 @@ fi
 
 worktree_root="$HOME/worktrees/$repo_name"
 if [[ -n "$opt_dir" ]]; then
-  tilde='~'
-  case "$opt_dir" in
-    "$tilde") worktree="$HOME" ;;
-    "$tilde"/*) worktree="$HOME/${opt_dir#"$tilde"/}" ;;
-    /*) worktree="$opt_dir" ;;
-    *) worktree="$PWD/$opt_dir" ;;
-  esac
+  [[ ! "$opt_dir" =~ [[:cntrl:]] ]] || die "worktree path contains a control character"
+  worktree="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$opt_dir")"
 elif [[ -z "$issue" ]]; then
   worktree="$worktree_root/$branch"
 elif [[ "$checked_out_at" == "$worktree_root/"* ]]; then
@@ -541,11 +536,23 @@ else
   ' <<<"$issue_json")"
   worktree="$worktree_root/${slug:-issue}-$issue"
 fi
+
 [[ ! "$worktree" =~ [[:cntrl:]] ]] || die "worktree path contains a control character"
+parent="$(dirname "$worktree")"
+while [[ ! -e "$parent" ]]; do
+  parent="$(dirname "$parent")"
+done
+if git -C "$parent" rev-parse --git-dir >/dev/null 2>&1; then
+  die "$worktree is inside a Git checkout; pass --dir with a separate location"
+fi
 
 if [[ -e "$worktree" ]]; then
-  git -C "$worktree" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$worktree is not a worktree"
-  [[ "$worktree" -ef "$checked_out_at" ]] || die "$worktree is not the expected '$branch' worktree of this repository"
+  root="$(git -C "$worktree" rev-parse --show-toplevel 2>/dev/null)" || die "$worktree is not a worktree"
+  common="$(git rev-parse --path-format=absolute --git-common-dir)"
+  target_common="$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)"
+  [[ "$worktree" -ef "$root" && "$worktree" -ef "$checked_out_at" && "$common" -ef "$target_common" &&
+     "$(git -C "$worktree" branch --show-current)" == "$branch" ]] ||
+    die "$worktree is not the expected '$branch' worktree of this repository"
   info "reusing worktree: $worktree"
 else
   [[ -z "$checked_out_at" ]] || die "branch '$branch' is already checked out at $checked_out_at; pass --dir $checked_out_at"
