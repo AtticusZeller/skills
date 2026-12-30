@@ -99,11 +99,12 @@ c2="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" push --quiet origin main release
 git -C "$repo" remote set-head origin --auto >/dev/null
 
-topic=fix/archive-cleanup
+topic=fix-archive-cleanup
 topic_wt="$HOME/worktrees/demo/$topic"
 run --branch "$topic" --base release || fail "topic: $(cat "$tmp_dir/err")"
 expect_kv topic "branch=$topic"
 expect_kv topic "worktree=$topic_wt"
+[[ "$(basename "$topic_wt")" == "$topic" ]] || fail "topic: directory and branch differ"
 expect_kv topic "merge_base=$c1"
 [[ "$(git -C "$topic_wt" branch --show-current)" == "$topic" ]] || fail "topic: wrong branch"
 [[ "$(git -C "$topic_wt" rev-parse HEAD)" == "$c1" ]] || fail "topic: wrong base"
@@ -118,25 +119,25 @@ expect_fail "topic behind remote" "0 ahead and 1 behind" --branch "$topic"
 expect_fail "assigned behind remote" "0 ahead and 1 behind" --branch "$topic" --dir "$topic_wt"
 expect_fail "missing topic" "requires a value" --branch
 expect_fail "empty topic" "requires a value" --branch ''
-expect_fail "duplicate topic" "only once" --branch fix/a --branch fix/b
-expect_fail "missing suffix" "end in -7" 7 --branch fix/archive
-expect_fail "wrong suffix" "end in -7" 7 --branch fix/archive-8
-expect_fail "missing Issue" "issue number" --branch fix/archive-7
-expect_fail "non-English branch" "invalid branch" --branch fix/归档
-expect_fail "non-English Issue branch" "invalid branch" 7 --branch fix/归档-7
-expect_fail "missing type" "invalid branch" --branch archive-cleanup
-expect_fail "template with topic" "cannot be combined" --template --branch fix/a
-expect_fail "check with topic" "cannot be combined" --branch fix/a --check "$script"
+expect_fail "duplicate topic" "only once" --branch fix-a --branch fix-b
+expect_fail "missing suffix" "end in -7" 7 --branch fix-archive
+expect_fail "wrong suffix" "end in -7" 7 --branch fix-archive-8
+expect_fail "missing Issue" "issue number" --branch fix-archive-7
+expect_fail "non-English branch" "invalid branch" --branch fix-归档
+expect_fail "non-English Issue branch" "invalid branch" 7 --branch fix-归档-7
+expect_fail "missing type" "invalid branch" --branch archive
+expect_fail "template with topic" "cannot be combined" --template --branch fix-a
+expect_fail "check with topic" "cannot be combined" --branch fix-a --check "$script"
 expect_fail "reserved Issue branch" "issue number" --branch issue-7
 expect_fail "invalid topic" "invalid branch" --branch ../outside
 expect_fail "default branch" "invalid branch" --branch main --base release
-expect_fail "base branch" "not a topic" --branch fix/base --base fix/base
+expect_fail "base branch" "not a topic" --branch fix-base --base fix-base
 if grep -q '^issue ' "$FAKE_GH/calls"; then fail "topic: unexpected GitHub Issue access"; fi
 
-git -C "$repo" push --quiet origin main:stable/trunk
-git --git-dir="$remotes/acme/demo.git" symbolic-ref HEAD refs/heads/stable/trunk
-expect_fail "live default changed" "not a topic" --branch stable/trunk --base release
-[[ ! -e "$HOME/worktrees/demo/stable/trunk" ]] || fail "live default checked out"
+git -C "$repo" push --quiet origin main:stable-trunk
+git --git-dir="$remotes/acme/demo.git" symbolic-ref HEAD refs/heads/stable-trunk
+expect_fail "live default changed" "not a topic" --branch stable-trunk --base release
+[[ ! -e "$HOME/worktrees/demo/stable-trunk" ]] || fail "live default checked out"
 git --git-dir="$remotes/acme/demo.git" symbolic-ref HEAD refs/heads/main
 
 full_repo="$repo"
@@ -144,9 +145,9 @@ repo="$tmp_dir/single"
 git clone -q --single-branch "file://$remotes/acme/demo.git" "$repo"
 git -C "$repo" branch "$topic" "$c1"
 expect_fail "narrow clone behind" "0 ahead and 1 behind" --branch "$topic"
-git -C "$full_repo" push --quiet origin "release:refs/heads/fix/remote-only"
-run --branch fix/remote-only || fail "narrow clone resume: $(cat "$tmp_dir/err")"
-[[ "$(git -C "$HOME/worktrees/demo/fix/remote-only" rev-parse HEAD)" == "$c1" ]] || fail "narrow clone lost remote tip"
+git -C "$full_repo" push --quiet origin "release:refs/heads/fix-remote-only"
+run --branch fix-remote-only || fail "narrow clone resume: $(cat "$tmp_dir/err")"
+[[ "$(git -C "$HOME/worktrees/demo/fix-remote-only" rev-parse HEAD)" == "$c1" ]] || fail "narrow clone lost remote tip"
 repo="$full_repo"
 
 touch_issue 6
@@ -154,15 +155,15 @@ expect_fail "no new legacy branches" "requires --branch" 6
 if git -C "$repo" show-ref --quiet --verify refs/heads/issue-6; then fail "created legacy branch"; fi
 
 touch_issue 7 acme_demo 'fix: Archive Cleanup'
-run 7 --branch fix/archive-cleanup-7 || fail "create: $(cat "$tmp_dir/err")"
-wt="$HOME/worktrees/demo/fix/archive-cleanup-7"
+run 7 --branch fix-archive-cleanup-7 || fail "create: $(cat "$tmp_dir/err")"
+wt="$HOME/worktrees/demo/fix-archive-cleanup-7"
 [[ "$(git -C "$wt" rev-parse HEAD)" == "$c2" ]] || fail "create: HEAD mismatch"
-[[ "$(git -C "$wt" branch --show-current)" == fix/archive-cleanup-7 ]] || fail "create: branch mismatch"
+[[ "$(git -C "$wt" branch --show-current)" == fix-archive-cleanup-7 ]] || fail "create: branch mismatch"
 expect_kv "create" "repo=acme/demo"
 expect_kv "create" "remote=origin"
 expect_kv "create" "base=main"
 expect_kv "create" "merge_base=$c2"
-expect_kv "create" "branch=fix/archive-cleanup-7"
+expect_kv "create" "branch=fix-archive-cleanup-7"
 expect_kv "create" "worktree=$wt"
 expect_kv "create" "issue_title=fix: Archive Cleanup"
 grep -qxF -- "issue_body:" "$tmp_dir/out" || fail "create: missing issue_body header"
@@ -171,26 +172,27 @@ view_calls="$(grep -c '^issue view 7 ' "$FAKE_GH/calls" 2>/dev/null || true)"
 [[ "$view_calls" == 1 ]] || fail "create: expected 1 gh issue view call, got $view_calls"
 
 before_trees="$(git -C "$repo" worktree list --porcelain)"
-run 7 --branch fix/archive-cleanup-7 || fail "rerun from repo: $(cat "$tmp_dir/err")"
-(cd "$wt" && bash "$script" 7 --branch fix/archive-cleanup-7) >"$tmp_dir/out" 2>"$tmp_dir/err" ||
+run 7 --branch fix-archive-cleanup-7 || fail "rerun from repo: $(cat "$tmp_dir/err")"
+(cd "$wt" && bash "$script" 7 --branch fix-archive-cleanup-7) >"$tmp_dir/out" 2>"$tmp_dir/err" ||
   fail "rerun inside worktree: $(cat "$tmp_dir/err")"
 expect_kv "rerun inside worktree" "worktree=$wt"
 [[ "$before_trees" == "$(git -C "$repo" worktree list --porcelain)" ]] ||
   fail "rerun: worktrees mutated"
 
 touch_issue 7 acme_demo 'fix: Rename archive cleanup'
-run 7 --branch fix/archive-cleanup-7 || fail "retitled: $(cat "$tmp_dir/err")"
+run 7 --branch fix-archive-cleanup-7 || fail "retitled: $(cat "$tmp_dir/err")"
 expect_kv retitled "worktree=$wt"
 
 touch_issue 9 acme_demo '修复归档/ZIP 文件名：../重复后缀'
-run 9 --branch fix/archive-suffix-9 || fail "unicode title: $(cat "$tmp_dir/err")"
-wt9="$HOME/worktrees/demo/fix/archive-suffix-9"
+run 9 --branch fix-archive-suffix-9 || fail "unicode title: $(cat "$tmp_dir/err")"
+wt9="$HOME/worktrees/demo/fix-archive-suffix-9"
 expect_kv unicode "worktree=$wt9"
-expect_kv unicode "branch=fix/archive-suffix-9"
+expect_kv unicode "branch=fix-archive-suffix-9"
+[[ "$(basename "$wt9")" == "$(git -C "$wt9" branch --show-current)" ]] || fail "issue: directory and branch differ"
 expect_kv unicode "issue_title=修复归档/ZIP 文件名：../重复后缀"
-run 9 --branch fix/archive-suffix-9 --dir "$wt9" || fail "unicode assigned: $(cat "$tmp_dir/err")"
+run 9 --branch fix-archive-suffix-9 --dir "$wt9" || fail "unicode assigned: $(cat "$tmp_dir/err")"
 expect_kv assigned "worktree=$wt9"
-(cd "$wt9" && bash "$script" 9 --branch fix/archive-suffix-9 --dir .) >"$tmp_dir/out" 2>"$tmp_dir/err" ||
+(cd "$wt9" && bash "$script" 9 --branch fix-archive-suffix-9 --dir .) >"$tmp_dir/out" 2>"$tmp_dir/err" ||
   fail "assigned current directory: $(cat "$tmp_dir/err")"
 expect_kv "assigned current directory" "worktree=$wt9"
 
@@ -201,37 +203,45 @@ run 11 || fail "legacy checkout: $(cat "$tmp_dir/err")"
 expect_kv legacy "worktree=$legacy"
 
 git -C "$repo" worktree add -q -b sandbox "$HOME/worktrees/demo/sandbox" HEAD
-expect_fail "nested default path" "inside a Git checkout" --branch sandbox/hotfix
+expect_fail "slash in new name" "invalid branch" --branch sandbox/hotfix
+expect_fail "slash in new Issue name" "invalid branch" 42 --branch feat/release-42
+expect_fail "slash in new assigned branch" "invalid branch" --branch fix/hotfix --dir "$tmp_dir/proposed"
+[[ ! -e "$tmp_dir/proposed" ]] || fail "created non-flat assigned branch"
 [[ -z "$(git -C "$HOME/worktrees/demo/sandbox" status --porcelain)" ]] || fail "nested default changed parent"
 
+old_topic="$HOME/worktrees/demo/fix/current-task"
+git -C "$repo" worktree add -q -b fix/current-task "$old_topic" HEAD
+run --branch fix/current-task --dir "$old_topic" || fail "assigned existing branch: $(cat "$tmp_dir/err")"
+expect_kv "assigned existing branch" "worktree=$old_topic"
+
 touch_issue 42 acme_demo 'Release'
-run 42 --branch feat/release-42 || fail "release: $(cat "$tmp_dir/err")"
-release_wt="$HOME/worktrees/demo/feat/release-42"
-expect_fail "nested topic directory" "inside a Git checkout" --branch fix/hotfix --dir "$release_wt/hotfix"
-expect_fail "nested assigned" "inside a Git checkout" --branch fix/nested --dir "$release_wt/subdir/nested"
-expect_fail "indirect nesting" "inside a Git checkout" --branch fix/other --dir "$HOME/worktrees/demo/missing/../feat/release-42/other"
+run 42 --branch feat-release-42 || fail "release: $(cat "$tmp_dir/err")"
+release_wt="$HOME/worktrees/demo/feat-release-42"
+expect_fail "nested topic directory" "inside a Git checkout" --branch fix-hotfix --dir "$release_wt/hotfix"
+expect_fail "nested assigned" "inside a Git checkout" --branch fix-nested --dir "$release_wt/subdir/nested"
+expect_fail "indirect nesting" "inside a Git checkout" --branch fix-other --dir "$HOME/worktrees/demo/missing/../feat-release-42/other"
 [[ ! -e "$release_wt/subdir" && -z "$(git -C "$release_wt" status --porcelain)" ]] || fail "nested topic changed parent"
-run --branch fix/hotfix || fail "separate topic: $(cat "$tmp_dir/err")"
+run --branch fix-hotfix || fail "separate topic: $(cat "$tmp_dir/err")"
 
 mv "$release_wt" "$tmp_dir/moved"
 git clone -q "$remotes/acme/demo.git" "$release_wt"
-expect_fail "replaced checkout" "expected 'feat/release-42'" 42 --branch feat/release-42
-expect_fail "replaced assigned checkout" "expected 'feat/release-42'" 42 --branch feat/release-42 --dir "$release_wt"
+expect_fail "replaced checkout" "expected 'feat-release-42'" 42 --branch feat-release-42
+expect_fail "replaced assigned checkout" "expected 'feat-release-42'" 42 --branch feat-release-42 --dir "$release_wt"
 [[ "$(git -C "$release_wt" branch --show-current)" == main ]] || fail "replacement branch moved"
-git -C "$release_wt" switch -qc feat/release-42
-expect_fail "same branch in another clone" "expected 'feat/release-42'" 42 --branch feat/release-42
+git -C "$release_wt" switch -qc feat-release-42
+expect_fail "same branch in another clone" "expected 'feat-release-42'" 42 --branch feat-release-42
 
 touch_issue 8 acme_demo "custom dir"
 custom="$tmp_dir/elsewhere/custom-8"
-run 8 --branch feat/custom-dir-8 --dir "$custom" --base release || fail "custom dir/base: $(cat "$tmp_dir/err")"
+run 8 --branch feat-custom-dir-8 --dir "$custom" --base release || fail "custom dir/base: $(cat "$tmp_dir/err")"
 [[ "$(git -C "$custom" rev-parse HEAD)" == "$c1" ]] || fail "custom base: HEAD mismatch"
-[[ "$(git -C "$custom" branch --show-current)" == feat/custom-dir-8 ]] || fail "custom dir: branch mismatch"
+[[ "$(git -C "$custom" branch --show-current)" == feat-custom-dir-8 ]] || fail "custom dir: branch mismatch"
 expect_kv "custom dir/base" "base=release"
 expect_kv "custom dir/base" "merge_base=$c1"
 expect_kv "custom dir/base" "worktree=$custom"
-[[ ! -e "$HOME/worktrees/demo/feat/custom-dir-8" ]] || fail "custom dir: default path created"
+[[ ! -e "$HOME/worktrees/demo/feat-custom-dir-8" ]] || fail "custom dir: default path created"
 
-expect_fail "already checked out elsewhere" "already checked out at $custom" 8 --branch feat/custom-dir-8
+expect_fail "already checked out elsewhere" "already checked out at $custom" 8 --branch feat-custom-dir-8
 
 other="$tmp_dir/other-clone"
 git clone --quiet "$remotes/acme/demo.git" "$other" 2>/dev/null
@@ -276,27 +286,27 @@ git -C "$fork" branch upstream/main "$c1"
 
 repo="$fork"
 touch_issue 20 acme_demo "fork upstream"
-run 20 --branch fix/fork-upstream-20 --repo acme/demo || fail "fork upstream issue: $(cat "$tmp_dir/err")"
+run 20 --branch fix-fork-upstream-20 --repo acme/demo || fail "fork upstream issue: $(cat "$tmp_dir/err")"
 expect_kv "fork upstream issue" "remote=upstream"
 expect_kv "fork upstream issue" "merge_base=$c3"
-[[ "$(git -C "$HOME/worktrees/demo/fix/fork-upstream-20" rev-parse HEAD)" == "$c3" ]] ||
+[[ "$(git -C "$HOME/worktrees/demo/fix-fork-upstream-20" rev-parse HEAD)" == "$c3" ]] ||
   fail "fork upstream issue: shadowed or stale base used"
 
 touch_issue 21 me_demo
-run 21 --branch fix/fork-own-21 --repo me/demo || fail "fork own issue: $(cat "$tmp_dir/err")"
+run 21 --branch fix-fork-own-21 --repo me/demo || fail "fork own issue: $(cat "$tmp_dir/err")"
 expect_kv "fork own issue" "remote=origin"
 expect_kv "fork own issue" "merge_base=$fork_main"
 
 touch_issue 22 other_thing
 expect_fail "no matching remote" "no remote of this checkout points to other/thing" 22 --repo other/thing
 touch_issue 23
-expect_fail "missing base branch" "cannot fetch" 23 --branch fix/example-23 --repo acme/demo --base nonexistent
-expect_fail "control char dir" "control character" 23 --branch fix/example-23 --repo acme/demo --dir "$tmp_dir/bad"$'\t'"dir"
+expect_fail "missing base branch" "cannot fetch" 23 --branch fix-example-23 --repo acme/demo --base nonexistent
+expect_fail "control char dir" "control character" 23 --branch fix-example-23 --repo acme/demo --dir "$tmp_dir/bad"$'\t'"dir"
 expect_fail "non-numeric issue" "issue number is required" not-a-number
 
 mkdir -p "$tmp_dir/plain-dir"
-expect_fail "existing non-worktree dir" "not a worktree" 23 --branch fix/example-23 --repo acme/demo --dir "$tmp_dir/plain-dir"
-expect_fail "wrong branch in existing worktree" "expected 'fix/example-23'" 23 --branch fix/example-23 --repo acme/demo --dir "$HOME/worktrees/demo/fix/fork-upstream-20"
+expect_fail "existing non-worktree dir" "not a worktree" 23 --branch fix-example-23 --repo acme/demo --dir "$tmp_dir/plain-dir"
+expect_fail "wrong branch in existing worktree" "expected 'fix-example-23'" 23 --branch fix-example-23 --repo acme/demo --dir "$HOME/worktrees/demo/fix-fork-upstream-20"
 
 edit_calls="$(grep -c '^issue edit' "$FAKE_GH/calls" 2>/dev/null || true)"
 [[ "$edit_calls" == 0 ]] || fail "gh issue edit was called $edit_calls times"
@@ -326,12 +336,12 @@ expect_fail "closed issue rejected" "has state CLOSED" 26 --repo acme/demo
 if git -C "$repo" show-ref --quiet --verify refs/heads/issue-26; then fail "closed issue: worktree created"; fi
 
 touch_issue 27 acme_demo "feat: plain issue" "OPEN" "Fix startup" '[]'
-run 27 --branch feat/example-27 --repo acme/demo || fail "plain issue: $(cat "$tmp_dir/err")"
-expect_kv 'plain issue' 'branch=feat/example-27'
+run 27 --branch feat-example-27 --repo acme/demo || fail "plain issue: $(cat "$tmp_dir/err")"
+expect_kv 'plain issue' 'branch=feat-example-27'
 
 touch_issue 28 acme_demo "feat: old draft" "OPEN" "body" '[{"body":"[READY-FOR-CONFIRM]"}]'
-run 28 --branch feat/example-28 --repo acme/demo || fail "legacy draft: $(cat "$tmp_dir/err")"
-expect_kv 'legacy draft' 'branch=feat/example-28'
+run 28 --branch feat-example-28 --repo acme/demo || fail "legacy draft: $(cat "$tmp_dir/err")"
+expect_kv 'legacy draft' 'branch=feat-example-28'
 
 touch_issue 29 acme_demo "feat: stopped" "OPEN" "body" '[
   {"createdAt":"2026-01-01T00:00:00Z","body":"[STOP-THE-LINE]\nBlocked on API"},
@@ -346,8 +356,8 @@ touch_issue 30 acme_demo "feat: resolved" "OPEN" "body" '[
   {"createdAt":"2026-01-03T00:00:00Z","body":"\r\n[RESOLVED] Fixed API"},
   {"createdAt":"2026-01-01T00:00:00Z","body":"[STOP-THE-LINE]"}
 ]'
-run 30 --branch feat/example-30 --repo acme/demo || fail "resolved: $(cat "$tmp_dir/err")"
-expect_kv 'resolved' 'branch=feat/example-30'
+run 30 --branch feat-example-30 --repo acme/demo || fail "resolved: $(cat "$tmp_dir/err")"
+expect_kv 'resolved' 'branch=feat-example-30'
 
 touch_issue 31 other_thing "feat: gate before remote" "OPEN" "body" '[{"body":"[STOP-THE-LINE]"}]'
 expect_fail "gate fails before remote match/fetch" "open \[STOP-THE-LINE\]" 31 --repo other/thing
@@ -358,7 +368,7 @@ touch_issue 32 acme_demo "feat: confirmed with chatter and minimized stop" "OPEN
   {"createdAt":"2026-01-03T00:00:00Z","isMinimized":true,"body":"[STOP-THE-LINE]\nMinimized"},
   {"createdAt":"2026-01-04T00:00:00Z","isMinimized":false,"body":"Just a regular comment"}
 ]'
-run 32 --branch feat/example-32 --repo acme/demo || fail "confirmed after stop + chatter + minimized stop should pass: $(cat "$tmp_dir/err")"
+run 32 --branch feat-example-32 --repo acme/demo || fail "confirmed after stop + chatter + minimized stop should pass: $(cat "$tmp_dir/err")"
 expect_kv "confirmed complex" "issue_title=feat: confirmed with chatter and minimized stop"
 grep -qxF -- "  Contract body 32" "$tmp_dir/out" || fail "confirmed complex: missing indented body"
 view_calls_32="$(grep -c '^issue view 32 ' "$FAKE_GH/calls" 2>/dev/null || true)"
@@ -370,7 +380,7 @@ expect_fail "missing state rejected" "has state missing" 33 --repo acme/demo
 if git -C "$repo" show-ref --quiet --verify refs/heads/issue-33; then fail "missing state: worktree created"; fi
 
 touch_issue 34 acme_demo "feat: injected metadata" "OPEN" 'worktree=/wrong\nbranch=evil'
-run 34 --branch feat/example-34 --repo acme/demo || fail "injected metadata issue should pass: $(cat "$tmp_dir/err")"
+run 34 --branch feat-example-34 --repo acme/demo || fail "injected metadata issue should pass: $(cat "$tmp_dir/err")"
 ! grep -qxF -- "worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: unindented worktree line"
 ! grep -qxF -- "branch=evil" "$tmp_dir/out" || fail "injected metadata: unindented branch line"
 grep -qxF -- "  worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: expected indented worktree line"

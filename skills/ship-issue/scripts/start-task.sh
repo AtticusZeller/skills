@@ -15,10 +15,10 @@ Prints repo, remote, base, merge_base, branch, worktree and, for Issue delivery,
 issue_title and the issue body. Never edits an Issue.
 
 Options:
-  --branch <topic>     English type/feature-slug, e.g. fix/archive or fix/archive-42 for #42
+  --branch <topic>     English type-feature-slug, e.g. fix-archive or fix-archive-42 for #42
   --repo <owner/name>  Target repository (default: resolved by gh here)
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
-  --dir <path>         Assigned worktree path
+  --dir <path>         Assigned worktree path; existing type/slug checkouts can be resumed
   --template           Print the pull request body template verbatim and exit
   --check <file>       Validate a PR body draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
@@ -414,7 +414,10 @@ if [[ -z "$branch" ]]; then
   branch="issue-$issue"
 else
   [[ ! "$branch" =~ ^issue-[0-9]+$ ]] || die "pass the issue number instead of --branch $branch"
-  [[ "$branch" =~ ^[a-z]+/[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || die "invalid branch name: $branch; use type/feature-slug"
+  separator=-
+  if [[ -d "$opt_dir" ]]; then separator='[-/]'; fi
+  [[ "$branch" =~ ^[a-z]+${separator}[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] ||
+    die "invalid branch name: $branch; use type-feature-slug"
   if [[ -n "$issue" ]]; then
     [[ "$branch" == *-"$issue" ]] || die "the branch for issue #$issue must end in -$issue"
   elif [[ "$branch" =~ -[0-9]+$ ]]; then
@@ -520,7 +523,7 @@ if git show-ref --verify --quiet "refs/heads/$branch"; then
 else
   branch_ref="$remote_branch"
   if [[ -z "$branch_ref" && "$branch" == "issue-$issue" ]]; then
-    die "a new Issue branch requires --branch type/feature-slug-$issue"
+    die "a new Issue branch requires --branch type-feature-slug-$issue"
   fi
 fi
 
