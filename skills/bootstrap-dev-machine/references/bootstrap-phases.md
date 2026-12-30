@@ -34,7 +34,7 @@ The entry script performs these phases in order:
 6. Installs Oh My Zsh, Powerlevel10k, plugins, the public Linux `.zshrc`, and the shared `~/.p10k.zsh` preset through `install-prompt-config.sh`.
 7. Installs Ghostty on apt/dpkg hosts with the documented ghostty-ubuntu installer command when it is missing, then deploys `assets/ghostty-config.ghostty` to the Ghostty configuration path and preserves locally modified files.
 8. Installs Oh my tmux from upstream with an XDG configuration link and a create-if-absent local customization file with mouse and right-click menus enabled; existing sessions are kept running.
-9. Deploys the Herdr TUI configuration and the Claude Code statusline when absent; adds the `statusLine` key to an existing `~/.claude/settings.json` only when it is missing, after a backup.
+9. Deploys the Herdr TUI configuration, minimal Antigravity agent (`~/.gemini/config/agents/minimal.md`), Codex minimal profile (`~/.codex/{minimal.config.toml,minimal-instructions.md}`), and Claude Code statusline script per file only when absent (preserving existing files); either creates `~/.claude/settings.json` with `statusLine` when absent or backs up an existing JSON object missing `statusLine` before adding that key.
 10. Runs `scripts/install-skills.sh`: installs the `global` and `skillset` skills from `manifests/skills.json` and removes copies the manifest moved elsewhere.
 11. Creates `~/.codex/AGENTS.md` from `assets/agents/common.md` when absent, then adds one import of the shared global instructions to `~/.claude/CLAUDE.md` and `~/.gemini/config/AGENTS.md`, preserving existing rules.
 12. Runs `check-dev-machine.sh` and prints all remaining manual work together.

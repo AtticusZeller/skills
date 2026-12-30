@@ -1,4 +1,4 @@
 interface:
   display_name: "Repo Docs"
-  short_description: "Keep repository docs to specs and experiment records, checked by an allowlist"
+  short_description: "Check repo docs and require approval for high-impact edits"
   default_prompt: "Use $repo-docs before creating or editing documentation in this repository."
