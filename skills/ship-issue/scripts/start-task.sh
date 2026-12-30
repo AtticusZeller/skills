@@ -3,24 +3,22 @@ set -Eeuo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: start-task.sh <issue> [--repo owner/repo] [--base branch] [--dir path]
-       start-task.sh --branch <topic> [--repo owner/repo] [--base branch] [--dir path]
+Usage: start-task.sh [<issue>] --branch <topic> [--repo owner/repo] [--base branch] [--dir path]
        start-task.sh --template
        start-task.sh --check <pr-body-file>
 
-Run from a checkout of the target repository. An issue number selects issue-<N>
-and requires an OPEN, non-[RFC] issue with no unresolved [STOP-THE-LINE] before
-fetching. Use --branch for issue-free work. Both modes fetch the matching remote,
+Run from a checkout of the target repository. Issue delivery requires an OPEN,
+non-[RFC] issue with no unresolved [STOP-THE-LINE] before fetching. Omit --branch
+only to resume an existing issue-<N> branch. Both modes fetch the matching remote,
 create or reuse a worktree and refuse to overwrite a behind or diverged branch.
 Prints repo, remote, base, merge_base, branch, worktree and, for Issue delivery,
 issue_title and the issue body. Never edits an Issue.
 
 Options:
-  --branch <topic>     Topic branch for work without an Issue (issue-<N> is reserved)
+  --branch <topic>     English type/feature-slug, e.g. fix/archive or fix/archive-42 for #42
   --repo <owner/name>  Target repository (default: resolved by gh here)
   --base <branch>      Base branch on the matched remote (default: remote HEAD / default branch)
-  --dir <path>         Worktree under ~/worktrees/<repo>/ by default, named
-                       <title>-<N> for Issues or <topic> for issue-free work
+  --dir <path>         Assigned worktree path
   --template           Print the pull request body template verbatim and exit
   --check <file>       Validate a PR body draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
@@ -408,13 +406,20 @@ PY
   exit 0
 fi
 
-if [[ -n "$branch" ]]; then
-  [[ -z "$issue" ]] || die "--branch cannot be combined with an issue number"
-  [[ ! "$branch" =~ ^issue-[0-9]+$ ]] || die "pass the issue number instead of --branch $branch"
-  [[ "$(git check-ref-format --branch "$branch" 2>/dev/null)" == "$branch" ]] || die "invalid branch name: $branch"
-else
-  [[ "$issue" =~ ^[0-9]+$ ]] || die "an issue number is required unless --branch is supplied"
+if [[ -n "$issue" && ! "$issue" =~ ^[1-9][0-9]*$ ]]; then
+  die "a positive issue number is required"
+fi
+if [[ -z "$branch" ]]; then
+  [[ -n "$issue" ]] || die "a topic branch is required; pass --branch"
   branch="issue-$issue"
+else
+  [[ ! "$branch" =~ ^issue-[0-9]+$ ]] || die "pass the issue number instead of --branch $branch"
+  [[ "$branch" =~ ^[a-z]+/[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || die "invalid branch name: $branch; use type/feature-slug"
+  if [[ -n "$issue" ]]; then
+    [[ "$branch" == *-"$issue" ]] || die "the branch for issue #$issue must end in -$issue"
+  elif [[ "$branch" =~ -[0-9]+$ ]]; then
+    die "a numeric branch suffix requires an issue number"
+  fi
 fi
 
 git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a git repository"
@@ -498,7 +503,7 @@ if [[ -z "$default_base" ]]; then
 fi
 base="${opt_base:-$default_base}"
 git check-ref-format "refs/heads/$base" || die "invalid base branch: $base"
-[[ "$branch" != "$base" && "$branch" != "$default_base" && "$branch" != main ]] ||
+[[ "$branch" != "$base" && "$branch" != "$default_base" ]] ||
   die "'$branch' is not a topic branch"
 
 refspecs=("+refs/heads/$base:$tracking/$base")
@@ -514,6 +519,9 @@ if git show-ref --verify --quiet "refs/heads/$branch"; then
   checked_out_at="$(git for-each-ref --format='%(worktreepath)' "$branch_ref")"
 else
   branch_ref="$remote_branch"
+  if [[ -z "$branch_ref" && "$branch" == "issue-$issue" ]]; then
+    die "a new Issue branch requires --branch type/feature-slug-$issue"
+  fi
 fi
 
 if [[ "$branch_ref" == refs/heads/* && -n "$remote_branch" ]] &&
@@ -526,17 +534,11 @@ worktree_root="$HOME/worktrees/$repo_name"
 if [[ -n "$opt_dir" ]]; then
   [[ ! "$opt_dir" =~ [[:cntrl:]] ]] || die "worktree path contains a control character"
   worktree="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$opt_dir")"
-elif [[ -z "$issue" ]]; then
-  worktree="$worktree_root/$branch"
-elif [[ "$checked_out_at" == "$worktree_root/"* ]]; then
+elif [[ "$branch" == "issue-$issue" && "$checked_out_at" == "$worktree_root/"* ]]; then
   worktree="$checked_out_at"
 else
-  slug="$(jq -r '
-    .title | ascii_downcase | gsub("[^\\p{L}\\p{N}]+"; "-") | ltrimstr("-") | .[:48] | rtrimstr("-")
-  ' <<<"$issue_json")"
-  worktree="$worktree_root/${slug:-issue}-$issue"
+  worktree="$worktree_root/$branch"
 fi
-
 [[ ! "$worktree" =~ [[:cntrl:]] ]] || die "worktree path contains a control character"
 parent="$(dirname "$worktree")"
 while [[ ! -e "$parent" ]]; do

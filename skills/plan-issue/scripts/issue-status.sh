@@ -7,7 +7,7 @@ Usage: issue-status.sh <issue> [--repo owner/repo] [--pr number]
        issue-status.sh --template
        issue-status.sh --check <draft-file>
 
-Inspect a GitHub issue and its linked pull request (head branch issue-<N> by default)
+Inspect a GitHub issue and its linked pull request (including legacy issue-<N> heads)
 read-only and print key=value handoff fields. next_role reports routing, not authorization.
 
 Output fields:
@@ -29,7 +29,7 @@ Marker conventions (first non-empty line of non-minimized comments):
 
 Options:
   --repo <owner/name>  Repository of the issue (default: resolved by gh in current repo)
-  --pr <number>        Explicit pull request number instead of matching head issue-<N>
+  --pr <number>        Explicit pull request number instead of automatic discovery
   --template           Print the contract issue template verbatim and exit
   --check <file>       Validate an issue draft for length, structure, noise, and Mermaid safety
   -h, --help           Show this help
@@ -435,17 +435,33 @@ fi
 
 pr_number="$opt_pr"
 if [[ -z "$pr_number" ]]; then
-  pr_list_json="$(gh pr list -R "$repo" --head "issue-$issue" --state all --json number,state,updatedAt)" ||
-    die "cannot list pull requests for issue-$issue in $repo"
-  pr_number="$(jq -r '
+  pr_list_json="$(gh api graphql -f owner="${repo%/*}" -f name="${repo##*/}" \
+    -F issue="$issue" -f legacy="issue-$issue" -F query=@- <<'GRAPHQL'
+    query($owner: String!, $name: String!, $issue: Int!, $legacy: String!) {
+      repository(owner: $owner, name: $name) {
+        issue(number: $issue) {
+          closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {
+            nodes { number state updatedAt repository { nameWithOwner } }
+          }
+        }
+        legacy: pullRequests(headRefName: $legacy, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          nodes { number state updatedAt }
+        }
+      }
+    }
+GRAPHQL
+  )" || die "cannot find pull requests for #$issue in $repo"
+  pr_number="$(jq -r --arg repo "$repo" '
     def rank:
       if .state == "OPEN" then 3
       elif .state == "MERGED" then 2
       else 1
       end;
-    if length == 0 then ""
-    else (sort_by([rank, (.updatedAt // ""), .number]) | last | .number | tostring)
-    end
+    .data.repository
+    | (.issue.closedByPullRequestsReferences.nodes
+       | map(select((.repository.nameWithOwner | ascii_downcase) == ($repo | ascii_downcase)))) as $linked
+    | if ($linked | length) > 0 then $linked else .legacy.nodes end
+    | max_by([rank, (.updatedAt // ""), .number]) | .number // ""
   ' <<<"$pr_list_json")"
 fi
 
