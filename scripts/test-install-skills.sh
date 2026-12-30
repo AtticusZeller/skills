@@ -374,4 +374,40 @@ SKILLS_MANIFEST="$reloc_ok_manifest" bash "$repo_root/scripts/install-skills.sh"
 grep -qxF -- "$PWD|-y skills remove reloc-bundle -g -y" "$NPX_LOG" || fail "legal bundle relocation did not remove global copy"
 grep -qxF '  allow_implicit_invocation: false # keep' "$HOME/.agents/skills/p3/agents/openai.yaml" || fail "lost block inline comment on policy flag"
 
+for bad_kind in source group; do
+  bad_skillset_manifest="$tmp_dir/bad-skillset-${bad_kind}.json"
+  if [[ "$bad_kind" == source ]]; then
+    bad_skillset_entry='{ "name": "bad-skillset", "source": { "toString": null }, "scope": "skillset", "group": "tools" }'
+  else
+    bad_skillset_entry='{ "name": "bad-skillset", "source": "acme/tools", "scope": "skillset", "group": { "toString": null } }'
+  fi
+  cat >"$bad_skillset_manifest" <<EOF
+{
+  "version": 2,
+  "skillsets": { "tools": { "description": "Tools" } },
+  "bundles": {},
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "moved-skillset", "source": "acme/tools", "scope": "skillset", "group": "tools" },
+    $bad_skillset_entry
+  ]
+}
+EOF
+  mkdir -p "$HOME/.agents/skills/moved-skillset" "$HOME/.agents/skills/p3/agents"
+  printf -- '---\nname: p3\ndescription: d\n---\nbody\n' >"$HOME/.agents/skills/p3/SKILL.md"
+  printf 'policy:\n  allow_implicit_invocation: true\n' >"$HOME/.agents/skills/p3/agents/openai.yaml"
+  before_bad_md="$(cat "$HOME/.agents/skills/p3/SKILL.md")"
+  before_bad_yaml="$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")"
+  for bad_flag in --dry-run --skip-context7-setup; do
+    : >"$NPX_LOG"
+    if SKILLS_MANIFEST="$bad_skillset_manifest" bash "$repo_root/scripts/install-skills.sh" "$bad_flag" >"$tmp_dir/bad-skillset.out" 2>"$tmp_dir/bad-skillset.err"; then
+      fail "unstringifiable skillset $bad_kind must fail under $bad_flag"
+    fi
+    [[ ! -s "$tmp_dir/bad-skillset.out" ]] || fail "unstringifiable skillset $bad_kind emitted partial output under $bad_flag: $(cat "$tmp_dir/bad-skillset.out")"
+    [[ ! -s "$NPX_LOG" ]] || fail "unstringifiable skillset $bad_kind ran npx under $bad_flag: $(cat "$NPX_LOG")"
+    [[ "$(cat "$HOME/.agents/skills/p3/SKILL.md")" == "$before_bad_md" ]] || fail "unstringifiable skillset $bad_kind mutated SKILL.md under $bad_flag"
+    [[ "$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")" == "$before_bad_yaml" ]] || fail "unstringifiable skillset $bad_kind mutated openai.yaml under $bad_flag"
+  done
+done
+
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'
