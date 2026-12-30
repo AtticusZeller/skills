@@ -330,4 +330,48 @@ printf '{"version":2,"skillsets":{},"bundles":{},"skills":[{"name":"p3","source"
 SKILLS_MANIFEST="$q_true_manifest" bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
 grep -qx '"policy": {"allow_implicit_invocation": true} # keep' "$q_dir/agents/openai.yaml" || fail "quoted flow key not flipped back to true"
 
+
+# Regression: relocating a skill to bundle with leftover allow_implicit fails before any remove/add in both --dry-run and real install
+reloc_bad_manifest="$tmp_dir/reloc-bundle-bad.json"
+cat >"$reloc_bad_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": {},
+  "bundles": { "ml": { "description": "ML" } },
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "reloc-bundle", "source": "acme/manual", "scope": "bundle", "group": "ml", "allow_implicit": false }
+  ]
+}
+EOF
+mkdir -p "$HOME/.agents/skills/reloc-bundle" "$HOME/.agents/skills/p3/agents"
+printf 'policy:\n  allow_implicit_invocation: true # keep\n' >"$HOME/.agents/skills/p3/agents/openai.yaml"
+before_reloc_yaml="$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")"
+for rflag in --dry-run --skip-context7-setup; do
+  : >"$NPX_LOG"
+  if SKILLS_MANIFEST="$reloc_bad_manifest" bash "$repo_root/scripts/install-skills.sh" "$rflag" >/dev/null 2>"$tmp_dir/reloc-bad.err"; then
+    fail "relocated bundle with allow_implicit must fail under $rflag"
+  fi
+  [[ ! -s "$NPX_LOG" ]] || fail "relocated bundle with allow_implicit ran npx under $rflag: $(cat "$NPX_LOG")"
+  [[ "$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")" == "$before_reloc_yaml" ]] || fail "relocated bundle with allow_implicit mutated p3 under $rflag"
+done
+
+# Legal bundle relocation still removes global copy and preserves block comment on p3
+reloc_ok_manifest="$tmp_dir/reloc-bundle-ok.json"
+cat >"$reloc_ok_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": {},
+  "bundles": { "ml": { "description": "ML" } },
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "reloc-bundle", "source": "acme/manual", "scope": "bundle", "group": "ml" }
+  ]
+}
+EOF
+: >"$NPX_LOG"
+SKILLS_MANIFEST="$reloc_ok_manifest" bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
+grep -qxF -- "$PWD|-y skills remove reloc-bundle -g -y" "$NPX_LOG" || fail "legal bundle relocation did not remove global copy"
+grep -qxF '  allow_implicit_invocation: false # keep' "$HOME/.agents/skills/p3/agents/openai.yaml" || fail "lost block inline comment on policy flag"
+
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'

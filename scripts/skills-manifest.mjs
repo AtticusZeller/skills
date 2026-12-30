@@ -254,6 +254,7 @@ function updateOpenAiYaml(metadata, allow) {
   let firstChildIndent = null;
   let flagIdx = -1;
   let flagKeyToken = "allow_implicit_invocation";
+  let flagComment = "";
   let subBlock = false;
   let subIndent = 0;
   for (let i = policyLineIdx + 1; i < policyEndIdx; i += 1) {
@@ -266,10 +267,11 @@ function updateOpenAiYaml(metadata, allow) {
       subBlock = false;
     }
     if (firstChildIndent === null) firstChildIndent = indent;
-    const childMatch = trimmed.match(/^("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)[ \t]*:/);
+    const childMatch = trimmed.match(/^("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)[ \t]*:[^#]*?([ \t]*#.*)?$/);
     if (indent === firstChildIndent && childMatch) {
       flagIdx = i;
       flagKeyToken = childMatch[1];
+      flagComment = childMatch[2] ?? "";
       break;
     }
     if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
@@ -280,7 +282,7 @@ function updateOpenAiYaml(metadata, allow) {
 
   const pad = " ".repeat(firstChildIndent ?? 2);
   if (flagIdx !== -1) {
-    lines[flagIdx] = `${pad}${flagKeyToken}: ${allow}`;
+    lines[flagIdx] = `${pad}${flagKeyToken}: ${allow}${flagComment}`;
   } else if (!allow) {
     lines.splice(policyLineIdx + 1, 0, `${pad}${setting}`);
   } else {
@@ -581,9 +583,12 @@ switch (command) {
   case "resolve":
     resolveSkills(args);
     break;
-  case "relocated":
-    for (const s of managed) if (s.scope !== "global") console.log(s.name);
+  case "relocated": {
+    const relocated = managed.filter((s) => s.scope !== "global");
+    for (const s of relocated) assertValidAllowImplicit(s);
+    for (const s of relocated) console.log(s.name);
     break;
+  }
   case "apply-invocation":
     if (!args[0] || !["true", "false"].includes(args[1])) usage();
     applyInvocation(args[0], args[1] === "true");
