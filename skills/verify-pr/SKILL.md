@@ -53,4 +53,4 @@ The publisher (Coordinator or solo Lead) edits the existing draft or starts from
 bash <this-skill>/scripts/check-verdict.sh <verdict-file> --post <PR-URL> [--attach <file>#<alt>...]
 ```
 
-For a draft only, pass the file alone. After publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).
+For a draft only, pass the file alone. In solo mode, after publishing, reply in `<= 5` lines (verdict, PR link, runtime outcome, gaps, next action).

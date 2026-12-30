@@ -838,4 +838,118 @@ for mode in independent rebase-carry-forward 'not-applicable (<reason>)' 'blocke
   grep -qF -- "$mode" <<<"$ver_help" || fail "verification-receipt --help missing execution mode: $mode"
 done
 
+
+relay_ok="$tmp/relay-ok.md"
+cat >"$relay_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #48](https://github.com/demo/app/pull/48)｜是否合入 `main`？
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["executor.py (纯逻辑)"]
+```
+
+### 1. 重试策略收口
+- **思路**：改由 `cli.py` 解析配置并传入 `retry_policy.py`，执行器不再读环境变量。
+- **验证**：环境变量设为 99 时指定 `--retries 2` 仍只重试 2 次。
+
+- **风险与缺口**：无发现；未在预发布 Redis 集群实测。
+EOF
+python3 "$handoff" check-relay "$relay_ok" >/dev/null || fail "valid decision relay should pass check-relay"
+
+relay_bad="$tmp/relay-bad.md"
+cat >"$relay_bad" <<'EOF'
+### Missing verdict header
+```mermaid
+flowchart LR
+  A[bad (unquoted)] --> B
+```
+- **验证**：这是一段明显超过七十五个字符上限的超长验证流水账，把所有命令步骤和细节全部堆在一行里用来测试脚本是否能够准确识别超限长度并报错，还夹带 14,320 bytes 和 exit 0 以及 <br> 标签。
+EOF
+rc=0
+python3 "$handoff" check-relay "$relay_bad" >"$tmp/relay-bad.out" 2>"$tmp/relay-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid relay must exit 1, got $rc"
+for pat in "missing \[VERDICT:" "verification bullet too long" "raw byte count" "raw exit 0" "raw HTML" "quote mermaid node labels"; do
+  grep -qE -- "$pat" "$tmp/relay-bad.err" || fail "check-relay missing expected error /$pat/: $(cat "$tmp/relay-bad.err")"
+done
+
+
+relay_code_ok="$tmp/relay-code-ok.md"
+cat >"$relay_code_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #49](https://github.com/demo/app/pull/49)｜是否合入？
+- **思路**：为 `results.css` 补上匹配词 `<span>` 的前景色规则。
+- **验证**：输入搜索词后匹配文本所在 `<span>` 显示为红色。
+EOF
+python3 "$handoff" check-relay "$relay_code_ok" >/dev/null || fail "backticked inline HTML code must pass check-relay"
+
+relay_local="$tmp/relay-local.md"
+cat >"$relay_local" <<'EOF'
+本地重构完成，尚未开 PR。是否发起独立审查？
+- **思路**：`scheduler.py` 删掉三层透传包装，改为直接调用。
+- **验证**：重放相同任务快照，顺序和输出一致。
+EOF
+if python3 "$handoff" check-relay "$relay_local" >/dev/null 2>"$tmp/relay-local.err"; then
+  fail "local-only relay without --local must fail"
+fi
+grep -qF -- "--local" "$tmp/relay-local.err" || fail "missing --local hint: $(cat "$tmp/relay-local.err")"
+python3 "$handoff" check-relay --local "$relay_local" >/dev/null || fail "local-only relay with --local must pass"
+
+relay_edge="$tmp/relay-edge.md"
+cat >"$relay_edge" <<'EOF'
+**[VERDICT: PASS]** · [PR #50](https://github.com/demo/app/pull/50)｜是否合入？
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+- **独立验证**：环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+- **思路**：运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+EOF
+rc=0
+python3 "$handoff" check-relay "$relay_edge" >"$tmp/relay-edge.out" 2>"$tmp/relay-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case relay must fail, got $rc"
+for pat in "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels"; do
+  grep -qF -- "$pat" "$tmp/relay-edge.err" || fail "check-relay edge missing /$pat/: $(cat "$tmp/relay-edge.err")"
+done
+
+
+relay_real_ok="$tmp/relay-real-ok.md"
+cat >"$relay_real_ok" <<'EOF'
+**[VERDICT: PASS]** · [PR #51](https://github.com/demo/app/pull/51)｜是否合入？
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+- **思路**：代理透传上游状态码，不做改写。
+- **验证**：HTTP 404 passed through the proxy unchanged.
+EOF
+python3 "$handoff" check-relay "$relay_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass"
+
+for bad_case in \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n- **思路**：短说明。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n- **思路**：短说明。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **验证**：42 个单元测试通过。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **验证**：42 个测试用例全部通过。\n' \
+  $'**[VERDICT: PASS]** · [PR #52](https://github.com/demo/app/pull/52)\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次导致超时。**\n'; do
+  printf '%s' "$bad_case" >"$tmp/relay-case.md"
+  if python3 "$handoff" check-relay "$tmp/relay-case.md" >/dev/null 2>"$tmp/relay-case.err"; then
+    fail "expected check-relay failure for case: $(head -n 2 "$tmp/relay-case.md")"
+  fi
+done
+
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp/relay-noise.md" <<EOF
+**[VERDICT: PASS]** · [PR #53](https://github.com/demo/app/pull/53)
+- **验证**：$noise_line
+EOF
+  rc=0
+  python3 "$handoff" check-relay "$tmp/relay-noise.md" >/dev/null 2>"$tmp/relay-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "check-relay must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp/relay-noise.err" || fail "check-relay wrong error for ($noise_line): $(cat "$tmp/relay-noise.err")"
+done
+
 printf '[PASS] coordinate handoff.py validation, rendering, --start, and --send wrapper\n'

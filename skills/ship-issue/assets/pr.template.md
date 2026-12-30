@@ -2,9 +2,11 @@ Closes #<issue>
 
 ## Summary
 
-- **Modules & boundaries changed**: <Which existing modules/interfaces changed and what capability shipped.>
-- **Implementation walkthrough**: <Concise explanation of the core design and control/data flow for a human reviewer; add a short diagram only when it clarifies multi-step flow.>
-- **Review focus**: <Key decisions, invariants, or files the human reviewer should inspect first.>
+<Optional: one compact Mermaid diagram (Before vs After or flow, quoted labels) when boundaries, dependencies, or multi-step flow changed. Delete for trivial edits.>
+
+### 1. <Decision topic the reviewer can accept or reject together>
+- **Idea**: <One short sentence: why and before -> after, naming key modules or scripts.>
+- **Verification**: <One short plain-spoken sentence: real scenario and outcome proving it works; omit raw logs, byte/line counts, and routine test counts.>
 
 ## Gates
 
@@ -13,7 +15,7 @@ Closes #<issue>
 
 ## Risks / Not Proven
 
-- <Failed/skipped/narrowed checks, real-hardware runtime left for human verification, anomalies, or paths not exercised; `None.` if clean.>
+- <Only uncovered boundaries, skipped checks, or risks affecting merge; `None.` if clean.>
 
 ## Attention
 

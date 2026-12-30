@@ -278,4 +278,136 @@ run 34 --repo acme/demo || fail "injected metadata issue should pass: $(cat "$tm
 ! grep -qxF -- "branch=evil" "$tmp_dir/out" || fail "injected metadata: unindented branch line"
 grep -qxF -- "  worktree=/wrong" "$tmp_dir/out" || fail "injected metadata: expected indented worktree line"
 
+
+pr_ok="$tmp_dir/pr-ok.md"
+cat >"$pr_ok" <<'EOF'
+## Summary
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["executor.py (pure)"]
+```
+
+### 1. Decouple retry config
+- **Idea**: Parse retry flags in `cli.py` and pass `RetryPolicy` instead of reading env inside `executor.py`.
+- **Verification**: With `JOB_MAX_RETRIES=99`, passing `--retries 2` retried twice instead of 99 times.
+
+## Gates
+
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+
+## Risks / Not Proven
+
+- Staging Redis cluster not exercised.
+EOF
+bash "$script" --check "$pr_ok" >/dev/null || fail "valid PR body should pass --check"
+
+pr_bad="$tmp_dir/pr-bad.md"
+cat >"$pr_bad" <<'EOF'
+## Summary
+- **Verification**: 这是一段刻意拉长超过七十五个字符上限的验证流水账，把所有命令过程和细节全塞在一行里验证硬拦截，同时塞入 42 passed in 3.4s 和 <strong>HTML</strong> 以及 <One short sentence> 占位符。
+## Gates
+- Head SHA: `short`
+EOF
+rc=0
+bash "$script" --check "$pr_bad" >"$tmp_dir/pr-bad.out" 2>"$tmp_dir/pr-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid PR body must exit 1, got $rc"
+for pat in "verification bullet too long" "raw test pass count" "raw HTML" "unfilled template placeholder" "missing required section: ## Risks / Not Proven" "40-char Head SHA" "Repo checks"; do
+  grep -qF -- "$pat" "$tmp_dir/pr-bad.err" || fail "start-task --check missing /$pat/: $(cat "$tmp_dir/pr-bad.err")"
+done
+expect_fail "--check combined with --template" "--template cannot be combined" --template --check "$pr_ok"
+
+
+pr_code_ok="$tmp_dir/pr-code-ok.md"
+cat >"$pr_code_ok" <<'EOF'
+## Summary
+- **Idea**: 为 `results.css` 补上匹配词 `<span>` 的前景色规则，不影响 `start-task.sh <issue>`。
+- **Verification**: 输入搜索词后匹配文本 `<span>` 显示为红色。
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+bash "$script" --check "$pr_code_ok" >/dev/null || fail "valid PR with inline HTML code and <issue> prose must pass"
+
+pr_edge="$tmp_dir/pr-edge.md"
+cat >"$pr_edge" <<'EOF'
+Closes #<issue>
+## Summary
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+- **Verification**: 环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+- **Idea**: 运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef012345678`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+rc=0
+bash "$script" --check "$pr_edge" >"$tmp_dir/pr-edge.out" 2>"$tmp_dir/pr-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case PR body must exit 1, got $rc"
+for pat in "unfilled template placeholder" "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels" "40-char Head SHA"; do
+  grep -qF -- "$pat" "$tmp_dir/pr-edge.err" || fail "start-task --check edge missing /$pat/: $(cat "$tmp_dir/pr-edge.err")"
+done
+expect_fail "--check empty with --template" "non-empty file path" --check "" --template
+expect_fail "--check empty with issue number" "non-empty file path" --check "" 42
+expect_fail "--check whitespace path" "non-empty file path" --check "   " 42
+
+
+pr_real_ok="$tmp_dir/pr-real-ok.md"
+cat >"$pr_real_ok" <<'EOF'
+## Summary
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+- **Idea**: 代理透传上游状态码，不做改写。
+- **Verification**: HTTP 404 passed through the proxy unchanged.
+## Gates
+- Head SHA: `0123456789abcdef0123456789abcdef01234567`
+- Repo checks: `PASS`
+## Risks / Not Proven
+- None.
+EOF
+bash "$script" --check "$pr_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass PR check"
+
+for bad_body in \
+  $'## Summary\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n- **Idea**: 短说明。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n- **Idea**: 短说明。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **Verification**: 42 个单元测试通过。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **Verification**: 42 个测试用例全部通过。\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n' \
+  $'## Summary\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次导致超时。**\n## Gates\n- Head SHA: `0123456789abcdef0123456789abcdef01234567`\n- Repo checks: `PASS`\n## Risks / Not Proven\n- None.\n'; do
+  printf '%s' "$bad_body" >"$tmp_dir/pr-case.md"
+  if bash "$script" --check "$tmp_dir/pr-case.md" >/dev/null 2>"$tmp_dir/pr-case.err"; then
+    fail "expected start-task --check failure for case"
+  fi
+done
+
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp_dir/pr-noise.md" <<EOF
+## Summary
+- **Verification**: $noise_line
+## Gates
+- Head SHA: \`0123456789abcdef0123456789abcdef01234567\`
+- Repo checks: \`PASS\`
+## Risks / Not Proven
+- None.
+EOF
+  rc=0
+  bash "$script" --check "$tmp_dir/pr-noise.md" >/dev/null 2>"$tmp_dir/pr-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "start-task --check must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp_dir/pr-noise.err" || fail "start-task --check wrong error for ($noise_line): $(cat "$tmp_dir/pr-noise.err")"
+done
+
 echo "[OK] start-task.sh"

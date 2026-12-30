@@ -48,15 +48,7 @@ Multi-agent workflow for behavior-preserving structural changes. The contract st
 
 5. **Handle verdict & relay to human (Coordinator)**:
    - On `FAIL`: apply [Coordinator triage](../SKILL.md#3-batch-related-parallel-work--guard-merges); once accepted fixes re-push (or disputed blockers return for recheck), refresh the PR (re-integrating if batched) and resume the Verifier for targeted re-verification.
-   - On `PASS` or `PASS+NOTES`: track split-out bugs, follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) and send the human the `<= 5`-line Refactoring Decision Relay below.
+   - On `PASS` or `PASS+NOTES`: track split-out bugs, follow [verdict publication](../../verify-pr/SKILL.md#3-validate-and-publish-verdict) and send the human the [Decision Relay](../SKILL.md#4-human-decision-relay) covering structure changed, behavior pin, real-artifact equivalence proof, reader-load delta, and kept vs reverted/split items.
    - On `[STOP-THE-LINE]`: resolve blockers before resuming. Ask only for outstanding scope decisions. Update the Issue when applicable.
-
-## Decision Relay (`<= 5` lines)
-
-- Verdict: `[VERDICT: PASS|PASS+NOTES|FAIL]` — `<PR URL>`
-- Structure & Pin: `<structural change shipped; behavior pin held>`
-- Equivalence & Reader Load: `<real-artifact proof; concrete reader-load delta>`
-- Kept / Reverted & Findings: `<what shipped vs reverted/split; findings or None.>`
-- Human Decision: `<Ready to merge | specific choice or extra check>`
 
 Adapted from `pstack/skills/poteto-mode/playbooks/refactoring.md` in [cursor/plugins](https://github.com/cursor/plugins) (MIT License, Copyright (c) 2026 Lauren Tan).

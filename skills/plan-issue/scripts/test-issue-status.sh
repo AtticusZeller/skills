@@ -567,4 +567,143 @@ EOF
 run_case "implementation issue mentioning [RFC] mid-title" 8
 expect_kv "implementation issue mentioning [RFC] mid-title" "next_role=owner"
 
+
+issue_ok="$tmp_dir/issue-ok.md"
+cat >"$issue_ok" <<'EOF'
+## Goal
+
+- **Bug**: `executor.py` reads `JOB_MAX_RETRIES` directly, ignoring explicit `--retries 2`.
+
+## Boundaries
+
+```mermaid
+flowchart LR
+  A["cli.py"] --> B["retry_policy.py"] --> C["executor.py (pure)"]
+```
+
+- Preserve: existing `--retries` flag and default 3 retries.
+- Out of scope: Redis cluster tuning.
+
+## Verification
+
+- 设 `JOB_MAX_RETRIES=99` 并传 `--retries 2`，持续失败任务仅重试 2 次。
+
+## Task: Extract retry policy
+
+- [ ] Move policy object to `retry_policy.py` and pass it from `cli.py`.
+EOF
+bash "$script" --check "$issue_ok" >/dev/null || fail "valid issue draft should pass --check"
+
+issue_bad="$tmp_dir/issue-bad.md"
+cat >"$issue_bad" <<'EOF'
+## Goal
+- **Bug**: 这是一段刻意超过八十个字符上限的超长问题背景描述，故意把所有历史细节、内部实现、堆栈线索、无关配置和排查经过全都堆成一段冗长文字来触发脚本字数拦截，同时夹带 14,320 bytes。
+## Boundaries
+<When module dependencies change>
+## Verification
+- 这也是一段明显超过七十五个字符上限的超长验证步骤描述，故意把测试环境、命令参数、中间输出、预期字段与清理流程全部写进同一句，用来确保脚本严格拦截验证要点超长并报出准确行号，附带 exit 0。
+EOF
+rc=0
+bash "$script" --check "$issue_bad" >"$tmp_dir/iss-bad.out" 2>"$tmp_dir/iss-bad.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "invalid issue draft must exit 1, got $rc"
+for pat in "summary bullet too long" "verification bullet too long" "raw byte count" "raw exit 0" "unfilled template placeholder" "missing required section: ## Task:"; do
+  grep -qF -- "$pat" "$tmp_dir/iss-bad.err" || fail "issue-status --check missing /$pat/: $(cat "$tmp_dir/iss-bad.err")"
+done
+if bash "$script" --template --check "$issue_ok" >/dev/null 2>"$tmp_dir/err"; then
+  fail "--template combined with --check must fail"
+fi
+
+
+issue_code_ok="$tmp_dir/issue-code-ok.md"
+cat >"$issue_code_ok" <<'EOF'
+## Goal
+- **Bug**: 搜索结果不再高亮匹配词，`results.css` 缺少高亮颜色规则。
+## Boundaries
+- 仅修改 `results.css`，保留 `results.html` 匹配标签。
+## Verification
+- 输入搜索词后，匹配文本所在 `<span>` 显示为红色。
+## Task: 恢复搜索高亮
+- [ ] 为 `results.css` 补上匹配词红色前景色。
+EOF
+bash "$script" --check "$issue_code_ok" >/dev/null || fail "valid issue draft with inline <span> code must pass"
+
+issue_edge="$tmp_dir/issue-edge.md"
+cat >"$issue_edge" <<'EOF'
+## Goal
+- **Bug**: 运行 pytest：42 passed，测试日志共计14320字节，<p>布局标签</p>。
+## Boundaries
+```mermaid
+graphical
+  A[cli.py] --> B[executor.py]
+```
+```mermaid
+flowchart LR
+  A[one] --> B[two]
+```
+## Verification
+- 环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传
+  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。
+## Task: <feature slice or bug fix goal>
+- [ ] 补上规则 (`<module/file>`)
+EOF
+rc=0
+bash "$script" --check "$issue_edge" >"$tmp_dir/iss-edge.out" 2>"$tmp_dir/iss-edge.err" || rc=$?
+[[ $rc -eq 1 ]] || fail "edge-case issue draft must exit 1, got $rc"
+for pat in "unfilled template placeholder" "verification bullet too long" "raw test pass count" "raw byte count" "raw HTML layout tag" "at most one mermaid diagram" "unsupported mermaid diagram type" "quote mermaid node labels"; do
+  grep -qF -- "$pat" "$tmp_dir/iss-edge.err" || fail "issue-status --check edge missing /$pat/: $(cat "$tmp_dir/iss-edge.err")"
+done
+for bad_args in "--check '' --template" "--check '' 42" "--check '   ' 42"; do
+  if eval "bash \"\$script\" $bad_args" >/dev/null 2>"$tmp_dir/err"; then
+    fail "empty --check ($bad_args) must fail"
+  fi
+  grep -q "non-empty file path" "$tmp_dir/err" || fail "unexpected error for $bad_args: $(cat "$tmp_dir/err")"
+done
+
+
+issue_real_ok="$tmp_dir/issue-real-ok.md"
+cat >"$issue_real_ok" <<'EOF'
+## Goal
+- **Bug**: 代理改写了上游 404 状态码。
+## Boundaries
+```mermaid
+flowchart LR
+  A["app/users/[id]/page.tsx"] --> B["读取 jobs[0]"] --> C{"是否命中"} --> D("返回")
+```
+## Verification
+- HTTP 404 passed through the proxy unchanged.
+## Task: 保持代理透传 404
+- [ ] 移除 `proxy.py` 中的 404 重写分支。
+EOF
+bash "$script" --check "$issue_real_ok" >/dev/null || fail "quoted bracket/route mermaid and HTTP 404 passed through must pass issue check"
+
+for bad_issue in \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n```mermaid\nflowchart LR\n  A{是否重试} --> B["结束"]\n```\n## Verification\n- 行为一致。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n```mermaid\nflowchart LR\n  A(开始) --> B["结束"]\n```\n## Verification\n- 行为一致。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- 42 个单元测试通过。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- 42 个测试用例全部通过。\n## Task: 修复\n- [ ] 修改。\n' \
+  $'## Goal\n- **Bug**: 短说明。\n## Boundaries\n- 仅改单文件。\n## Verification\n- **环境变量中设定了九十九次重试时，以命令行显式指定的两次为准，并且直接通过执行器传\n  入重试策略时仍然只会重试两次，旧版本会忽略调用方传入的策略并静默地重试九十九次。**\n## Task: 修复\n- [ ] 修改。\n'; do
+  printf '%s' "$bad_issue" >"$tmp_dir/iss-case.md"
+  if bash "$script" --check "$tmp_dir/iss-case.md" >/dev/null 2>"$tmp_dir/iss-case.err"; then
+    fail "expected issue-status --check failure for case"
+  fi
+done
+
+
+for noise_line in 'pytest：42 passed。' "pytest：\`42 passed\`。" 'pytest: 42 passed locally.'; do
+  cat >"$tmp_dir/iss-noise.md" <<EOF
+## Goal
+- **Bug**: 短说明。
+## Boundaries
+- 仅改单文件。
+## Verification
+- $noise_line
+## Task: 修复
+- [ ] 修改。
+EOF
+  rc=0
+  bash "$script" --check "$tmp_dir/iss-noise.md" >/dev/null 2>"$tmp_dir/iss-noise.err" || rc=$?
+  [[ $rc -eq 1 ]] || fail "issue-status --check must reject test count ($noise_line), got $rc"
+  grep -qF -- "raw test pass count" "$tmp_dir/iss-noise.err" || fail "issue-status --check wrong error for ($noise_line): $(cat "$tmp_dir/iss-noise.err")"
+done
+
 echo "[OK] issue-status.sh"

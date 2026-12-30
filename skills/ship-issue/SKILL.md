@@ -34,5 +34,5 @@ Optional repo hooks (skip if absent): `repo-docs` (sync allowlisted docs and che
 
 ## 4. Push, publish PR (solo mode), and answer verification
 
-1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template (`bash <this-skill>/scripts/start-task.sh --template`)—filling `## Summary` as a concise human-review walkthrough (changed modules, core design/flow, and review focus)—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
+1. Push `issue-<N>`. In solo mode, open/update the PR from the verbatim template (`bash <this-skill>/scripts/start-task.sh --template`)—filling `## Summary` by decision topics (optional compact Mermaid diagram for structural/flow changes, plus one-sentence Idea and plain-spoken Verification bullets) and validating it with `bash <this-skill>/scripts/start-task.sh --check <pr-body-file>`—mark ready, rebase onto base if required, babysit CI to green, and refresh `Head SHA` after every push.
 2. On `/verify-pr` findings, use a verified failure on the current inputs as the pre-fix reproduction. Fix the cause, add regression coverage and check the affected paths once on the fixed version. Push and return the delta, head and evidence. Dispute unsupported findings with evidence; escalate contract changes.
