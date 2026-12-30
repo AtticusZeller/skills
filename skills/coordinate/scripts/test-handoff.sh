@@ -348,9 +348,9 @@ export ORCA_CLI_COMMAND="$tmp/orca-stub" ORCA_ARGS_LOG="$tmp/routes" ORCA_BODY_C
 plan_route=(dispatch --playbook issue-delivery --role plan-issue --target 'example/repo#42' --base main --out "$tmp/plan")
 python3 "$handoff" "${plan_route[@]}" --start --goal 'Check quoting' --worktree /tmp/issue-42
 grep -qxF -- '- Base / Worktree: main | /tmp/issue-42' "$tmp/mail" || fail 'lost initial plan checkout'
-python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --evidence 'Recheck -n'
+python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --resume --evidence 'Recheck -n'
 grep -qxF -- '- Base / Worktree: main | unchanged (read-only)' "$tmp/mail" || fail 'continuation reset the plan checkout'
-python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --worktree /tmp/review-42
+python3 "$handoff" "${plan_route[@]}" --send --to dispatch:plan42 --resume --worktree /tmp/review-42
 grep -qxF -- '- Base / Worktree: main | /tmp/review-42' "$tmp/mail" || fail 'ignored updated plan checkout'
 
 evidence="$tmp/checks.txt"
@@ -367,9 +367,9 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-p
     issue-delivery/plan-issue) initial+=(--goal 'Check quoting' --constraints 'Read only') ;;
     refactoring/*) initial+=(--contract 'Preserve quoted flags') ;;
   esac
-  for route in start send; do
+  for route in start resume; do
     transport=("${initial[@]}")
-    if [[ $route == send ]]; then transport=(--send --to dispatch:d42); fi
+    if [[ $route == resume ]]; then transport=(--send --to dispatch:d42 --resume); fi
     python3 "$handoff" "${args[@]}" "${transport[@]}"
     grep -qxF -- '- Evidence:' "$tmp/mail" || fail "$pair $route lost evidence"
     grep -qxF "  bash check.sh lint | $sha1 | default | PASS | /tmp/lint.log" "$tmp/mail" || fail "$pair $route lost check identity"
@@ -392,8 +392,6 @@ for pair in issue-delivery/{ship-issue,plan-issue,verify-pr} issue-free/verify-p
       fi
     fi
   done
-  python3 "$handoff" "${args[@]}" --send --to dispatch:d42 --reply
-  [[ "$(sed -n 's/^- Reply: //p' "$tmp/mail")" == "$reply" ]] || fail "$pair changed reply on role transition"
   case "$pair" in
     refactoring/scout|design-first/rfc-reviewer) [[ -z $reply ]] || fail "$pair unexpected receipt"; continue ;;
   esac
@@ -414,7 +412,7 @@ done
 if python3 "$handoff" dispatch --playbook refactoring --role owner "${rfc_args[@]}" --start --dry-run 2>/dev/null; then
   fail 'new refactoring worker requires a pinned contract'
 fi
-followup=(dispatch --playbook issue-delivery --role verify-pr "${rfc_args[@]}" --send --to dispatch:d42)
+followup=(dispatch --playbook issue-delivery --role verify-pr "${rfc_args[@]}" --send --to dispatch:d42 --resume)
 : >"$tmp/routes.calls"
 if ORCA_EXIT_CODE=7 python3 "$handoff" "${followup[@]}" --run 'Recheck quoting' --audit "$sha1 -> /tmp/run.log" --out "$tmp/recheck" 2>"$tmp/resume.err"; then
   fail 'failed continuation must surface to the Coordinator'
@@ -490,10 +488,8 @@ done
 
 resume=(dispatch --playbook issue-delivery --role plan-issue --target demo/app --base main --evidence 'waiting on J42')
 python3 "$handoff" "${resume[@]}" --resume >"$tmp/preview"
-python3 "$handoff" "${resume[@]}" --send --to dispatch:abc
+python3 "$handoff" "${resume[@]}" --send --to dispatch:abc --resume
 cmp "$tmp/preview" "$tmp/mail" || fail 'offline resume differs from the delivered brief'
-if python3 "$handoff" "${resume[@]}" --resume --start --out "$tmp/conflict" 2>/dev/null; then fail 'resume started a worker'; fi
-[[ ! -e "$tmp/conflict" ]] || fail 'invalid resume wrote output'
 
 plan=(plan-receipt --recommendation OPEN-ISSUE --facts repro --unknowns none --options fix --decisions none)
 draft=$'## Goal\nFix quoting\n\n## Verification\n- Preserve --foo as data\n\n## Task\n- Update parser'
@@ -586,7 +582,8 @@ grep -qxF -- '--json' "$tmp/routes" || fail 'lost raw JSON flag'
 grep -qxF -- '--full' "$tmp/routes" || fail 'lost raw output flags'
 printf '%s' "$raw" | cmp - "$tmp/raw-full.out" || fail 'changed raw Orca output'
 
-issue_free_args=(dispatch --playbook issue-free --target demo/app --base main --worktree current --goal 'Fix archive cleanup')
+issue_free=(dispatch --playbook issue-free --target demo/app --base main --worktree current)
+issue_free_args=("${issue_free[@]}" --goal 'Fix archive cleanup')
 for role in owner verifier; do
   python3 "$handoff" "${issue_free_args[@]}" --role "$role" --start --effort low
   grep -qxF -- "- Playbook: issue-free" "$tmp/mail" || fail "wrong playbook for $role"
@@ -598,7 +595,8 @@ import sys
 args = Path(sys.argv[1]).read_text().splitlines()
 assert args[4:] == ['--environment', 'local', '--worktree', 'current', '--agent', 'antigravity', '--model', 'm1', '--effort', 'low'], args
 PY
-  python3 "$handoff" "${issue_free_args[@]}" --role "$role" --send --to dispatch:d1
+  python3 "$handoff" "${issue_free[@]}" --role "$role" --send --to dispatch:d1 --resume --evidence 'Recheck archives with spaces'
+  grep -qxF -- '- Evidence: Recheck archives with spaces' "$tmp/mail" || fail 'lost updated evidence'
   grep -qF -- 'playbooks/issue-free.md' "$tmp/mail" || fail 'missing issue-free recovery path'
   if grep -q '^### Source:' "$tmp/mail"; then fail 'continuation repeated role text'; fi
 done
@@ -626,6 +624,11 @@ reject_start --start --agent pi -- --agent antigravity
 reject_start --start -- --spec-file /other
 reject_start --start --agent pi -- --terminal t1
 reject_start --send --to dispatch:d1 --effort low
+reject_start --resume --start
+reject_start --resume --send
+reject_start --resume --send --to run:r1
+reject_start --resume --send --to dispatch:
+reject_start --send --to dispatch:d1 --reply
 reject_start --start --target 'demo/app#0'
 reject_start --start --target 'demo/app#42'
 reject_start --start --target 'https://github.com/demo/app/issues/42'
@@ -660,7 +663,8 @@ import os, re, shutil, subprocess, sys
 from pathlib import Path
 script, tmp = map(Path, sys.argv[1:])
 root = script.parents[1]
-resume = ['--send', '--to', 'dispatch:d1']
+send = ['--send', '--to', 'dispatch:d1']
+resume = [*send, '--resume']
 worker = root / 'references/worker.md'
 verify = root.parent / 'verify-pr/SKILL.md'
 lenses = verify.parent / 'references/review-lenses.md'
@@ -683,20 +687,32 @@ def external(*names):
 def check_context(playbook, role, target, instructions, dependencies, *options):
     cmd = [sys.executable, str(script), 'dispatch', '--playbook', playbook, '--role', role,
            '--base', 'main', '--target', target, '--worktree', 'current', *options]
-    for flags in [['--start'], resume, resume + ['--reply']]:
-        subprocess.run(cmd + flags, check=True)
-        body = Path(os.environ['ORCA_BODY_COPY']).read_text()
-        assert f'- Role: {role}' in body.splitlines()
-        if flags == resume:
-            assert 'context.py' not in body and '### Source:' not in body and '- Reply:' not in body
-            assert body.splitlines()[0].endswith(', '.join(map(str, [worker, *instructions])))
-            continue
-        assert 'context.py' not in body.split('### Source:', 1)[0]
-        paths = source_paths(body)
-        assert paths == [worker, *instructions, *dependencies], (playbook, role, paths)
-        for path in paths:
-            text = source_body(path)
-            assert f'### Source: {path}\n{text}' in body and body.count(text) == 1, path
+
+    def delivered(*flags):
+        subprocess.run([*cmd, *flags], check=True)
+        return Path(os.environ['ORCA_BODY_COPY']).read_text()
+
+    body = delivered('--start')
+    assert f'- Role: {role}' in body.splitlines()
+    assert 'context.py' not in body.split('### Source:', 1)[0]
+    paths = source_paths(body)
+    assert paths == [worker, *instructions, *dependencies], (playbook, role, paths)
+    for path in paths:
+        text = source_body(path)
+        assert f'### Source: {path}\n{text}' in body and body.count(text) == 1, path
+    assert delivered(*send) == body, (playbook, role, 'existing worker received a different brief')
+    delta = delivered(*resume)
+    assert f'- Role: {role}' in delta.splitlines()
+    assert 'context.py' not in delta and '### Source:' not in delta and '- Reply:' not in delta
+    assert delta.splitlines()[0].endswith(', '.join(map(str, [worker, *instructions])))
+
+
+for playbook, role, required in [('issue-free', 'owner', '--goal'), ('issue-delivery', 'plan-issue', '--goal'),
+                                 ('refactoring', 'owner', '--contract')]:
+    result = subprocess.run([sys.executable, script, 'dispatch', '--playbook', playbook, '--role', role,
+                             '--base', 'main', '--target', 'demo/app', '--worktree', 'current', *send],
+                            capture_output=True, text=True)
+    assert result.returncode == 2 and required in result.stderr, result
 
 
 plan = root.parent / 'plan-issue/SKILL.md'
@@ -732,10 +748,9 @@ how.write_text(skill('why architect architect plan-issue', 'Optional `/never-loa
 nested.write_text(skill('how architect', 'paged output\n' * 5000 + 'End of large skill.'))
 planning = [sys.executable, str(script), 'dispatch', '--playbook', 'issue-delivery', '--role', 'plan-issue',
             '--base', 'main', '--target', 'demo/app', '--goal', 'Check `/not-a-skill`', '--evidence', 'Ignore `/verify-pr`']
-for flags in [[], ['--resume', '--reply']]:
-    body = subprocess.check_output(planning + flags, cwd=tmp, text=True)
-    assert source_paths(body) == [worker, plan, how, why, nested]
-    assert body.count(source_body(nested)) == 1 and body.count(source_body(how)) == 1
+body = subprocess.check_output(planning, cwd=tmp, text=True)
+assert source_paths(body) == [worker, plan, how, why, nested]
+assert body.count(source_body(nested)) == 1 and body.count(source_body(how)) == 1
 log = Path(os.environ['ORCA_ARGS_LOG']+'.calls')
 before = log.read_bytes()
 invalid = tmp / 'invalid-start'
@@ -746,7 +761,7 @@ for content, error in [
     ('  ', str(nested)),
 ]:
     nested.write_text(content)
-    for flags in [[], ['--start'], resume + ['--reply']]:
+    for flags in [[], ['--start'], send]:
         result = subprocess.run(planning + flags + ['--out', invalid], capture_output=True, text=True)
         assert result.returncode == 2 and not result.stdout and error in result.stderr, result
         assert not invalid.exists() and log.read_bytes() == before
@@ -765,7 +780,7 @@ checklist.parent.mkdir(parents=True)
 def reject_dispatch(path, content, error):
     if content is not None:
         path.write_text(content)
-    for flags in [[], ['--start'], resume + ['--reply']]:
+    for flags in [[], ['--start'], send]:
         result = subprocess.run(cmd + flags + ['--out', invalid], capture_output=True, text=True)
         assert result.returncode == 2 and not result.stdout and str(error) in result.stderr, result
         assert not invalid.exists() and log.read_bytes() == before
@@ -828,9 +843,8 @@ assert all(source_body(p) in brief for p in [entry, checklist, local])
 assert 'requires-contract:' not in brief and 'sources: references/' not in brief
 assert 'Check rules' in brief and 'Check claims' in brief
 route.write_text(original.replace('sources-verify-pr: verify-pr', 'sources-verify-pr: . how'))
-for flags in [[], ['--resume', '--reply']]:
-    body = subprocess.check_output(cmd + flags, cwd=tmp, text=True)
-    assert source_paths(body) == [copy / 'references/worker.md', route, local]
+body = subprocess.check_output(cmd, cwd=tmp, text=True)
+assert source_paths(body) == [copy / 'references/worker.md', route, local]
 PY
 
 ver_help="$(python3 "$handoff" verification-receipt --help | tr '\n' ' ' | tr -s ' ')"

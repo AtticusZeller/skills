@@ -159,12 +159,13 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     target = read_value(args.target, "target")
     base = read_value(args.base, "base")
-    if args.resume and (args.start or args.send):
-        die("--resume is for rendering only; --send --to dispatch:<id> already resumes")
-    continuing = args.resume or (args.send and args.to and args.to.startswith("dispatch:"))
+    if args.resume and args.start:
+        die("--resume cannot start a new worker")
+    if args.resume and args.send and not re.fullmatch(r"dispatch:\S+", args.to or ""):
+        die("--resume with --send requires --to dispatch:<id>")
 
     if role == "plan-issue":
-        default = "unchanged (read-only)" if continuing else DEFAULT_PLAN_WORKTREE
+        default = "unchanged (read-only)" if args.resume else DEFAULT_PLAN_WORKTREE
         worktree = read_value(args.worktree, "worktree", required=False, default=default)
     else:
         worktree = read_value(args.worktree, "worktree")
@@ -194,7 +195,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
 
     def field(option: str, label: str, *, required: bool = False) -> None:
         raw = getattr(args, option)
-        if continuing and raw is None:
+        if args.resume and raw is None:
             return
         value = read_value(raw, option, required=required, default="None.")
         lines.append(format_field(label, value))
@@ -215,13 +216,13 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         field("contract", "Pinned Contract & Target Shape", required=True)
         field("overrides", "Out of Scope / Overrides")
     elif role == "verify-pr":
-        if not continuing or args.overrides or args.run or args.audit:
+        if not args.resume or args.overrides or args.run or args.audit:
             extra = read_value(args.overrides, "overrides", required=False)
             lines.append(f"- Overrides: {extra}" if extra else "- Overrides:")
-        if not continuing or args.run:
+        if not args.resume or args.run:
             run = read_value(args.run, "run", required=False, default=DEFAULT_VERIFY_RUN_CLUES)
             lines.append(f"  - Run Clues: {run}")
-        if not continuing or args.audit:
+        if not args.resume or args.audit:
             audit = read_value(args.audit, "audit", required=False, default="None.")
             lines.append(f"  - Audit: {audit}")
     else:
@@ -233,7 +234,7 @@ def render_dispatch(args: argparse.Namespace) -> tuple[str, str, str, str | None
         field("overrides", "Overrides")
 
     files = worker_sources(playbook, role)
-    if not continuing or args.reply:
+    if not args.resume:
         kickoff = "Follow the worker contract and assigned role. Use attached skills only for applicable steps. Resolve links from each source."
         lines.extend("\n" + block for block in context_blocks(files, role))
         reply = reply_template(playbook, role)
@@ -442,7 +443,8 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=f"Playbooks and roles:\n{roles}",
         epilog=(
-            "Continue: --send --to dispatch:<id> (omit unchanged optional brief fields)\n"
+            "Full brief: --start or --send --to dispatch:<id> (includes role instructions)\n"
+            "Same-task update: --send --to dispatch:<id> --resume (omit unchanged fields)\n"
             "Start locally: --start [--agent <id>] [--model <id>] [--effort <level>]\n"
             "Use an installed Orca ID (e.g. antigravity for AgY, pi or codex). Flags after --\n"
             "go to Orca; --worktree before -- only describes the checkout in the brief.\n"
@@ -459,18 +461,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_disp.add_argument("--base", required=True)
     p_disp.add_argument("--worktree", help="Required except for issue-delivery/plan-issue")
-    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required on plan-issue or issue-free kickoff")
+    p_disp.add_argument("--goal", help="For read-only investigation use issue-delivery/plan-issue. Required for plan-issue or issue-free unless resuming")
     p_disp.add_argument("--constraints", help="Constraints, non-goals, and auth scope for plan-issue or issue-free")
     p_disp.add_argument(
         "--evidence", help="Selected checks only: scope, inputs, revision, environment, executor, state, artifact"
     )
-    p_disp.add_argument("--deltas", help="Scope changes since the plan receipt for ship-issue resume")
+    p_disp.add_argument("--deltas", help="Scope changes since the plan receipt for ship-issue")
     p_disp.add_argument("--run", help="Optional verification clues for issue-delivery/verify-pr")
     p_disp.add_argument("--audit", help="Owner runtime head_sha and artifact paths for issue-delivery/verify-pr")
-    p_disp.add_argument("--contract", help="Required on refactoring kickoff; omit if unchanged on continuation")
+    p_disp.add_argument("--contract", help="Required for refactoring unless resuming")
     p_disp.add_argument("--overrides", help="Extra constraints or out-of-scope notes")
-    p_disp.add_argument("--resume", action="store_true", help="Render a continuation without Orca")
-    p_disp.add_argument("--reply", action="store_true", help="Reattach required instructions and the reply template on role change or context loss")
+    p_disp.add_argument("--resume", action="store_true", help="Render or send a same-task update with instruction paths instead of full text")
     p_disp.add_argument("--start", action="store_true", help="Start worker via Orca orchestration worker-start")
     add_common_output_args(p_disp)
 
