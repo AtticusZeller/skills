@@ -415,7 +415,7 @@ if [[ -z "$branch" ]]; then
 else
   [[ ! "$branch" =~ ^issue-[0-9]+$ ]] || die "pass the issue number instead of --branch $branch"
   separator=-
-  if [[ -d "$opt_dir" ]]; then separator='[-/]'; fi
+  if [[ -n "$opt_dir" ]]; then separator='[-/]'; fi
   [[ "$branch" =~ ^[a-z]+${separator}[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] ||
     die "invalid branch name: $branch; use type-feature-slug"
   if [[ -n "$issue" ]]; then
@@ -551,7 +551,7 @@ if git -C "$parent" rev-parse --git-dir >/dev/null 2>&1; then
   die "$worktree is inside a Git checkout; pass --dir with a separate location"
 fi
 
-if [[ -e "$worktree" ]]; then
+if [[ "$branch" == */* || -e "$worktree" ]]; then
   root="$(git -C "$worktree" rev-parse --show-toplevel 2>/dev/null)" || die "$worktree is not a worktree"
   common="$(git rev-parse --path-format=absolute --git-common-dir)"
   target_common="$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)"

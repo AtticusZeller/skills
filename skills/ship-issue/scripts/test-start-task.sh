@@ -205,7 +205,7 @@ expect_kv legacy "worktree=$legacy"
 git -C "$repo" worktree add -q -b sandbox "$HOME/worktrees/demo/sandbox" HEAD
 expect_fail "slash in new name" "invalid branch" --branch sandbox/hotfix
 expect_fail "slash in new Issue name" "invalid branch" 42 --branch feat/release-42
-expect_fail "slash in new assigned branch" "invalid branch" --branch fix/hotfix --dir "$tmp_dir/proposed"
+expect_fail "slash in new assigned branch" "not a worktree" --branch fix/hotfix --dir "$tmp_dir/proposed"
 [[ ! -e "$tmp_dir/proposed" ]] || fail "created non-flat assigned branch"
 [[ -z "$(git -C "$HOME/worktrees/demo/sandbox" status --porcelain)" ]] || fail "nested default changed parent"
 
@@ -213,6 +213,16 @@ old_topic="$HOME/worktrees/demo/fix/current-task"
 git -C "$repo" worktree add -q -b fix/current-task "$old_topic" HEAD
 run --branch fix/current-task --dir "$old_topic" || fail "assigned existing branch: $(cat "$tmp_dir/err")"
 expect_kv "assigned existing branch" "worktree=$old_topic"
+literal_home='~'
+home_relative="$literal_home/worktrees/demo/fix/current-task"
+run --branch fix/current-task --dir "$home_relative" || fail "home-relative checkout: $(cat "$tmp_dir/err")"
+expect_kv "home-relative checkout" "worktree=$old_topic"
+
+proposed="$literal_home/worktrees/demo/fix/proposed"
+mkdir -p "$repo/$proposed"
+expect_fail "literal tilde is not the target" "not a worktree" --branch fix/proposed --dir "$proposed"
+[[ ! -e "$HOME/worktrees/demo/fix/proposed" ]] || fail "created home-relative slash checkout"
+if git -C "$repo" show-ref --quiet --verify refs/heads/fix/proposed; then fail "created slash branch"; fi
 
 touch_issue 42 acme_demo 'Release'
 run 42 --branch feat-release-42 || fail "release: $(cat "$tmp_dir/err")"
