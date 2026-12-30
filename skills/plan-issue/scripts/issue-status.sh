@@ -459,9 +459,9 @@ GRAPHQL
       end;
     .data.repository
     | (.issue.closedByPullRequestsReferences.nodes
-       | map(select((.repository.nameWithOwner | ascii_downcase) == ($repo | ascii_downcase)))) as $linked
-    | if ($linked | length) > 0 then $linked else .legacy.nodes end
-    | max_by([rank, (.updatedAt // ""), .number]) | .number // ""
+       | map(select((.repository.nameWithOwner | ascii_downcase) == ($repo | ascii_downcase))
+             | .linked = true)) + .legacy.nodes
+    | max_by([rank, .linked, (.updatedAt // ""), .number]) | .number // ""
   ' <<<"$pr_list_json")"
 fi
 

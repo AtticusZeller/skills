@@ -117,11 +117,23 @@ write_fixture "acme_demo-prlist-issue-1.json" <<'EOF'
 [{"number":89,"state":"OPEN","updatedAt":"2026-12-01T02:20:00Z"}]
 EOF
 write_fixture "acme_demo-pr-42.json" <<EOF
-{"number":42,"state":"OPEN","headRefName":"fix/archive-cleanup-1","headRefOid":"$sha1","isDraft":false}
+{"number":42,"state":"OPEN","headRefName":"fix-archive-cleanup-1","headRefOid":"$sha1","isDraft":false}
 EOF
 run_case "linked feature branch" 1
 expect_kv "linked feature branch" "pr_number=42"
 expect_kv "linked feature branch" "next_role=verifier"
+
+write_fixture "acme_demo-pr-89.json" <<EOF
+{"number":89,"state":"OPEN","headRefName":"issue-1","headRefOid":"$sha2","isDraft":false}
+EOF
+for state in CLOSED MERGED; do
+  write_fixture "acme_demo-linked-1.json" <<EOF
+[{"number":42,"state":"$state","repository":{"nameWithOwner":"acme/demo"}}]
+EOF
+  run_case "active legacy vs $state link" 1
+  expect_kv "active legacy vs $state link" "pr_number=89"
+  expect_kv "active legacy vs $state link" "next_role=verifier"
+done
 
 write_fixture "acme_demo-issue-10.json" <<'EOF'
 {"number":10,"comments":[]}
