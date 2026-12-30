@@ -177,7 +177,6 @@ fi
 relocated_list="$("${manifest_cli[@]}" relocated)"
 global_rows="$("${manifest_cli[@]}" installs global)"
 skillset_groups="$("${manifest_cli[@]}" skillsets)"
-"${manifest_cli[@]}" installs skillset >/dev/null
 
 while IFS= read -r name; do
   [[ -n "$name" ]] || continue
