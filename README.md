@@ -27,7 +27,9 @@ bash scripts/install-skills.sh --dry-run
 bash scripts/install-skills.sh
 ```
 
-To update everything, run `git pull` and `bash scripts/install-skills.sh`. For small edits to personal skills, sync only those skills without reinstalling third-party repos or Context7: `bash scripts/install-skills.sh --skill <name>` or `bash scripts/install-skills.sh --changed [--base main]`. Run `npx skills update -g` to update global third-party skills.
+To update everything, run `git pull` and `bash scripts/install-skills.sh`. For small edits to personal skills, sync only those skills without reinstalling third-party repos or Context7: `bash scripts/install-skills.sh --skill <name>` or `bash scripts/install-skills.sh --changed [--base main]`.
+
+用 `bash scripts/install-skills.sh --skill cloudflare --skill cf-cli` 更新这两个仅限手动调用的技能。直接运行 `npx skills update -g` 可能覆盖仓库设置的触发方式。
 
 List the bundles or install `ml` in a project. Without `--target`, the installer uses the current directory.
 

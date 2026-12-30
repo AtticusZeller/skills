@@ -13,6 +13,15 @@ bash "$installer" --config-dir "$target"
 for file in minimal.config.toml minimal-instructions.md; do
   cmp "${assets_dir}/codex/${file}" "${target}/${file}"
 done
+uv run --python 3.12 python - "$target/minimal.config.toml" <<'PY'
+import sys
+import tomllib
+
+with open(sys.argv[1], "rb") as f:
+    profile = tomllib.load(f)
+assert profile["model"] == "gpt-6.3-astra"
+assert profile["model_context_window"] == 600000
+PY
 bash "$installer" --config-dir "$target"
 for file in minimal.config.toml minimal-instructions.md; do
   cmp "${assets_dir}/codex/${file}" "${target}/${file}"

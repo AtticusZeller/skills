@@ -53,6 +53,8 @@
     { "name": "principle-model-the-domain", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
     { "name": "principle-sequence-verifiable-units", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
     { "name": "principle-prove-it-works", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
+    { "name": "cf-cli", "source": "cloudflare/skills", "scope": "global", "allow_implicit": false },
+    { "name": "cloudflare", "source": "cloudflare/skills", "scope": "global", "allow_implicit": false },
     { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
     { "name": "wandb-primary", "source": "wandb/skills", "scope": "bundle", "group": "ml" },
 

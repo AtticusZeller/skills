@@ -2,7 +2,7 @@
 // Reads manifests/skills.json for the install scripts and prints tab-separated rows.
 // Empty fields print as "-" because bash `read` collapses consecutive tabs.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,7 +19,8 @@ function usage() {
                      <group>\\t<source>\\t<skill,skill> per install command
   resolve <skill...> <scope>\\t<group>\\t<source>\\t<skill,skill> for selected skills
   relocated          managed skills whose scope is not global
-  allow-implicit     managed global skills whose installed manual-only flag is cleared
+  apply-invocation <skill,skill> <dry-run>
+                     apply global invocation overrides to installed skills
   skillsets          skillset group names
   members <group>    skills in one skillset or bundle
   bundles            <bundle>\\t<description>\\t<skill,skill>
@@ -113,6 +114,50 @@ const POSIX_ROOT_DIRS = new Set([
   "var",
 ]);
 
+function frontmatterFromText(text) {
+  const match = text.match(/^---\n([\s\S]*?)\n---/);
+  return match ? match[1] : "";
+}
+
+function applyInvocation(names, dryRun) {
+  const selected = new Set(names.split(","));
+  for (const skill of managed) {
+    if (skill.scope !== "global" || !selected.has(skill.name) || skill.allow_implicit === undefined) continue;
+    const allow = skill.allow_implicit;
+    const dir = join(process.env.HOME, ".agents", "skills", skill.name);
+    if (dryRun) {
+      console.log(`+ allow_implicit=${allow} ${dir}`);
+      continue;
+    }
+
+    const file = join(dir, "SKILL.md");
+    const raw = readFileSync(file, "utf8");
+    const fm = frontmatterFromText(raw);
+    if (!fm) throw new Error(`Missing frontmatter: ${file}`);
+    const fields = fm.split("\n").filter((line) => !line.startsWith("disable-model-invocation:"));
+    if (!allow) fields.push("disable-model-invocation: true");
+    const next = raw.replace(fm, () => fields.join("\n"));
+    if (next !== raw) writeFileSync(file, next);
+
+    const yaml = join(dir, "agents", "openai.yaml");
+    const metadata = existsSync(yaml) ? readFileSync(yaml, "utf8") : "";
+    const flag = /^( +)allow_implicit_invocation:.*$/m;
+    const policy = /^policy:[ \t]*(?:#.*)?$/m;
+    const setting = `allow_implicit_invocation: ${allow}`;
+    let updated = metadata;
+    if (flag.test(metadata)) {
+      updated = metadata.replace(flag, `$1${setting}`);
+    } else if (!allow && policy.test(metadata)) {
+      updated = metadata.replace(policy, `$&\n  ${setting}`);
+    } else if (!allow) {
+      updated = metadata.replace(/([^\n])$/, "$1\n") + `policy:\n  ${setting}\n`;
+    }
+    if (updated !== metadata) {
+      mkdirSync(dirname(yaml), { recursive: true });
+      writeFileSync(yaml, updated);
+    }
+  }
+}
 function countLines(text) {
   const normalized = text.replace(/\r\n/g, "\n");
   if (normalized.length === 0) return 0;
@@ -168,7 +213,7 @@ function check(root) {
     if (s.allow_implicit !== undefined) {
       if (typeof s.allow_implicit !== "boolean") {
         errors.push(`${s.name}: allow_implicit must be a boolean`);
-      } else if (s.allow_implicit && (s.source === "personal" || s.source === "external-managed" || s.scope !== "global")) {
+      } else if (s.source === "personal" || s.source === "external-managed" || s.scope !== "global") {
         errors.push(`${s.name}: allow_implicit is only supported for third-party global skills`);
       }
     }
@@ -381,8 +426,9 @@ switch (command) {
   case "relocated":
     for (const s of managed) if (s.scope !== "global") console.log(s.name);
     break;
-  case "allow-implicit":
-    for (const s of managed) if (s.scope === "global" && s.allow_implicit === true) console.log(s.name);
+  case "apply-invocation":
+    if (!args[0] || !["true", "false"].includes(args[1])) usage();
+    applyInvocation(args[0], args[1] === "true");
     break;
   case "skillsets":
     for (const name of Object.keys(manifest.skillsets ?? {})) console.log(name);

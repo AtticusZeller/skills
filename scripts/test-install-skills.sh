@@ -168,7 +168,9 @@ cat >"$SKILLS_MANIFEST" <<'EOF'
   "version": 2,
   "skills": [
     { "name": "p1", "source": "acme/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "p2", "source": "acme/plugins", "scope": "global" }
+    { "name": "p2", "source": "acme/plugins", "scope": "global" },
+    { "name": "p3", "source": "acme/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "p4", "source": "acme/plugins", "scope": "global", "allow_implicit": false }
   ]
 }
 EOF
@@ -183,5 +185,26 @@ bash "$repo_root/scripts/install-skills.sh" --skill p1 --skill p2 >/dev/null
 if grep -q 'disable-model-invocation' "$HOME/.claude/skills/p1/SKILL.md"; then fail "allow_implicit left disable-model-invocation on p1"; fi
 grep -q 'allow_implicit_invocation: true' "$HOME/.agents/skills/p1/agents/openai.yaml" || fail "allow_implicit did not flip openai.yaml"
 grep -q 'disable-model-invocation: true' "$HOME/.agents/skills/p2/SKILL.md" || fail "non-allow_implicit skill p2 was modified"
+
+manual="$HOME/.agents/skills/p3"
+existing="$HOME/.agents/skills/p4"
+mkdir -p "$manual" "$existing/agents"
+printf -- '---\nname: p3\ndescription: d\n---\nbody\n' >"$manual/SKILL.md"
+printf -- '---\nname: p4\ndescription: d\ndisable-model-invocation: false\n---\nbody\n' >"$existing/SKILL.md"
+printf 'interface:\n  display_name: Keep\npolicy:\n  allow_implicit_invocation: true\n' >"$existing/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 --dry-run >/dev/null
+[[ ! -e "$manual/agents" ]] || fail "dry run created Codex policy"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx 'disable-model-invocation: true' "$manual/SKILL.md" || fail "manual skill still auto-invocable"
+grep -qx '  allow_implicit_invocation: false' "$manual/agents/openai.yaml" || fail "missing Codex policy"
+grep -qx 'disable-model-invocation: false' "$existing/SKILL.md" || fail "modified unselected skill"
+bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
+for dir in "$manual" "$existing"; do
+  [[ "$(grep -c '^disable-model-invocation:' "$dir/SKILL.md")" == 1 ]] || fail "duplicate manual flags"
+  grep -qx 'disable-model-invocation: true' "$dir/SKILL.md" || fail "manual flag not set"
+  [[ "$(grep -c '^policy:' "$dir/agents/openai.yaml")" == 1 ]] || fail "duplicate Codex policy"
+  grep -qx '  allow_implicit_invocation: false' "$dir/agents/openai.yaml" || fail "Codex policy not set"
+done
+grep -qx '  display_name: Keep' "$existing/agents/openai.yaml" || fail "lost Codex metadata"
 
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'
