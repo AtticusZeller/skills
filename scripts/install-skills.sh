@@ -174,31 +174,42 @@ if [[ "$changed_only" == true || ${#selected_skills[@]} -gt 0 ]]; then
   exit 0
 fi
 
-while read -r name; do
+relocated_list="$("${manifest_cli[@]}" relocated)"
+global_rows="$("${manifest_cli[@]}" installs global)"
+skillset_groups="$("${manifest_cli[@]}" skillsets)"
+
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
   if [[ -e "$HOME/.agents/skills/$name" || -e "$HOME/.claude/skills/$name" || -e "$HOME/.gemini/config/skills/$name" ]]; then
     run_cmd npx -y skills remove "$name" -g -y
   fi
-done < <("${manifest_cli[@]}" relocated)
+done <<<"$relocated_list"
 
 while IFS=$'\t' read -r _ source names; do
+  [[ -n "$source" ]] || continue
   add_args "$source" "$names"
   run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
   "${manifest_cli[@]}" apply-invocation "$names" "$dry_run"
-done < <("${manifest_cli[@]}" installs global)
+done <<<"$global_rows"
 
-while read -r group; do
+while IFS= read -r group; do
+  [[ -n "$group" ]] || continue
   dir="$skillsets_dir/$group"
   if [[ -f "$dir/skills-lock.json" ]]; then
     members="$("${manifest_cli[@]}" members "$group")"
-    while read -r name; do
+    locked_names="$(lock_names "$dir/skills-lock.json")"
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
       grep -qxF "$name" <<<"$members" || run_in "$dir" npx -y skills remove "$name" -y
-    done < <(lock_names "$dir/skills-lock.json")
+    done <<<"$locked_names"
   fi
+  skillset_rows="$("${manifest_cli[@]}" installs skillset "$group")"
   while IFS=$'\t' read -r _ source names; do
+    [[ -n "$source" ]] || continue
     add_args "$source" "$names"
     run_in "$dir" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
-  done < <("${manifest_cli[@]}" installs skillset "$group")
-done < <("${manifest_cli[@]}" skillsets)
+  done <<<"$skillset_rows"
+done <<<"$skillset_groups"
 
 if [[ "$run_context7" == true ]]; then
   run_cmd bash "$repo_root/scripts/setup-context7.sh"

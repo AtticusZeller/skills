@@ -207,4 +207,54 @@ for dir in "$manual" "$existing"; do
 done
 grep -qx '  display_name: Keep' "$existing/agents/openai.yaml" || fail "lost Codex metadata"
 
+
+# Regression: malformed manifest fails fast in both --dry-run and --skip-context7-setup
+bad_json="$tmp_dir/malformed.json"
+printf '{not valid json\n' >"$bad_json"
+for flag in --dry-run --skip-context7-setup; do
+  if SKILLS_MANIFEST="$bad_json" bash "$repo_root/scripts/install-skills.sh" "$flag" >/dev/null 2>"$tmp_dir/bad.err"; then
+    fail "malformed manifest must fail under $flag"
+  fi
+done
+
+# Regression: invalid allow_implicit (personal source or non-boolean) fails before mutating installed files
+for bad_entry in \
+  '{"name":"p1","source":"personal","scope":"global","allow_implicit":false}' \
+  '{"name":"p3","source":"acme/manual","scope":"global","allow_implicit":"false"}'; do
+  bad_manifest="$tmp_dir/bad-allow.json"
+  printf '{"version":2,"skillsets":{},"bundles":{},"skills":[%s]}\n' "$bad_entry" >"$bad_manifest"
+  target_name="$(node -e 'console.log(JSON.parse(process.argv[1]).name)' "$bad_entry")"
+  target_dir="$HOME/.agents/skills/$target_name"
+  mkdir -p "$target_dir/agents"
+  printf -- '---\nname: %s\n---\nbody\n' "$target_name" >"$target_dir/SKILL.md"
+  printf 'policy:\n  allow_implicit_invocation: true\n' >"$target_dir/agents/openai.yaml"
+  before_md="$(cat "$target_dir/SKILL.md")"
+  before_yaml="$(cat "$target_dir/agents/openai.yaml")"
+  if SKILLS_MANIFEST="$bad_manifest" bash "$repo_root/scripts/install-skills.sh" --skill "$target_name" >/dev/null 2>"$tmp_dir/bad-allow.err"; then
+    fail "invalid allow_implicit entry must fail installer: $bad_entry"
+  fi
+  [[ "$(cat "$target_dir/SKILL.md")" == "$before_md" ]] || fail "invalid allow_implicit mutated SKILL.md"
+  [[ "$(cat "$target_dir/agents/openai.yaml")" == "$before_yaml" ]] || fail "invalid allow_implicit mutated openai.yaml"
+done
+
+# Regression: YAML block scalar literal preserved and inline policy updated in-place without duplicate policy key
+literal_dir="$HOME/.agents/skills/p3"
+mkdir -p "$literal_dir/agents"
+printf -- '---\nname: p3\ndescription: test\n---\nbody\n' >"$literal_dir/SKILL.md"
+cat >"$literal_dir/agents/openai.yaml" <<'EOF'
+interface:
+  default_prompt: |
+    allow_implicit_invocation: true
+policy:
+  allow_implicit_invocation: true
+EOF
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx '    allow_implicit_invocation: true' "$literal_dir/agents/openai.yaml" || fail "mutated block scalar literal"
+grep -qx '  allow_implicit_invocation: false' "$literal_dir/agents/openai.yaml" || fail "did not update real policy key"
+
+printf 'policy: {allow_implicit_invocation: true}\n' >"$literal_dir/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+[[ "$(grep -c '^policy:' "$literal_dir/agents/openai.yaml")" == 1 ]] || fail "duplicate policy key on inline map"
+grep -qx 'policy: {allow_implicit_invocation: false}' "$literal_dir/agents/openai.yaml" || fail "inline policy map not updated in-place"
+
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'

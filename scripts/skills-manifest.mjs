@@ -28,11 +28,29 @@ function usage() {
   process.exit(2);
 }
 
+function allowImplicitError(skill) {
+  if (skill.allow_implicit === undefined) return null;
+  if (typeof skill.allow_implicit !== "boolean") return `${skill.name}: allow_implicit must be a boolean`;
+  if (skill.source === "personal" || skill.source === "external-managed" || skill.scope !== "global") {
+    return `${skill.name}: allow_implicit is only supported for third-party global skills`;
+  }
+  return null;
+}
+
+function assertValidAllowImplicit(skill) {
+  const err = allowImplicitError(skill);
+  if (err) {
+    console.error(`[FAIL] ${err}`);
+    process.exit(1);
+  }
+}
+
 function installs(scope, groups) {
   const rows = new Map();
   for (const s of managed) {
     if (s.scope !== scope) continue;
     if (groups.length && !groups.includes(s.group)) continue;
+    assertValidAllowImplicit(s);
     const key = `${s.group ?? "-"}\t${s.source}`;
     rows.set(key, [...(rows.get(key) ?? []), s.name]);
   }
@@ -60,6 +78,7 @@ function resolveSkills(names) {
       console.error(`[FAIL] ${name} has scope bundle (${entry.group}); use scripts/install-bundle.sh ${entry.group}`);
       process.exit(1);
     }
+    assertValidAllowImplicit(entry);
     const key = `${entry.scope}\t${entry.group ?? "-"}\t${entry.source}`;
     rows.set(key, [...(rows.get(key) ?? []), entry.name]);
   }
@@ -114,15 +133,123 @@ const POSIX_ROOT_DIRS = new Set([
   "var",
 ]);
 
-function frontmatterFromText(text) {
-  const match = text.match(/^---\n([\s\S]*?)\n---/);
-  return match ? match[1] : "";
+function updateSkillFrontmatter(raw, allow, file) {
+  const match = raw.match(/^---(\r?\n)([\s\S]*?)\r?\n---/);
+  if (!match) throw new Error(`Missing frontmatter: ${file}`);
+  const eol = match[1];
+  const fmLines = match[2].split(/\r?\n/);
+  const kept = [];
+  for (const line of fmLines) {
+    if (!line.startsWith(" ") && /^disable-model-invocation\s*:/.test(line)) continue;
+    kept.push(line);
+  }
+  if (!allow) kept.push("disable-model-invocation: true");
+  return `---${eol}${kept.join(eol)}${eol}---${raw.slice(match[0].length)}`;
+}
+
+function updateOpenAiYaml(metadata, allow) {
+  const setting = `allow_implicit_invocation: ${allow}`;
+  if (!metadata.trim()) {
+    return allow ? metadata : `policy:\n  ${setting}\n`;
+  }
+  const hasTrailingNewline = metadata.endsWith("\n");
+  const lines = metadata.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  let inBlockScalar = false;
+  let blockIndent = 0;
+  let policyLineIdx = -1;
+  let policyEndIdx = lines.length;
+  let policyRest = "";
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (inBlockScalar) {
+      if (indent > blockIndent) continue;
+      inBlockScalar = false;
+    }
+    if (indent === 0) {
+      if (policyLineIdx !== -1 && policyEndIdx === lines.length) {
+        policyEndIdx = i;
+      }
+      const topMatch = line.match(/^([A-Za-z0-9_-]+)[ \t]*:(.*)$/);
+      if (topMatch && topMatch[1] === "policy") {
+        policyLineIdx = i;
+        policyRest = topMatch[2];
+      }
+    }
+    if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
+      inBlockScalar = true;
+      blockIndent = indent;
+    }
+  }
+
+  if (policyLineIdx === -1) {
+    if (allow) return metadata;
+    const prefix = metadata.endsWith("\n") ? metadata : `${metadata}\n`;
+    return `${prefix}policy:\n  ${setting}\n`;
+  }
+
+  const inlineMatch = policyRest.match(/^([ \t]*)\{([\s\S]*)\}([ \t]*(?:#.*)?)$/);
+  if (inlineMatch) {
+    const [, lead, inner, tail] = inlineMatch;
+    const keyRe = /(^|,)([ \t]*allow_implicit_invocation[ \t]*:[ \t]*)([^,}#]+)/;
+    let nextInner = inner;
+    if (keyRe.test(inner)) {
+      nextInner = inner.replace(keyRe, `$1$2${allow}`);
+    } else if (!allow) {
+      nextInner = inner.trim() ? `${inner.trimEnd()}, ${setting}` : setting;
+    }
+    if (nextInner === inner) return metadata;
+    lines[policyLineIdx] = `policy:${lead}{${nextInner}}${tail}`;
+    return lines.join("\n") + (hasTrailingNewline ? "\n" : "");
+  }
+
+  if (policyRest.trim() && !policyRest.trim().startsWith("#")) {
+    throw new Error(`Unsupported policy syntax in openai.yaml: policy:${policyRest}`);
+  }
+
+  let firstChildIndent = null;
+  let flagIdx = -1;
+  let subBlock = false;
+  let subIndent = 0;
+  for (let i = policyLineIdx + 1; i < policyEndIdx; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (subBlock) {
+      if (indent > subIndent) continue;
+      subBlock = false;
+    }
+    if (firstChildIndent === null) firstChildIndent = indent;
+    if (indent === firstChildIndent && /^allow_implicit_invocation[ \t]*:/.test(trimmed)) {
+      flagIdx = i;
+      break;
+    }
+    if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
+      subBlock = true;
+      subIndent = indent;
+    }
+  }
+
+  const pad = " ".repeat(firstChildIndent ?? 2);
+  if (flagIdx !== -1) {
+    lines[flagIdx] = `${pad}${setting}`;
+  } else if (!allow) {
+    lines.splice(policyLineIdx + 1, 0, `${pad}${setting}`);
+  } else {
+    return metadata;
+  }
+  return lines.join("\n") + (hasTrailingNewline ? "\n" : "");
 }
 
 function applyInvocation(names, dryRun) {
   const selected = new Set(names.split(","));
   for (const skill of managed) {
-    if (skill.scope !== "global" || !selected.has(skill.name) || skill.allow_implicit === undefined) continue;
+    if (!selected.has(skill.name) || skill.allow_implicit === undefined) continue;
+    assertValidAllowImplicit(skill);
     const allow = skill.allow_implicit;
     const dir = join(process.env.HOME, ".agents", "skills", skill.name);
     if (dryRun) {
@@ -132,26 +259,12 @@ function applyInvocation(names, dryRun) {
 
     const file = join(dir, "SKILL.md");
     const raw = readFileSync(file, "utf8");
-    const fm = frontmatterFromText(raw);
-    if (!fm) throw new Error(`Missing frontmatter: ${file}`);
-    const fields = fm.split("\n").filter((line) => !line.startsWith("disable-model-invocation:"));
-    if (!allow) fields.push("disable-model-invocation: true");
-    const next = raw.replace(fm, () => fields.join("\n"));
+    const next = updateSkillFrontmatter(raw, allow, file);
     if (next !== raw) writeFileSync(file, next);
 
     const yaml = join(dir, "agents", "openai.yaml");
     const metadata = existsSync(yaml) ? readFileSync(yaml, "utf8") : "";
-    const flag = /^( +)allow_implicit_invocation:.*$/m;
-    const policy = /^policy:[ \t]*(?:#.*)?$/m;
-    const setting = `allow_implicit_invocation: ${allow}`;
-    let updated = metadata;
-    if (flag.test(metadata)) {
-      updated = metadata.replace(flag, `$1${setting}`);
-    } else if (!allow && policy.test(metadata)) {
-      updated = metadata.replace(policy, `$&\n  ${setting}`);
-    } else if (!allow) {
-      updated = metadata.replace(/([^\n])$/, "$1\n") + `policy:\n  ${setting}\n`;
-    }
+    const updated = updateOpenAiYaml(metadata, allow);
     if (updated !== metadata) {
       mkdirSync(dirname(yaml), { recursive: true });
       writeFileSync(yaml, updated);
@@ -210,13 +323,8 @@ function check(root) {
   for (const s of skills) {
     if (seen.has(s.name)) errors.push(`duplicate skill: ${s.name}`);
     seen.add(s.name);
-    if (s.allow_implicit !== undefined) {
-      if (typeof s.allow_implicit !== "boolean") {
-        errors.push(`${s.name}: allow_implicit must be a boolean`);
-      } else if (s.source === "personal" || s.source === "external-managed" || s.scope !== "global") {
-        errors.push(`${s.name}: allow_implicit is only supported for third-party global skills`);
-      }
-    }
+    const allowErr = allowImplicitError(s);
+    if (allowErr) errors.push(allowErr);
     if (s.source === "external-managed") {
       if (s.scope || s.group) errors.push(`${s.name}: external-managed skills take no scope or group`);
       continue;
