@@ -25,8 +25,8 @@ On macOS, read `references/macos-bootstrap.md` and run `bash scripts/bootstrap-d
 From the repository root run `bash skills/bootstrap-dev-machine/scripts/doctor.sh`. From the installed skill directory run `bash scripts/doctor.sh`. It locates the checkout via the skillset lockfile.
 
 1. Show the user the report. Relay the printed install commands for missing tools or skills; do not install them unprompted. `EXTRA` is informational only.
-2. For `claude-agents` or `antigravity-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user to choose repo → machine, machine → repo, or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
-3. Exact-match items (`statusline-script`, `statusline-setting`, `herdr`, `p10k`) sync with `doctor.sh --sync <id> --to local|repo`; it backs up the target and rechecks.
+2. For `claude-agents` or `antigravity-agents` drift, relay the report's manual repair note. For other `DRIFT` or `STALE` items, show `doctor.sh --diff <id>` and ask the user to choose a supported direction for that item (repo → machine, or machine → repo where allowed), or keep it and add it to the ignore list (`doctor.sh --ignore <id>`).
+3. Exact-match items (listed in the table below) sync with `doctor.sh --sync <id> --to local` (backing up an existing local target first) or `--to repo` (no backup; `statusline-setting` is local-only because it comes from `scripts/install-claude-statusline.sh`), then recheck.
    - Merge only selected lines for `ghostty`, `tmux-local`, `zshrc`, `codex-agents`, or a Herdr config with private machine rules. Do not sync private host aliases back to the public template.
    - From the repo root, refresh one stale personal skill with `bash scripts/install-skills.sh --skill <name>`. Use full installation to remove relocated copies.
 4. Repo changes follow the repository's `AGENTS.md`: validate, then commit and push only after the user confirms.
@@ -78,7 +78,7 @@ From the repository root run `bash skills/bootstrap-dev-machine/scripts/doctor.s
 - `assets/tmux-defaults.conf`: mouse support and right-click menus enabled on fresh tmux installations.
 - `assets/ghostty-config.ghostty`: Ghostty 1.3+ configuration template deployed to `$XDG_CONFIG_HOME/ghostty/config.ghostty`.
 - `assets/agents/{common,macos}.md`: composable shared and macOS-specific global instruction fragments assembled by `install-machine-handoff.sh`.
-- `assets/antigravity/minimal.md` and `scripts/install-antigravity-agent.sh`: minimal Antigravity custom agent deployed to `~/.gemini/config/agents/minimal.md` when absent.
+- `assets/antigravity/minimal.md` (`scripts/install-antigravity-agent.sh` → `~/.gemini/config/agents/minimal.md`) and `assets/codex/{minimal.config.toml,minimal-instructions.md}` (`scripts/install-codex-profile.sh` → `~/.codex/`): minimal profiles deployed per file only when absent.
 
 ## Completion Criteria
 

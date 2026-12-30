@@ -27,9 +27,9 @@ bash scripts/install-skills.sh --dry-run
 bash scripts/install-skills.sh
 ```
 
-To update everything, run `git pull` and `bash scripts/install-skills.sh`. For small edits to personal skills, sync only those skills without reinstalling third-party repos or Context7: `bash scripts/install-skills.sh --skill <name>` or `bash scripts/install-skills.sh --changed [--base main]`.
+To update everything, run `git pull` and `bash scripts/install-skills.sh`. To sync local edits under `skills/` without running a full install, run `bash scripts/install-skills.sh --changed [--base main]`. To sync specific `global` or `skillset` personal or third-party skills instead, run `bash scripts/install-skills.sh --skill <name>` (repeatable).
 
-用 `bash scripts/install-skills.sh --skill cloudflare --skill cf-cli` 更新这两个仅限手动调用的技能。直接运行 `npx skills update -g` 可能覆盖仓库设置的触发方式。
+Update third-party global skills with repository invocation overrides—such as the manual-only `cloudflare` and `cf-cli` skills—with `bash scripts/install-skills.sh --skill <name>` (for example, `bash scripts/install-skills.sh --skill cloudflare --skill cf-cli`); running `npx skills update -g` directly can overwrite those overrides.
 
 List the bundles or install `ml` in a project. Without `--target`, the installer uses the current directory.
 
@@ -62,7 +62,7 @@ npx skills add AtticusZeller/skills --skill bootstrap-dev-machine -a codex -a cl
 | [coordinate](skills/coordinate/SKILL.md) | Coordinate [issue delivery](skills/coordinate/playbooks/issue-delivery.md), [issue-free](skills/coordinate/playbooks/issue-free.md), [design-first](skills/coordinate/playbooks/design-first.md), or [refactoring](skills/coordinate/playbooks/refactoring.md) workflows. See [experiments](docs/experiments.md). |
 | [design-rfc](skills/design-rfc/SKILL.md) | Discuss an architecture RFC draft in chat and write the approved text to `docs/rfcs/` before planning. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Investigate a request and write scope, tasks, and acceptance criteria. |
-| [ship-issue](skills/ship-issue/SKILL.md) | Implement an authorized task in a dedicated worktree, verify it, and prepare a PR. |
+| [ship-issue](skills/ship-issue/SKILL.md) | Implement authorized work with or without a GitHub Issue, verify it, and deliver a PR or local result. |
 | [verify-pr](skills/verify-pr/SKILL.md) | Review a pull request independently and record the verdict. |
 | [eval](skills/eval/SKILL.md) | Check how an agent uses a skill in an isolated workspace. |
 | [show-me-change](skills/show-me-change/SKILL.md) | Summarize PR or branch changes by topic in Chinese, open the local review hub, and follow up on local annotations. Requires `bash scripts/install.sh` from [show-me-change](https://github.com/AtticusZeller/show-me-change). |
