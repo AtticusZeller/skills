@@ -34,23 +34,24 @@ case "$1 $2" in
     [[ -f "$file" ]] || { echo "issue not found: $file" >&2; exit 1; }
     cat "$file"
     ;;
-  "pr list")
-    repo=""
-    head=""
+  "api graphql")
+    cat >/dev/null
     shift 2
-    while (($#)); do
-      case "$1" in
-        -R) repo="$2"; shift 2 ;;
-        --head) head="$2"; shift 2 ;;
-        *) shift ;;
+    for arg in "$@"; do
+      case "$arg" in
+        owner=*) owner="${arg#owner=}" ;;
+        name=*) name="${arg#name=}" ;;
+        issue=*) issue="${arg#issue=}" ;;
+        legacy=*) legacy="${arg#legacy=}" ;;
       esac
     done
-    file="$FAKE_GH/${repo//\//_}-prlist-${head}.json"
-    if [[ -f "$file" ]]; then
-      cat "$file"
-    else
-      echo "[]"
-    fi
+    prefix="$FAKE_GH/${owner}_${name}"
+    linked="$prefix-linked-$issue.json"
+    previous="$prefix-prlist-$legacy.json"
+    [[ -f "$linked" ]] || linked=/dev/null
+    [[ -f "$previous" ]] || previous=/dev/null
+    jq -n --slurpfile linked "$linked" --slurpfile previous "$previous" '
+      {data:{repository:{issue:{closedByPullRequestsReferences:{nodes:($linked[0] // [])}}, legacy:{nodes:($previous[0] // [])}}}}'
     ;;
   "pr view")
     pr="$3"
@@ -104,6 +105,35 @@ run_case "plain open issue" 1
 expect_kv "plain open issue" "next_role=owner"
 expect_kv "plain open issue" "stop_the_line=none"
 if grep -q '^confirmation=' "$tmp_dir/out"; then fail 'retired confirmation gate'; fi
+
+write_fixture "acme_demo-linked-1.json" <<'EOF'
+[
+  {"number":42,"state":"OPEN","repository":{"nameWithOwner":"Acme/Demo"}},
+  {"number":87,"state":"OPEN","repository":{"nameWithOwner":"other/demo"}},
+  {"number":43,"state":"CLOSED","repository":{"nameWithOwner":"acme/demo"}}
+]
+EOF
+write_fixture "acme_demo-prlist-issue-1.json" <<'EOF'
+[{"number":89,"state":"OPEN","updatedAt":"2026-12-01T02:20:00Z"}]
+EOF
+write_fixture "acme_demo-pr-42.json" <<EOF
+{"number":42,"state":"OPEN","headRefName":"fix-archive-cleanup-1","headRefOid":"$sha1","isDraft":false}
+EOF
+run_case "linked feature branch" 1
+expect_kv "linked feature branch" "pr_number=42"
+expect_kv "linked feature branch" "next_role=verifier"
+
+write_fixture "acme_demo-pr-89.json" <<EOF
+{"number":89,"state":"OPEN","headRefName":"issue-1","headRefOid":"$sha2","isDraft":false}
+EOF
+for state in CLOSED MERGED; do
+  write_fixture "acme_demo-linked-1.json" <<EOF
+[{"number":42,"state":"$state","repository":{"nameWithOwner":"acme/demo"}}]
+EOF
+  run_case "active legacy vs $state link" 1
+  expect_kv "active legacy vs $state link" "pr_number=89"
+  expect_kv "active legacy vs $state link" "next_role=verifier"
+done
 
 write_fixture "acme_demo-issue-10.json" <<'EOF'
 {"number":10,"comments":[]}

@@ -1,6 +1,6 @@
 interface:
   display_name: "Ship Issue"
-  short_description: "Deliver an issue with verified evidence for the final change."
+  short_description: "Implement authorized work with or without a GitHub Issue."
   default_prompt: "Use $ship-issue to implement the authorized change in its worktree, credit matching evidence and check remaining gaps. Deliver a PR or a receipt under /coordinate."
 policy:
   allow_implicit_invocation: false

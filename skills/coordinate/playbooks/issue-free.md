@@ -1,16 +1,17 @@
 ---
 metadata:
   sources: .
+  sources-owner: ship-issue
   sources-verify-pr: verify-pr
 ---
 
 # Issue-free implementation and review
 
-Use when the user authorizes work without a GitHub Issue. Route read-only planning to `issue-delivery/plan-issue`.
+Use for authorized work without a governing GitHub Issue. Route read-only planning to `issue-delivery/plan-issue`.
 
-- **Owner**: implement on a topic branch. Verify the final revision and return changes, checks, artifacts and gaps. Commit only within scope.
-- **Verifier** (`verifier`): independently review a checkout read-only. Report PASS or FAIL with the revision, original evidence, independent runs, findings and gaps.
-- **Coordinator**: for local-only requests return the result and stop. To land on `main`, push the topic branch and open or update a PR when authorized. Include the agreed scope, acceptance criteria and evidence. Omit `Closes` when there is no Issue.
-- **PR review** (`verify-pr`): the Coordinator dispatches a reviewer independent of all authors with `--target "org/repo (PR #14)"` and `--goal` covering the agreed criteria. Follow `/verify-pr` on `headRefOid` and return `verification-receipt`. Use the [same triage and recheck process](issue-delivery.md#workflow) after review.
+1. **Implement (`owner`)**: follow `/ship-issue` directly or delegate with `--goal` covering the agreed scope and acceptance criteria. Owners return the verified local result.
+2. **Review locally (`verifier`)** when requested: independently inspect the assigned revision read-only. Report PASS or FAIL with evidence, findings and gaps.
+3. **Publish**: for local-only requests return the result and stop. Otherwise the Coordinator follows `/ship-issue` PR delivery when authorized.
+4. **Review PR (`verify-pr`)**: dispatch an independent Verifier with `--target "org/repo (PR #14)"` and `--goal` covering the agreed criteria. Follow the [same triage and recheck process](issue-delivery.md#workflow).
 
-Workers return results to the Coordinator (`worker_done` on Orca). Merge only the independently approved PR head with explicit merge authorization.
+Merge only the independently approved PR head with explicit authorization.
