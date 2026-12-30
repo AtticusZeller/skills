@@ -168,7 +168,9 @@ cat >"$SKILLS_MANIFEST" <<'EOF'
   "version": 2,
   "skills": [
     { "name": "p1", "source": "acme/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "p2", "source": "acme/plugins", "scope": "global" }
+    { "name": "p2", "source": "acme/plugins", "scope": "global" },
+    { "name": "p3", "source": "acme/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "p4", "source": "acme/plugins", "scope": "global", "allow_implicit": false }
   ]
 }
 EOF
@@ -183,5 +185,193 @@ bash "$repo_root/scripts/install-skills.sh" --skill p1 --skill p2 >/dev/null
 if grep -q 'disable-model-invocation' "$HOME/.claude/skills/p1/SKILL.md"; then fail "allow_implicit left disable-model-invocation on p1"; fi
 grep -q 'allow_implicit_invocation: true' "$HOME/.agents/skills/p1/agents/openai.yaml" || fail "allow_implicit did not flip openai.yaml"
 grep -q 'disable-model-invocation: true' "$HOME/.agents/skills/p2/SKILL.md" || fail "non-allow_implicit skill p2 was modified"
+
+manual="$HOME/.agents/skills/p3"
+existing="$HOME/.agents/skills/p4"
+mkdir -p "$manual" "$existing/agents"
+printf -- '---\nname: p3\ndescription: d\n---\nbody\n' >"$manual/SKILL.md"
+printf -- '---\nname: p4\ndescription: d\ndisable-model-invocation: false\n---\nbody\n' >"$existing/SKILL.md"
+printf 'interface:\n  display_name: Keep\npolicy:\n  allow_implicit_invocation: true\n' >"$existing/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 --dry-run >/dev/null
+[[ ! -e "$manual/agents" ]] || fail "dry run created Codex policy"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx 'disable-model-invocation: true' "$manual/SKILL.md" || fail "manual skill still auto-invocable"
+grep -qx '  allow_implicit_invocation: false' "$manual/agents/openai.yaml" || fail "missing Codex policy"
+grep -qx 'disable-model-invocation: false' "$existing/SKILL.md" || fail "modified unselected skill"
+bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
+for dir in "$manual" "$existing"; do
+  [[ "$(grep -c '^disable-model-invocation:' "$dir/SKILL.md")" == 1 ]] || fail "duplicate manual flags"
+  grep -qx 'disable-model-invocation: true' "$dir/SKILL.md" || fail "manual flag not set"
+  [[ "$(grep -c '^policy:' "$dir/agents/openai.yaml")" == 1 ]] || fail "duplicate Codex policy"
+  grep -qx '  allow_implicit_invocation: false' "$dir/agents/openai.yaml" || fail "Codex policy not set"
+done
+grep -qx '  display_name: Keep' "$existing/agents/openai.yaml" || fail "lost Codex metadata"
+
+
+# Regression: malformed manifest fails fast in both --dry-run and --skip-context7-setup
+bad_json="$tmp_dir/malformed.json"
+printf '{not valid json\n' >"$bad_json"
+for flag in --dry-run --skip-context7-setup; do
+  if SKILLS_MANIFEST="$bad_json" bash "$repo_root/scripts/install-skills.sh" "$flag" >/dev/null 2>"$tmp_dir/bad.err"; then
+    fail "malformed manifest must fail under $flag"
+  fi
+done
+
+# Regression: invalid allow_implicit (personal source or non-boolean) fails before mutating installed files
+for bad_entry in \
+  '{"name":"p1","source":"personal","scope":"global","allow_implicit":false}' \
+  '{"name":"p3","source":"acme/manual","scope":"global","allow_implicit":"false"}'; do
+  bad_manifest="$tmp_dir/bad-allow.json"
+  printf '{"version":2,"skillsets":{},"bundles":{},"skills":[%s]}\n' "$bad_entry" >"$bad_manifest"
+  target_name="$(node -e 'console.log(JSON.parse(process.argv[1]).name)' "$bad_entry")"
+  target_dir="$HOME/.agents/skills/$target_name"
+  mkdir -p "$target_dir/agents"
+  printf -- '---\nname: %s\n---\nbody\n' "$target_name" >"$target_dir/SKILL.md"
+  printf 'policy:\n  allow_implicit_invocation: true\n' >"$target_dir/agents/openai.yaml"
+  before_md="$(cat "$target_dir/SKILL.md")"
+  before_yaml="$(cat "$target_dir/agents/openai.yaml")"
+  if SKILLS_MANIFEST="$bad_manifest" bash "$repo_root/scripts/install-skills.sh" --skill "$target_name" >/dev/null 2>"$tmp_dir/bad-allow.err"; then
+    fail "invalid allow_implicit entry must fail installer: $bad_entry"
+  fi
+  [[ "$(cat "$target_dir/SKILL.md")" == "$before_md" ]] || fail "invalid allow_implicit mutated SKILL.md"
+  [[ "$(cat "$target_dir/agents/openai.yaml")" == "$before_yaml" ]] || fail "invalid allow_implicit mutated openai.yaml"
+done
+
+# Regression: YAML block scalar literal preserved and inline policy updated in-place without duplicate policy key
+literal_dir="$HOME/.agents/skills/p3"
+mkdir -p "$literal_dir/agents"
+printf -- '---\nname: p3\ndescription: test\n---\nbody\n' >"$literal_dir/SKILL.md"
+cat >"$literal_dir/agents/openai.yaml" <<'EOF'
+interface:
+  default_prompt: |
+    allow_implicit_invocation: true
+policy:
+  allow_implicit_invocation: true
+EOF
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx '    allow_implicit_invocation: true' "$literal_dir/agents/openai.yaml" || fail "mutated block scalar literal"
+grep -qx '  allow_implicit_invocation: false' "$literal_dir/agents/openai.yaml" || fail "did not update real policy key"
+
+printf 'policy: {allow_implicit_invocation: true}\n' >"$literal_dir/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+[[ "$(grep -c '^policy:' "$literal_dir/agents/openai.yaml")" == 1 ]] || fail "duplicate policy key on inline map"
+grep -qx 'policy: {allow_implicit_invocation: false}' "$literal_dir/agents/openai.yaml" || fail "inline policy map not updated in-place"
+
+
+# Regression: full install fails before any global remove/add when a skillset skill has invalid allow_implicit
+moved_manifest="$tmp_dir/moved-allow.json"
+cat >"$moved_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": { "tools": { "description": "Tools" } },
+  "bundles": { "ml": { "description": "ML" } },
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "moved-bad", "source": "acme/manual", "scope": "skillset", "group": "tools", "allow_implicit": false },
+    { "name": "b1", "source": "acme/ml", "scope": "bundle", "group": "ml", "allow_implicit": false }
+  ]
+}
+EOF
+mkdir -p "$HOME/.agents/skills/moved-bad" "$HOME/.agents/skills/p3/agents"
+printf 'policy:\n  allow_implicit_invocation: true\n' >"$HOME/.agents/skills/p3/agents/openai.yaml"
+before_moved_yaml="$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")"
+: >"$NPX_LOG"
+if SKILLS_MANIFEST="$moved_manifest" bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null 2>"$tmp_dir/moved.err"; then
+  fail "full install must fail when skillset skill has invalid allow_implicit"
+fi
+[[ ! -s "$NPX_LOG" ]] || fail "full install invoked npx before rejecting invalid skillset allow_implicit: $(cat "$NPX_LOG")"
+[[ "$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")" == "$before_moved_yaml" ]] || fail "full install mutated p3 before failing"
+
+# Regression: batch apply-invocation validates whole batch before writing any skill
+batch_manifest="$tmp_dir/batch-allow.json"
+cat >"$batch_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": {},
+  "bundles": {},
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "p4", "source": "acme/manual", "scope": "global", "allow_implicit": "false" }
+  ]
+}
+EOF
+if SKILLS_MANIFEST="$batch_manifest" node "$repo_root/scripts/skills-manifest.mjs" apply-invocation "p3,p4" false >/dev/null 2>"$tmp_dir/batch.err"; then
+  fail "batch apply-invocation must fail when any selected skill has invalid allow_implicit"
+fi
+[[ "$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")" == "$before_moved_yaml" ]] || fail "batch apply-invocation partially mutated p3"
+
+# Regression: install-bundle.sh propagates installs bundle validation failure in both --dry-run and real mode
+for bflag in --dry-run ""; do
+  : >"$NPX_LOG"
+  if [[ -n "$bflag" ]]; then
+    if SKILLS_MANIFEST="$moved_manifest" bash "$repo_root/scripts/install-bundle.sh" "$bflag" --target "$tmp_dir/bad-bundle" ml >/dev/null 2>"$tmp_dir/bundle.err"; then
+      fail "install-bundle.sh --dry-run must fail on invalid bundle allow_implicit"
+    fi
+  else
+    if SKILLS_MANIFEST="$moved_manifest" bash "$repo_root/scripts/install-bundle.sh" --target "$tmp_dir/bad-bundle" ml >/dev/null 2>"$tmp_dir/bundle.err"; then
+      fail "install-bundle.sh must fail on invalid bundle allow_implicit"
+    fi
+  fi
+  [[ ! -s "$NPX_LOG" ]] || fail "install-bundle.sh invoked npx on invalid bundle allow_implicit"
+done
+
+# Regression: quoted YAML keys in inline/block policy maps update in-place for both false and true
+q_dir="$HOME/.agents/skills/p3"
+mkdir -p "$q_dir/agents"
+printf -- '---\nname: p3\ndescription: test\n---\nbody\n' >"$q_dir/SKILL.md"
+printf 'policy: {"allow_implicit_invocation": true}\n' >"$q_dir/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx 'policy: {"allow_implicit_invocation": false}' "$q_dir/agents/openai.yaml" || fail "quoted flow key not updated to false"
+printf '"policy": {"allow_implicit_invocation": true} # keep\n' >"$q_dir/agents/openai.yaml"
+bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx '"policy": {"allow_implicit_invocation": false} # keep' "$q_dir/agents/openai.yaml" || fail "quoted top-level policy key not preserved/updated"
+q_true_manifest="$tmp_dir/q-true.json"
+printf '{"version":2,"skillsets":{},"bundles":{},"skills":[{"name":"p3","source":"acme/manual","scope":"global","allow_implicit":true}]}\n' >"$q_true_manifest"
+SKILLS_MANIFEST="$q_true_manifest" bash "$repo_root/scripts/install-skills.sh" --skill p3 >/dev/null
+grep -qx '"policy": {"allow_implicit_invocation": true} # keep' "$q_dir/agents/openai.yaml" || fail "quoted flow key not flipped back to true"
+
+
+# Regression: relocating a skill to bundle with leftover allow_implicit fails before any remove/add in both --dry-run and real install
+reloc_bad_manifest="$tmp_dir/reloc-bundle-bad.json"
+cat >"$reloc_bad_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": {},
+  "bundles": { "ml": { "description": "ML" } },
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "reloc-bundle", "source": "acme/manual", "scope": "bundle", "group": "ml", "allow_implicit": false }
+  ]
+}
+EOF
+mkdir -p "$HOME/.agents/skills/reloc-bundle" "$HOME/.agents/skills/p3/agents"
+printf 'policy:\n  allow_implicit_invocation: true # keep\n' >"$HOME/.agents/skills/p3/agents/openai.yaml"
+before_reloc_yaml="$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")"
+for rflag in --dry-run --skip-context7-setup; do
+  : >"$NPX_LOG"
+  if SKILLS_MANIFEST="$reloc_bad_manifest" bash "$repo_root/scripts/install-skills.sh" "$rflag" >/dev/null 2>"$tmp_dir/reloc-bad.err"; then
+    fail "relocated bundle with allow_implicit must fail under $rflag"
+  fi
+  [[ ! -s "$NPX_LOG" ]] || fail "relocated bundle with allow_implicit ran npx under $rflag: $(cat "$NPX_LOG")"
+  [[ "$(cat "$HOME/.agents/skills/p3/agents/openai.yaml")" == "$before_reloc_yaml" ]] || fail "relocated bundle with allow_implicit mutated p3 under $rflag"
+done
+
+# Legal bundle relocation still removes global copy and preserves block comment on p3
+reloc_ok_manifest="$tmp_dir/reloc-bundle-ok.json"
+cat >"$reloc_ok_manifest" <<'EOF'
+{
+  "version": 2,
+  "skillsets": {},
+  "bundles": { "ml": { "description": "ML" } },
+  "skills": [
+    { "name": "p3", "source": "acme/manual", "scope": "global", "allow_implicit": false },
+    { "name": "reloc-bundle", "source": "acme/manual", "scope": "bundle", "group": "ml" }
+  ]
+}
+EOF
+: >"$NPX_LOG"
+SKILLS_MANIFEST="$reloc_ok_manifest" bash "$repo_root/scripts/install-skills.sh" --skip-context7-setup >/dev/null
+grep -qxF -- "$PWD|-y skills remove reloc-bundle -g -y" "$NPX_LOG" || fail "legal bundle relocation did not remove global copy"
+grep -qxF '  allow_implicit_invocation: false # keep' "$HOME/.agents/skills/p3/agents/openai.yaml" || fail "lost block inline comment on policy flag"
 
 printf '[PASS] install-skills.sh, install-bundle.sh and setup-context7.sh\n'

@@ -1,4 +1,5 @@
 model = "gpt-6.3-astra"
+model_context_window = 600000
 model_instructions_file = "minimal-instructions.md"
 approval_policy = "never"
 sandbox_mode = "danger-full-access"

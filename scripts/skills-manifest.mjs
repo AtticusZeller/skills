@@ -2,7 +2,7 @@
 // Reads manifests/skills.json for the install scripts and prints tab-separated rows.
 // Empty fields print as "-" because bash `read` collapses consecutive tabs.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,7 +19,8 @@ function usage() {
                      <group>\\t<source>\\t<skill,skill> per install command
   resolve <skill...> <scope>\\t<group>\\t<source>\\t<skill,skill> for selected skills
   relocated          managed skills whose scope is not global
-  allow-implicit     managed global skills whose installed manual-only flag is cleared
+  apply-invocation <skill,skill> <dry-run>
+                     apply global invocation overrides to installed skills
   skillsets          skillset group names
   members <group>    skills in one skillset or bundle
   bundles            <bundle>\\t<description>\\t<skill,skill>
@@ -27,11 +28,29 @@ function usage() {
   process.exit(2);
 }
 
+function allowImplicitError(skill) {
+  if (skill.allow_implicit === undefined) return null;
+  if (typeof skill.allow_implicit !== "boolean") return `${skill.name}: allow_implicit must be a boolean`;
+  if (skill.source === "personal" || skill.source === "external-managed" || skill.scope !== "global") {
+    return `${skill.name}: allow_implicit is only supported for third-party global skills`;
+  }
+  return null;
+}
+
+function assertValidAllowImplicit(skill) {
+  const err = allowImplicitError(skill);
+  if (err) {
+    console.error(`[FAIL] ${err}`);
+    process.exit(1);
+  }
+}
+
 function installs(scope, groups) {
   const rows = new Map();
   for (const s of managed) {
     if (s.scope !== scope) continue;
     if (groups.length && !groups.includes(s.group)) continue;
+    assertValidAllowImplicit(s);
     const key = `${s.group ?? "-"}\t${s.source}`;
     rows.set(key, [...(rows.get(key) ?? []), s.name]);
   }
@@ -59,6 +78,7 @@ function resolveSkills(names) {
       console.error(`[FAIL] ${name} has scope bundle (${entry.group}); use scripts/install-bundle.sh ${entry.group}`);
       process.exit(1);
     }
+    assertValidAllowImplicit(entry);
     const key = `${entry.scope}\t${entry.group ?? "-"}\t${entry.source}`;
     rows.set(key, [...(rows.get(key) ?? []), entry.name]);
   }
@@ -113,6 +133,196 @@ const POSIX_ROOT_DIRS = new Set([
   "var",
 ]);
 
+function updateSkillFrontmatter(raw, allow, file) {
+  const match = raw.match(/^---(\r?\n)([\s\S]*?)\r?\n---/);
+  if (!match) throw new Error(`Missing frontmatter: ${file}`);
+  const eol = match[1];
+  const fmLines = match[2].split(/\r?\n/);
+  const kept = [];
+  for (const line of fmLines) {
+    if (!line.startsWith(" ") && /^disable-model-invocation\s*:/.test(line)) continue;
+    kept.push(line);
+  }
+  if (!allow) kept.push("disable-model-invocation: true");
+  return `---${eol}${kept.join(eol)}${eol}---${raw.slice(match[0].length)}`;
+}
+
+function splitFlowEntries(inner) {
+  const parts = [];
+  let start = 0;
+  let quote = null;
+  let depth = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (quote) {
+      if (quote === '"' && ch === "\\" && i + 1 < inner.length) {
+        i += 1;
+        continue;
+      }
+      if (quote === "'" && ch === "'" && inner[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "{" || ch === "[") depth += 1;
+    else if ((ch === "}" || ch === "]") && depth > 0) depth -= 1;
+    else if (ch === "," && depth === 0) {
+      parts.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(inner.slice(start));
+  return parts;
+}
+
+function updateOpenAiYaml(metadata, allow) {
+  const setting = `allow_implicit_invocation: ${allow}`;
+  if (!metadata.trim()) {
+    return allow ? metadata : `policy:\n  ${setting}\n`;
+  }
+  const hasTrailingNewline = metadata.endsWith("\n");
+  const lines = metadata.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  let inBlockScalar = false;
+  let blockIndent = 0;
+  let policyLineIdx = -1;
+  let policyKeyToken = "policy";
+  let policyEndIdx = lines.length;
+  let policyRest = "";
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (inBlockScalar) {
+      if (indent > blockIndent) continue;
+      inBlockScalar = false;
+    }
+    if (indent === 0) {
+      if (policyLineIdx !== -1 && policyEndIdx === lines.length) {
+        policyEndIdx = i;
+      }
+      const topMatch = line.match(/^("policy"|'policy'|policy)[ \t]*:(.*)$/);
+      if (topMatch) {
+        policyLineIdx = i;
+        policyKeyToken = topMatch[1];
+        policyRest = topMatch[2];
+      }
+    }
+    if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
+      inBlockScalar = true;
+      blockIndent = indent;
+    }
+  }
+
+  if (policyLineIdx === -1) {
+    if (allow) return metadata;
+    const prefix = metadata.endsWith("\n") ? metadata : `${metadata}\n`;
+    return `${prefix}policy:\n  ${setting}\n`;
+  }
+
+  const inlineMatch = policyRest.match(/^([ \t]*)\{([\s\S]*)\}([ \t]*(?:#.*)?)$/);
+  if (inlineMatch) {
+    const [, lead, inner, tail] = inlineMatch;
+    const entryRe = /^([ \t]*)("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)([ \t]*:[ \t]*)([\s\S]*?)([ \t]*)$/;
+    const entries = inner.trim() ? splitFlowEntries(inner) : [];
+    let found = false;
+    const updatedEntries = entries.map((entry) => {
+      const m = entry.match(entryRe);
+      if (!m) return entry;
+      found = true;
+      return `${m[1]}${m[2]}${m[3]}${allow}${m[5]}`;
+    });
+    let nextInner = inner;
+    if (found) {
+      nextInner = updatedEntries.join(",");
+    } else if (!allow) {
+      nextInner = entries.length ? `${inner.trimEnd()}, ${setting}` : setting;
+    }
+    if (nextInner === inner) return metadata;
+    lines[policyLineIdx] = `${policyKeyToken}:${lead}{${nextInner}}${tail}`;
+    return lines.join("\n") + (hasTrailingNewline ? "\n" : "");
+  }
+
+  if (policyRest.trim() && !policyRest.trim().startsWith("#")) {
+    throw new Error(`Unsupported policy syntax in openai.yaml: ${policyKeyToken}:${policyRest}`);
+  }
+
+  let firstChildIndent = null;
+  let flagIdx = -1;
+  let flagKeyToken = "allow_implicit_invocation";
+  let flagComment = "";
+  let subBlock = false;
+  let subIndent = 0;
+  for (let i = policyLineIdx + 1; i < policyEndIdx; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (subBlock) {
+      if (indent > subIndent) continue;
+      subBlock = false;
+    }
+    if (firstChildIndent === null) firstChildIndent = indent;
+    const childMatch = trimmed.match(/^("allow_implicit_invocation"|'allow_implicit_invocation'|allow_implicit_invocation)[ \t]*:[^#]*?([ \t]*#.*)?$/);
+    if (indent === firstChildIndent && childMatch) {
+      flagIdx = i;
+      flagKeyToken = childMatch[1];
+      flagComment = childMatch[2] ?? "";
+      break;
+    }
+    if (/^[ \t]*[^:#]+:[ \t]*[>|][+\d-]*[ \t]*(?:#.*)?$/.test(line)) {
+      subBlock = true;
+      subIndent = indent;
+    }
+  }
+
+  const pad = " ".repeat(firstChildIndent ?? 2);
+  if (flagIdx !== -1) {
+    lines[flagIdx] = `${pad}${flagKeyToken}: ${allow}${flagComment}`;
+  } else if (!allow) {
+    lines.splice(policyLineIdx + 1, 0, `${pad}${setting}`);
+  } else {
+    return metadata;
+  }
+  return lines.join("\n") + (hasTrailingNewline ? "\n" : "");
+}
+
+function applyInvocation(names, dryRun) {
+  const selected = new Set(names.split(","));
+  const targets = managed.filter((skill) => selected.has(skill.name) && skill.allow_implicit !== undefined);
+  for (const skill of targets) assertValidAllowImplicit(skill);
+  if (dryRun) {
+    for (const skill of targets) {
+      const dir = join(process.env.HOME, ".agents", "skills", skill.name);
+      console.log(`+ allow_implicit=${skill.allow_implicit} ${dir}`);
+    }
+    return;
+  }
+
+  const plans = targets.map((skill) => {
+    const allow = skill.allow_implicit;
+    const dir = join(process.env.HOME, ".agents", "skills", skill.name);
+    const file = join(dir, "SKILL.md");
+    const raw = readFileSync(file, "utf8");
+    const next = updateSkillFrontmatter(raw, allow, file);
+    const yaml = join(dir, "agents", "openai.yaml");
+    const metadata = existsSync(yaml) ? readFileSync(yaml, "utf8") : "";
+    const updated = updateOpenAiYaml(metadata, allow);
+    return { file, raw, next, yaml, metadata, updated };
+  });
+
+  for (const plan of plans) {
+    if (plan.next !== plan.raw) writeFileSync(plan.file, plan.next);
+    if (plan.updated !== plan.metadata) {
+      mkdirSync(dirname(plan.yaml), { recursive: true });
+      writeFileSync(plan.yaml, plan.updated);
+    }
+  }
+}
 function countLines(text) {
   const normalized = text.replace(/\r\n/g, "\n");
   if (normalized.length === 0) return 0;
@@ -165,13 +375,8 @@ function check(root) {
   for (const s of skills) {
     if (seen.has(s.name)) errors.push(`duplicate skill: ${s.name}`);
     seen.add(s.name);
-    if (s.allow_implicit !== undefined) {
-      if (typeof s.allow_implicit !== "boolean") {
-        errors.push(`${s.name}: allow_implicit must be a boolean`);
-      } else if (s.allow_implicit && (s.source === "personal" || s.source === "external-managed" || s.scope !== "global")) {
-        errors.push(`${s.name}: allow_implicit is only supported for third-party global skills`);
-      }
-    }
+    const allowErr = allowImplicitError(s);
+    if (allowErr) errors.push(allowErr);
     if (s.source === "external-managed") {
       if (s.scope || s.group) errors.push(`${s.name}: external-managed skills take no scope or group`);
       continue;
@@ -378,11 +583,15 @@ switch (command) {
   case "resolve":
     resolveSkills(args);
     break;
-  case "relocated":
-    for (const s of managed) if (s.scope !== "global") console.log(s.name);
+  case "relocated": {
+    const relocated = managed.filter((s) => s.scope !== "global");
+    for (const s of relocated) assertValidAllowImplicit(s);
+    for (const s of relocated) console.log(s.name);
     break;
-  case "allow-implicit":
-    for (const s of managed) if (s.scope === "global" && s.allow_implicit === true) console.log(s.name);
+  }
+  case "apply-invocation":
+    if (!args[0] || !["true", "false"].includes(args[1])) usage();
+    applyInvocation(args[0], args[1] === "true");
     break;
   case "skillsets":
     for (const name of Object.keys(manifest.skillsets ?? {})) console.log(name);

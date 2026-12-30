@@ -72,6 +72,11 @@ make_skill_body "new-skill" 79 >"$f_valid/skills/new-skill/SKILL.md"
 out="$(run_check "$f_valid" 2>&1)" || fail "79-line skill should pass with warning"
 grep -qF "[WARN] skills/new-skill/SKILL.md: 79 lines" <<<"$out" || fail "missing [WARN] for 79-line skill: $out"
 
+f_invalid="$tmp_dir/invalid-invocation"
+make_fixture "$f_invalid" '{ "name": "extra", "source": "acme/skills", "scope": "bundle", "group": "ml", "allow_implicit": false }'
+if out="$(run_check "$f_invalid" 2>&1)"; then fail "bundle accepted an invocation override"; fi
+grep -qF 'allow_implicit is only supported for third-party global skills' <<<"$out" || fail "missing invocation error: $out"
+
 f_over="$tmp_dir/over-default"
 make_fixture "$f_over" "$new_skill"
 mkdir -p "$f_over/skills/new-skill"

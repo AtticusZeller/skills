@@ -74,7 +74,6 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest_cli=(node "$repo_root/scripts/skills-manifest.mjs")
 skillsets_dir="${SKILLSETS_DIR:-$HOME/skillsets}"
 agent_args=(-a codex -a claude-code -a pi -a antigravity)
-allow_implicit_list="$("${manifest_cli[@]}" allow-implicit)"
 
 run_cmd() {
   if [[ "$dry_run" == true ]]; then
@@ -110,36 +109,6 @@ add_args() {   # source skill,skill -> sets args for npx -y skills add (no mapfi
   IFS=, read -r -a skill_names <<<"$names"
   for name in "${skill_names[@]}"; do
     args+=(--skill "$name")
-  done
-}
-
-enable_implicit_skills() {   # names (comma-separated) -> clear upstream manual-only switches on canonical ~/.agents/skills copies
-  local names="$1" name skill_file yaml_file
-  local -a skill_names
-  IFS=, read -r -a skill_names <<<"$names"
-  for name in "${skill_names[@]}"; do
-    grep -qxF "$name" <<<"$allow_implicit_list" || continue
-    skill_file="$HOME/.agents/skills/$name/SKILL.md"
-    yaml_file="$HOME/.agents/skills/$name/agents/openai.yaml"
-    if [[ "$dry_run" == true ]]; then
-      printf '+ enable-implicit %q\n' "$skill_file"
-      continue
-    fi
-    if [[ -f "$skill_file" ]]; then
-      node -e 'const fs = require("fs"), p = process.argv[1];
-        const raw = fs.readFileSync(p, "utf8");
-        const next = raw.replace(/^---\n([\s\S]*?)\n---/, (m, fm) => {
-          const cleaned = fm.split("\n").filter((l) => !/^disable-model-invocation:\s*true\s*$/.test(l)).join("\n");
-          return `---\n${cleaned}\n---`;
-        });
-        if (next !== raw) fs.writeFileSync(p, next);' "$skill_file"
-    fi
-    if [[ -f "$yaml_file" ]]; then
-      node -e 'const fs = require("fs"), p = process.argv[1];
-        const raw = fs.readFileSync(p, "utf8");
-        const next = raw.replace(/^(\s+allow_implicit_invocation:)\s*false\s*$/gm, "$1 true");
-        if (next !== raw) fs.writeFileSync(p, next);' "$yaml_file"
-    fi
   done
 }
 
@@ -197,7 +166,7 @@ if [[ "$changed_only" == true || ${#selected_skills[@]} -gt 0 ]]; then
     add_args "$source" "$names"
     if [[ "$scope" == global ]]; then
       run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
-      enable_implicit_skills "$names"
+      "${manifest_cli[@]}" apply-invocation "$names" "$dry_run"
     elif [[ "$scope" == skillset ]]; then
       run_in "$skillsets_dir/$group" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
     fi
@@ -205,31 +174,43 @@ if [[ "$changed_only" == true || ${#selected_skills[@]} -gt 0 ]]; then
   exit 0
 fi
 
-while read -r name; do
+relocated_list="$("${manifest_cli[@]}" relocated)"
+global_rows="$("${manifest_cli[@]}" installs global)"
+skillset_groups="$("${manifest_cli[@]}" skillsets)"
+"${manifest_cli[@]}" installs skillset >/dev/null
+
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
   if [[ -e "$HOME/.agents/skills/$name" || -e "$HOME/.claude/skills/$name" || -e "$HOME/.gemini/config/skills/$name" ]]; then
     run_cmd npx -y skills remove "$name" -g -y
   fi
-done < <("${manifest_cli[@]}" relocated)
+done <<<"$relocated_list"
 
 while IFS=$'\t' read -r _ source names; do
+  [[ -n "$source" ]] || continue
   add_args "$source" "$names"
   run_cmd npx -y skills add "${args[@]}" -g "${agent_args[@]}" -y
-  enable_implicit_skills "$names"
-done < <("${manifest_cli[@]}" installs global)
+  "${manifest_cli[@]}" apply-invocation "$names" "$dry_run"
+done <<<"$global_rows"
 
-while read -r group; do
+while IFS= read -r group; do
+  [[ -n "$group" ]] || continue
   dir="$skillsets_dir/$group"
   if [[ -f "$dir/skills-lock.json" ]]; then
     members="$("${manifest_cli[@]}" members "$group")"
-    while read -r name; do
+    locked_names="$(lock_names "$dir/skills-lock.json")"
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
       grep -qxF "$name" <<<"$members" || run_in "$dir" npx -y skills remove "$name" -y
-    done < <(lock_names "$dir/skills-lock.json")
+    done <<<"$locked_names"
   fi
+  skillset_rows="$("${manifest_cli[@]}" installs skillset "$group")"
   while IFS=$'\t' read -r _ source names; do
+    [[ -n "$source" ]] || continue
     add_args "$source" "$names"
     run_in "$dir" npx -y skills add "${args[@]}" "${agent_args[@]}" -y
-  done < <("${manifest_cli[@]}" installs skillset "$group")
-done < <("${manifest_cli[@]}" skillsets)
+  done <<<"$skillset_rows"
+done <<<"$skillset_groups"
 
 if [[ "$run_context7" == true ]]; then
   run_cmd bash "$repo_root/scripts/setup-context7.sh"
