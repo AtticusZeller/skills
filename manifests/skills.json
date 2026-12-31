@@ -3,7 +3,7 @@
   "description": "Every skill this repository installs or tracks. scope global installs to ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills; skillset installs to $SKILLSETS_DIR/<group> (default ~/skillsets); bundle installs only on request into a target repository with scripts/install-bundle.sh. source personal means skills/<name> in this repository; external-managed skills are installed by other tools and only tracked.",
   "skillsets": {
     "machine": {
-      "description": "Machine maintenance: bootstrap, disk cleanup, agent memory migration"
+      "description": "Developer machine setup and configuration checks"
     }
   },
   "bundles": {
@@ -40,19 +40,19 @@
     { "name": "architect", "source": "cursor/plugins", "scope": "global" },
     { "name": "unslop", "source": "cursor/plugins", "scope": "global" },
     { "name": "technical-writing", "source": "cursor/plugins", "scope": "global" },
-    { "name": "principle-fix-root-causes", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-boundary-discipline", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-test-behavior-not-implementation", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-encode-lessons-in-structure", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-foundational-thinking", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-redesign-from-first-principles", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-laziness-protocol", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-subtract-before-you-add", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-migrate-callers-then-delete-legacy-apis", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-minimize-reader-load", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-model-the-domain", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-sequence-verifiable-units", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
-    { "name": "principle-prove-it-works", "source": "cursor/plugins", "scope": "global", "allow_implicit": true },
+    { "name": "principle-fix-root-causes", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-boundary-discipline", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-test-behavior-not-implementation", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-encode-lessons-in-structure", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-foundational-thinking", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-redesign-from-first-principles", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-laziness-protocol", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-subtract-before-you-add", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-migrate-callers-then-delete-legacy-apis", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-minimize-reader-load", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-model-the-domain", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-sequence-verifiable-units", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
+    { "name": "principle-prove-it-works", "source": "cursor/plugins", "scope": "global", "allow_implicit": false },
     { "name": "cf-cli", "source": "cloudflare/skills", "scope": "global", "allow_implicit": false },
     { "name": "cloudflare", "source": "cloudflare/skills", "scope": "global", "allow_implicit": false },
     { "name": "hf-cli", "source": "huggingface/skills", "scope": "bundle", "group": "ml" },
