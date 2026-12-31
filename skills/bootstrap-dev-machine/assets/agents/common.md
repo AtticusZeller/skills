@@ -7,10 +7,8 @@
 
 ## Python
 
-- Prefer uv for Python execution and dependency management.
-- Run project scripts, tests, and tools from the project root with `uv run`, for example `uv run python script.py`, `uv run pytest`, and `uv run ruff check .`.
-- In uv-managed projects, use `uv add` for dependencies and `uv sync` to synchronize the environment.
-- When a project requires Conda/Mamba or another environment, use that environment instead of creating a parallel uv environment.
+- Use the project's required environment. Otherwise prefer uv: `uv add` for dependencies, `uv sync` for synchronization, and `uv run` from the project root for scripts and tools.
+- Reuse required Conda/Mamba environments instead of creating a parallel uv environment.
 
 ## Node and Shell
 

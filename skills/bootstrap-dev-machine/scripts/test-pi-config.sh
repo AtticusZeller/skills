@@ -19,6 +19,8 @@ for file in settings.json models.json subagents.json extensions/compact-bash.ts 
   cmp "$assets/$file" "$agent/$file"
 done
 jq -e '[.providers["openai", "openai-codex"].modelOverrides["gpt-6.3-astra"].contextWindow] == [600000, 600000]' "$agent/models.json" >/dev/null
+jq -e '.extensions | index("-builtin:mcp") != null' "$agent/settings.json" >/dev/null
+[[ ! -e "$agent/mcp.json" ]]
 [[ ! -e "$agent/APPEND_SYSTEM.md" ]]
 [[ -L "$agent/AGENTS.md" ]]
 cmp "$HOME/.codex/AGENTS.md" "$agent/AGENTS.md"
@@ -39,8 +41,10 @@ printf 'local footer\n' > "$agent/extensions/tokyo-footer/index.ts"
 printf '{"workflowsEnabled":true}\n' > "$agent/subagents.json"
 printf 'local instructions\n' > "$agent/AGENTS.md"
 printf 'local prompt\n' > "$agent/APPEND_SYSTEM.md"
-printf '%s\n' '{"defaultModel":"custom","compaction":{"reserveTokens":12345,"enabled":false},"packages":["npm:custom"],"unrelated":{"keep":true}}' > "$agent/settings.json"
+printf '%s\n' '{"defaultModel":"custom","compaction":{"reserveTokens":12345,"enabled":false},"packages":["npm:custom"],"extensions":[],"unrelated":{"keep":true}}' > "$agent/settings.json"
 printf '%s\n' '{"providers":{"openai":{"modelOverrides":{"gpt-6.3-astra":{"contextWindow":400000}}},"openai-codex":{"modelOverrides":{"gpt-6.3-astra":{"maxTokens":8192}}},"local":{"models":[{"id":"custom"}]}}}' > "$agent/models.json"
+printf '%s\n' '{"mcpServers":{"local":{"command":"example"}}}' > "$agent/mcp.json"
+cp "$agent/mcp.json" "$tmp/mcp-before.json"
 cp "$agent/models.json" "$tmp/models-before.json"
 cp "$agent/settings.json" "$tmp/before.json"
 bash "$installer" --dry-run >/dev/null
@@ -61,6 +65,7 @@ bash "$installer" >/dev/null
 cmp "$tmp/models-merged.json" "$agent/models.json"
 cmp "$tmp/models-before.json" "$agent"/models.json.bak.*
 cmp "$tmp/merged.json" "$agent/settings.json"
+cmp "$tmp/mcp-before.json" "$agent/mcp.json"
 cmp "$tmp/before.json" "$agent"/settings.json.bak.*
 
 echo '[PASS] Pi config dry run, fidelity, idempotency, local-setting preservation and backup'

@@ -41,6 +41,9 @@ mkdir -p "$tmp_dir/bin"
 cat >"$tmp_dir/bin/npx" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$NPX_LOG"
+if [[ "${2:-}" == ctx7 && -n "${CODEX_HOME:-}" ]]; then
+  printf '\n<!-- context7 -->\nUse ctx7.\n<!-- context7 -->\n' >>"$CODEX_HOME/AGENTS.md"
+fi
 EOF
 chmod +x "$tmp_dir/bin/npx"
 export PATH="$tmp_dir/bin:$PATH" NPX_LOG="$tmp_dir/npx.log"
@@ -159,6 +162,18 @@ bash "$repo_root/scripts/setup-context7.sh" >/dev/null
   fail "setup-context7.sh should link Antigravity find-docs to ../../../.agents/skills/find-docs"
 printf '%s\n' "$PWD|-y ctx7 setup --cli --claude --codex -y" "$PWD|-y ctx7 setup --cli --claude --codex -y" >"$expected"
 diff -u "$expected" "$NPX_LOG" || fail "setup-context7.sh commands"
+
+fresh="$tmp_dir/fresh"
+mkdir -p "$fresh/.codex"
+CODEX_HOME="$fresh/.codex" bash "$repo_root/scripts/setup-context7.sh" >/dev/null
+bash "$repo_root/skills/bootstrap-dev-machine/scripts/install-machine-handoff.sh" --target-home "$fresh" --platform linux >/dev/null
+[[ -s "$fresh/.codex/AGENTS.md" ]] || fail "Context7 blocked shared instructions on first install"
+: >"$fresh/.codex/AGENTS.md"
+CODEX_HOME="$fresh/.codex" bash "$repo_root/scripts/setup-context7.sh" >/dev/null
+[[ -f "$fresh/.codex/AGENTS.md" && ! -s "$fresh/.codex/AGENTS.md" ]] || fail "lost existing empty instructions"
+printf '<!-- context7 -->\nUser content\n' >"$HOME/.codex/AGENTS.md"
+if bash "$repo_root/scripts/setup-context7.sh" >/dev/null 2>&1; then fail "accepted incomplete Context7 block"; fi
+grep -qxF 'User content' "$HOME/.codex/AGENTS.md" || fail "truncated instructions after unmatched marker"
 
 printf '{"version":2,"skills":[{"name":"x","source":"personal","scope":"bundle","group":"none"}]}\n' >"$SKILLS_MANIFEST"
 if node "$repo_root/scripts/skills-manifest.mjs" check "$repo_root" 2>/dev/null; then fail "undefined group accepted"; fi

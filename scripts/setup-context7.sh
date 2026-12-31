@@ -45,6 +45,10 @@ if [[ "$dry_run" == true ]]; then
   exit 0
 fi
 
+new_agents=false
+if [[ ! -e "$agents" && ! -L "$agents" ]]; then
+  new_agents=true
+fi
 npx -y ctx7 setup --cli --claude --codex -y
 
 if [[ -e "$claude_rule" ]]; then
@@ -54,15 +58,20 @@ fi
 
 if [[ -f "$agents" ]] && grep -qxF "$marker" "$agents"; then
   tmp="$(mktemp)"
+  trap 'rm -f "$tmp"' EXIT
   # Blank lines are held back so the ones ctx7 put before its block go with it.
   awk -v m="$marker" '
     $0 == m { skip = !skip; next }
     skip { next }
     /^$/ { blank++; next }
     { while (blank > 0) { print ""; blank-- } print }
+    END { if (skip) { print "Incomplete Context7 block in " FILENAME > "/dev/stderr"; exit 1 } }
   ' "$agents" >"$tmp"
-  cat "$tmp" >"$agents"   # keeps the file's mode and any symlink
-  rm -f "$tmp"
+  if [[ "$new_agents" == true && ! -s "$tmp" && ! -L "$agents" ]]; then
+    rm -- "$agents"
+  else
+    cat "$tmp" >"$agents"
+  fi
   echo "Removed the Context7 rule block from $agents"
 fi
 
