@@ -215,7 +215,9 @@ grep -Eq '^INFO pi +1\.2\.3$' "$tmp_dir/out" || fail "missing Pi version"
 ! grep -Fq 'https://pi.dev/install.sh' "$tmp_dir/out" || fail "install hint printed for installed Pi"
 
 # Section edits are drift; --diff names only the changed section.
-sed -i 's/^- Prefer uv for Python/- Prefer pip for Python/' "$home/.codex/AGENTS.md"
+sed -i '/^## Python$/a\
+- Local override.
+' "$home/.codex/AGENTS.md"
 run >"$tmp_dir/out" || true
 expect codex-agents DRIFT
 grep -q 'sections: Python$' "$tmp_dir/out" || fail "drift should name only the Python section"
