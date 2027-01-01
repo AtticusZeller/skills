@@ -1,6 +1,6 @@
 # Tmux Baseline
 
-The bootstrap uses [Oh my tmux!](https://github.com/gpakosz/.tmux), matching the tmux section of the user's Scholar handbook at `40_handbook/DevOps/OS/Ubuntu/Terminal.md`.
+The bootstrap uses [Oh my tmux!](https://github.com/gpakosz/.tmux).
 
 `scripts/install-tmux-baseline.sh` clones the upstream repository to `~/.local/share/oh-my-tmux`, links its `.tmux.conf` to `~/.config/tmux/tmux.conf`, and copies its `.tmux.conf.local` to `~/.config/tmux/tmux.conf.local` only when absent, appending the bundled `assets/tmux-defaults.conf`. This enables mouse selection, resizing, and right-click command menus by default. If `XDG_CONFIG_HOME` is set, it replaces `~/.config`. No upstream source is vendored into the skill.
 

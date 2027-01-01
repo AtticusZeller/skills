@@ -27,8 +27,9 @@ Options:
   --verbose             Print the full package check output
   --diff <id>           Show the difference for one item (template vs local)
   --sync <id> --to local|repo
-                        Copy one exact-type item: repo asset -> machine (local),
-                        or machine -> repo asset (repo). Backs up the target.
+                        Copy one exact-type item: repo -> machine (local; backs
+                        up existing local target) or machine -> repo (repo; no
+                        backup, statusline-setting is local-only)
   --ignore <id>         Add an item to the ignore list and exit
   -h, --help            Show this help
 
