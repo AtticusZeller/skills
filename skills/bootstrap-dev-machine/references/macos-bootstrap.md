@@ -23,7 +23,7 @@ and clones it when missing. Preview with `--dry-run` before setup.
   Linux template state. Mac Ghostty configuration uses the Application Support path.
 - Oh my tmux reuses the shared installer without stopping sessions. No CUDA,
   NVIDIA tools, apt, systemd, or proxy/sing-box setup is run.
-- `install-antigravity-agent.sh` (`~/.gemini/config/agents/minimal.md`) and `install-codex-profile.sh` (`~/.codex/{minimal.config.toml,minimal-instructions.md}`) deploy each minimal profile file only when absent, preserving existing files. `install-claude-statusline.sh` deploys the Claude Code statusline script when absent and either creates `~/.claude/settings.json` with `statusLine` when absent or backs up an existing JSON object missing `statusLine` before adding that key.
+- `install-herdr-config.sh` (`~/.config/herdr/config.toml`), `install-antigravity-agent.sh` (`~/.gemini/config/agents/minimal.md`), and `install-codex-profile.sh` (`~/.codex/{minimal.config.toml,minimal-instructions.md}`) deploy each file only when absent, preserving existing files. `install-claude-statusline.sh` deploys the Claude Code statusline script when absent and either creates `~/.claude/settings.json` with `statusLine` when absent or backs up an existing JSON object missing `statusLine` before adding that key.
 - `scripts/install-skills.sh` installs the `global` and `skillset` skills from
   `manifests/skills.json`. The Context7
   CLI is installed, while account-backed setup is reported as a manual step
